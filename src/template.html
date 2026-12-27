@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Duckventure</title>
+<meta name="claude:search" content="Duckventure is a 3D exploration game that runs in the browser: you pilot a small robot duck through an endless procedural sea. Steer with one thumb, the keyboard or a gamepad, hold boost to go very fast, and find new body parts (webbed feet, wings, a jetpack) that open the sea, the sky and space. Bright underwater scene with kelp forests, light rays and caustics, with a room to pet and paint the duck. Also called the Microduck game.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#03131c">
+<style>
+/* The class on <body> is the state of the page: l = loading, m = menu, g = playing, r = in the petting room, e = failed */
+html { background: #03131c; }
+body {
+  position: fixed; inset: 0; margin: 0; overflow: hidden; background: radial-gradient(#0b3a4d, #03131c 70%);
+  font: 700 clamp(13px, .7vw + .9vh, 22px)/1.4 system-ui, -apple-system, sans-serif; color: #e8fbff;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  touch-action: none; overscroll-behavior: none;
+}
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; transition: filter .8s, transform .8s, opacity 1.2s; }
+.m canvas, .l canvas { filter: blur(.9vmax) brightness(.55); transform: scale(1.06); }
+.l canvas { opacity: 0; }
+#fade { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .28s; }
+#fade.on { opacity: 1; }
+
+/* ---- menu */
+#menu {
+  position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: min(1.6em, 5vmin);
+  padding: 1em; padding-bottom: max(3.6em, env(safe-area-inset-bottom)); text-align: center;
+  background: radial-gradient(#03131c00 30%, #03131ccc); transition: opacity .5s, visibility .5s;
+}
+.g #menu, .r #menu { opacity: 0; visibility: hidden; }
+h1 {
+  margin: 0; font: 900 clamp(34px, 9vmin, 84px)/1 system-ui, sans-serif; letter-spacing: .03em; text-transform: uppercase;
+  color: #0000; background: linear-gradient(#fff 25%, #ffe9a8 55%, #ff9d1e); -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(0 .06em .2em #000c);
+}
+#sub { margin: 0; font-size: .85em; letter-spacing: .12em; text-transform: uppercase; color: #9ff6ff; }
+#bar { width: min(22em, 70vw); height: .5em; overflow: hidden; border-radius: 1em; background: #03131c; box-shadow: 0 0 0 2px #7ff3ff80, 0 0 1.5em #14a9c4; }
+#bar i { display: block; height: 100%; background: linear-gradient(90deg, #14a9c4, #9ff6ff); transform: scaleX(0); transform-origin: 0; transition: transform .4s; }
+#status { margin: 0; font-size: .8em; letter-spacing: .1em; text-transform: uppercase; min-height: 1.4em; }
+.m #bar, .m #status { display: none; }
+.l #go, .l #how, .l #row { display: none; }
+.e #bar, .e #go, .e #how, .e #row { display: none; }
+.e #status { font-size: 1em; letter-spacing: 0; text-transform: none; max-width: 30em; }
+button {
+  border: 0; font: 800 1em/1.2 system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: #03222d; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+#go {
+  padding: .9em 2.2em; border-radius: 999px; font-size: 1.3em; background: linear-gradient(#ffe9a8, #ff9d1e);
+  box-shadow: inset 0 -.2em #0003, 0 0 2em #ff9d1eaa; transition: transform .12s, filter .12s;
+}
+#go:hover { transform: translateY(-.1em); filter: brightness(1.1); }
+#go:active { transform: translateY(.1em); filter: brightness(.92); }
+#how { margin: 0; font-size: .78em; font-weight: 600; letter-spacing: .04em; color: #cfeef5; max-width: 30em; text-wrap: balance; }
+#row { display: flex; gap: .7em; flex-wrap: wrap; justify-content: center; }
+#row button { padding: .6em 1.1em; border-radius: 999px; font-size: .72em; background: #ffffff22; color: #e8fbff; box-shadow: inset 0 0 0 1.5px #ffffff55; }
+#row button.on { background: #9ff6ff; color: #03222d; }
+#about {
+  position: absolute; inset: 0; display: none; place-content: center; padding: 1.2em; background: #03131ce6; text-align: center;
+}
+#about.on { display: grid; }
+#about div { max-width: 34em; font-weight: 500; font-size: .85em; letter-spacing: .01em; line-height: 1.55; }
+#about a { color: #9ff6ff; }
+#about button { margin-top: 1.2em; padding: .7em 1.6em; border-radius: 999px; background: #9ff6ff; }
+
+/* ---- in-game HUD */
+#hud { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .5s; }
+.g #hud { opacity: 1; }
+#goal {
+  position: absolute; left: 50%; top: max(.7em, env(safe-area-inset-top)); transform: translateX(-50%); max-width: 84vw;
+  padding: .45em 1em; border-radius: 999px; background: #03131c8c; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  font-size: .82em; font-weight: 700; letter-spacing: .03em; white-space: nowrap; transition: opacity .4s; text-overflow: ellipsis; overflow: hidden;
+}
+#goal b { color: #ffd27a; font-weight: 800; }
+#toast {
+  position: absolute; left: 50%; top: 24%; transform: translate(-50%, -50%) scale(.9); padding: .5em 1.2em; text-align: center;
+  font: 900 clamp(20px, 5.4vmin, 44px)/1.15 system-ui, sans-serif; letter-spacing: .02em; color: #fff; opacity: 0; width: max-content; max-width: 92vw;
+  text-shadow: 0 .08em .5em #000a, 0 0 1.2em #ffb23888; transition: opacity .35s, transform .35s; text-wrap: balance;
+}
+#toast.on { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+#toast small { display: block; margin-top: .4em; font: 700 .48em/1.3 system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #ffe9a8; }
+#arrow {
+  position: absolute; left: 0; top: 0; width: 46px; height: 46px; margin: -23px 0 0 -23px; opacity: 0; transition: opacity .3s;
+  filter: drop-shadow(0 0 8px #ffb238) drop-shadow(0 2px 3px #0008);
+}
+#arrow svg { width: 100%; height: 100%; display: block; }
+#spd { position: absolute; left: max(.9em, env(safe-area-inset-left)); bottom: max(.8em, env(safe-area-inset-bottom)); font: 800 .8em/1 ui-monospace, monospace; letter-spacing: .05em; color: #e8fbffb0; text-shadow: 0 1px 4px #000a; }
+#spd b { font-size: 1.9em; color: #fff; }
+.hb {
+  position: absolute; pointer-events: auto; display: grid; place-items: center; border-radius: 50%; color: #fff;
+  background: #03131c73; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); box-shadow: inset 0 0 0 2px #ffffff59;
+}
+#boost {
+  right: max(1.1em, env(safe-area-inset-right)); bottom: max(1.6em, env(safe-area-inset-bottom)); width: clamp(84px, 24vmin, 128px); height: clamp(84px, 24vmin, 128px);
+  font-size: .85em; background: radial-gradient(#ffb238d9, #ff7a1ad9); box-shadow: inset 0 0 0 3px #fff9, 0 0 1.6em #ff9d1e88; transition: transform .08s, filter .08s;
+}
+#boost.on { transform: scale(.93); filter: brightness(1.25); }
+body:not(.t) #boost { display: none; }
+#nest { right: max(.8em, env(safe-area-inset-right)); top: max(.7em, env(safe-area-inset-top)); width: 3.3em; height: 3.3em; font-size: 1em; }
+#snd { left: max(.8em, env(safe-area-inset-left)); top: max(.7em, env(safe-area-inset-top)); width: 3.3em; height: 3.3em; }
+#menuBtn { left: calc(max(.8em, env(safe-area-inset-left)) + 3.9em); top: max(.7em, env(safe-area-inset-top)); width: 3.3em; height: 3.3em; }
+.hb svg { width: 56%; height: 56%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#stick { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .15s; }
+#stick i { position: absolute; border-radius: 50%; }
+#stick .ring { width: 120px; height: 120px; margin: -60px; box-shadow: inset 0 0 0 2px #ffffff66; background: #ffffff0d; }
+#stick .dot { width: 52px; height: 52px; margin: -26px; background: #ffffff59; box-shadow: 0 0 12px #fff6; }
+#ui { position: absolute; inset: 0; display: none; }
+.r #ui { display: block; }
+.r #hud { opacity: 0; }
+#fps { position: absolute; right: .6em; bottom: .4em; font: 600 11px ui-monospace, monospace; color: #fffc; text-shadow: 0 1px 2px #000; pointer-events: none; white-space: pre; text-align: right; }
+</style>
+</head>
+<body class="l">
+<canvas id="c"></canvas>
+<div id="hud">
+  <div id="goal"></div>
+  <div id="toast"></div>
+  <div id="arrow"><svg viewBox="0 0 46 46"><path d="M23 4 L38 34 L23 27 L8 34 Z" fill="#ffd27a" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></div>
+  <div id="spd"></div>
+  <div id="stick"><i class="ring"></i><i class="dot"></i></div>
+  <button id="snd" class="hb" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path id="sndOn" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></button>
+  <button id="menuBtn" class="hb" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
+  <button id="nest" class="hb" aria-label="Petting room"><svg viewBox="0 0 24 24"><path d="M3 13c1 4.5 4.6 7 9 7s8-2.5 9-7M5 13h14M9.5 13a2.5 3.2 0 0 1 5 0M7 16.5l2 1M17 16.5l-2 1M11 17.5h2"/></svg></button>
+  <button id="boost" class="hb">Boost</button>
+</div>
+<div id="ui"></div>
+<div id="fade"></div>
+<div id="menu">
+  <h1>Duckventure</h1>
+  <p id="sub">Pilot a Microduck. Find its missing parts.</p>
+  <div id="bar"><i id="barI"></i></div>
+  <p id="status">Loading</p>
+  <button id="go">Dive in</button>
+  <p id="how"></p>
+  <div id="row">
+    <button id="qLow">Low</button><button id="qMed">Medium</button><button id="qHigh">High</button>
+    <button id="aboutBtn">About</button>
+  </div>
+  <div id="about"><div>
+    <p><b>Duckventure</b> (working title), a private prototype.</p>
+    <p>The duck is the real <b>Microduck by Pollen Robotics</b> (meshes from pollen-robotics/microduck_rl, Apache 2.0), drawn live.</p>
+    <p>The sea is based on <a href="https://github.com/Noniv/abyssal-garden" target="_blank" rel="noopener">Abyssal Garden by Noniv</a> (MIT, &copy; 2026 Maksymilian Dendura): its water optics, kelp, caustics, light shafts, soundscape and frame pacing, ported to WebGL 2 and made endless.</p>
+    <p>Built with three.js (MIT). Everything is procedural: no image, model or sound files except the duck itself.</p>
+    <p id="talk"></p>
+    <button id="aboutClose">Close</button>
+  </div></div>
+</div>
+<div id="fps"></div>
+<script>/*SCRIPT*/</script>
+</body>
+</html>
