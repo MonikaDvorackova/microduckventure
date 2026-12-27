@@ -30,13 +30,13 @@ export function createSpace(ctx) {
   const glow = createGlow(ctx, U, L);
   group.add(backdrop.mesh, stars.mesh, ...big.meshes, ...rocks.meshes, dust.mesh, glow.mesh);
 
-  const dbg = { cover: -1, small: -1 };   // tests: force the planet's cross-fade and the small islands (0..1); -1 = by altitude
+  const dbg = { cover: -1, small: -1, off: false };   // tests: force the planet's cross-fade and the small islands (0..1; -1 = by altitude); off hides space
   let beacon = 0.4, heat = 0;
   const loadMs = performance.now() - t0;
 
   function update(dt, camera, P, env) {
     const ak = env.alt / 1000;
-    const on = ak > 6; group.visible = on; if (!on) return;
+    const on = ak > 6 && !dbg.off; group.visible = on; if (!on) return;
     const sp = env.space, time = G.uTime.value;
     const cover = dbg.cover >= 0 ? dbg.cover : sstep(28, 44, ak);
     U.uSp.value.set(cover, sstep(6, 8.5, ak), sp, 0.14 * sstep(6, 9, ak) + 0.86 * sstep(0, 0.7, sp));
