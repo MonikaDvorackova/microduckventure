@@ -1,0 +1,138 @@
+import * as THREE from 'three';
+import { GLSL_COMMON, worldMaterial } from '../../core/shaderlib.js';
+import { TERRAIN_GLSL } from '../terrain.js';
+import { OUT, SPACE_GLSL } from './common.js';
+
+const VERT = /* glsl */`
+${GLSL_COMMON}
+uniform vec3 uCR, uCU, uCF;
+out vec3 vRay;
+void main() { vec2 p = vec2(float(gl_VertexID & 1) * 4. - 1., float(gl_VertexID >> 1) * 4. - 1.); vRay = uCF + uCR * p.x + uCU * p.y; gl_Position = vec4(p, 1., 1.); }`;
+
+const FRAG = /* glsl */`
+${GLSL_COMMON}${TERRAIN_GLSL}${SPACE_GLSL}${OUT}
+in vec3 vRay;
+const mat2 M1 = mat2(.8, .6, -.6, .8), M2 = mat2(.28, .96, -.96, .28);
+// the galaxy's plane
+const vec3 GN = vec3(.3906, .5208, .7591), GU = vec3(.8885, 0., -.4590), GV = vec3(-.2390, .8537, -.4627);
+
+// clouds: big weather, billows, small puffs (q in thousands of km)
+float cloudD(vec2 q) {
+  return texture(uMap, q * 1.9 + vec2(uTime * 2e-5, .21)).g * .50
+       + texture(uMap, M1 * q * 6.3 + .37).b * .32
+       + texture(uMap, M2 * q * 23. - vec2(.11, uTime * 7e-5)).a * .18;
+}
+
+// what is in the sky once the air is gone: the sun, the galaxy
+vec3 spaceSky(vec3 rd) {
+  float mu = max(dot(rd, uSun), 0.);
+  vec3 c = vec3(1., .93, .82) * (ss(.99988, .99996, mu) * 40. + pow(mu, 3000.) * 5. + pow(mu, 300.) * .55 + pow(mu, 24.) * .06);
+  vec3 su = normalize(cross(uSun, vec3(0., 0., 1.))), sv = cross(uSun, su);
+  float a = atan(dot(rd, sv), dot(rd, su));
+  c += vec3(1., .86, .62) * (pow(abs(cos(a * 3.)), 90.) * pow(mu, 120.) * .9 + pow(abs(sin(a * 3.)), 300.) * pow(mu, 400.) * .6);
+  c *= uSpace;
+  float lat = dot(rd, GN), lon = atan(dot(rd, GV), dot(rd, GU)) / TAU;
+  vec2 gu = vec2(lon * 4., lat * 1.2);
+  vec4 n1 = textureLod(uMap, gu, 1.), n2 = textureLod(uMap, gu * 3. + .4, 0.);
+  float band = exp(-lat * lat * 13.);
+  float lane = ss(.42, .62, n1.b * .55 + n2.g * .45) * exp(-lat * lat * 70.);
+  float glow = band * (.25 + 1.1 * n1.r * n2.a) * (1. - .8 * lane);
+  vec3 g = vec3(.34, .42, .74) * glow * .16 + vec3(.95, .62, .45) * band * band * n2.r * (1. - lane) * .035;
+  g += vec3(.60, .13, .42) * pow(ss(.56, .9, n1.g), 2.) * (.25 + band) * .07 + vec3(.06, .36, .42) * pow(ss(.6, .92, n1.a), 2.) * .05;
+  return c + g * ss(.3, 1., uSpace);
+}
+
+void main() {
+  vec3 rd = normalize(vRay);
+  float hk = uCam.y * .001, R = planetR(), H = hk + R;
+  float s2 = max(1. - rd.y * rd.y, 0.), b = H * sqrt(s2);
+  float m = b - R;                                        // how far the ray passes above the ground, km (below 0: it hits)
+  float down = step(rd.y, 0.);
+  float edge = down * sat(.5 - m / max(fwidth(m), 1e-5)); // 1 inside the planet's disc
+  // ---- the air seen edge-on: a thin bright line and a wider blue glow
+  float mm = mix(hk, max(m, 0.), down), upk = max(rd.y, 0.);
+  float g1 = exp(-mm / 9.) / (1. + 11. * upk), g2 = exp(-mm / 2.3) / (1. + 30. * upk);
+  vec3 nl = normalize(vec3(-rd.y * rd.x, s2, -rd.y * rd.z) * down + vec3(0., 1. - down, 0.) + vec3(0., 1e-4, 0.));
+  float lit = ss(-.3, .5, dot(nl, uSun));
+  vec3 rim = (vec3(.10, .46, 1.55) * g1 + vec3(.85, 1.55, 2.1) * g2) * lit * uSpace;
+  // ---- outside the disc: sky things, and sky where the game painted flat sea
+  vec3 sky = uSp.z > 0. ? spaceSky(rd) : vec3(0.);
+  vec4 o = vec4(sky + rim + skyCol(normalize(vec3(rd.x, 1e-3, rd.z))) * uSp.y * down, uSp.y * down);
+  // ---- inside the disc
+  float disc = max(R * R - b * b, 0.);
+  float t = max(-H * rd.y - sqrt(disc), 0.);              // km to the ground
+  vec3 pk = rd * t;
+  vec3 n = normalize(vec3(pk.x, pk.y + H, pk.z));
+  float cosv = max(dot(n, -rd), 0.), ndl = dot(n, uSun), day = ss(-.12, .30, ndl);
+  // air between here and the ground, thicker towards the edge
+  float hz = 1. - exp(-.055 / max(cosv, .035));
+  vec3 hazeC = mix(vec3(.16, .60, 1.7), vec3(.85, 1.55, 2.1), hz * hz) * (.25 + .75 * day);
+  vec4 pl = vec4(0.);
+  if (uSp.x > 0.) {
+    vec2 w = uCam.xz + pk.xz * 1000.;                     // that place in the flat world, metres
+    float dH = distance(w, uHome.xz);
+    // land: the game's own islands near home and from low; lands of the planet's own further out
+    TerrainOut T = terrainD(w);
+    float hS = mix(-46., T.h, max(uSp2.x, 1. - ss(9000., 24000., dH)));
+    vec2 q = w * 1e-6;
+    vec4 fn = texture(uMap, M2 * q * 13. + .13);
+    float kb = texture(uMap, q * 1.15 + .31).r * .62 + texture(uMap, M1 * q * 3.7 + .7).g * .28 + fn.a * .10;
+    kb -= .3 * ss(240000., 100000., dH);                  // open ocean around home
+    float hB = (kb - .61) * 2600.;
+    float h = max(hS, hB);
+    // sea: the game's deep water, turquoise where it is shallow
+    vec3 sea = seaDeep(vec3(sqrt(1. - cosv * cosv), -cosv, 0.));
+    float sh = ss(-36., -1., h);
+    sea = mix(sea, vec3(.50, 1.9, 1.75), sh * sh * .8);
+    vec3 E = SUNC * 2.4 * max(ndl, 0.);
+    vec3 A = vec3(.80, 1.08, 1.45) * (.25 + .75 * day);
+    float mott = fn.b;
+    vec3 alb = mix(vec3(.80, .72, .52), mix(vec3(.16, .40, .09), vec3(.30, .46, .12), fn.g) * (.75 + .5 * mott), ss(1.5, 7., h));
+    alb = mix(alb, vec3(.33, .29, .25) * (.6 + .8 * mott), ss(150., 330., h + mott * 80.));
+    alb = mix(alb, vec3(.90, .93, 1.), ss(430., 560., h + mott * 120.));
+    vec3 land = alb * (E * .92 + A * .8);
+    float isLand = ss(-.6, .6, h);
+    // the sun on the water
+    vec3 rf = reflect(rd, n); float sp = max(dot(rf, uSun), 0.);
+    vec3 glint = vec3(1., .93, .8) * (pow(sp, 900.) * 22. + pow(sp, 90.) * 1.3 + pow(sp, 9.) * .10);
+    vec3 c = mix(sea * (.22 + .78 * day) + glint * (1. - sh * .5), land, isLand);
+    // clouds, lit from the sun's side, and their shadows on what is below
+    vec2 wq = q + (texture(uMap, q * 2.3 + .5).rg - .5) * .085;
+    float open = .16 * ss(70000., 15000., dH);            // a clear sky over home
+    float cd = cloudD(wq) - open;
+    float cl = ss(.50, .66, cd);
+#ifdef CLOUD_SHADE
+    float cd2 = cloudD(wq + uSun.xz * 4.5e-3) - open;
+    c *= 1. - .5 * ss(.50, .66, cd2);
+    float thick = ss(.5, .8, cd), shade = sat((cd2 - cd) * 6. + .5);
+#else
+    float thick = ss(.5, .8, cd), shade = .5;
+#endif
+    vec3 cc = (E * (.50 + .24 * thick) * (1.12 - .5 * shade) + A * .55) * mix(vec3(1.), vec3(.93, .96, 1.), thick);
+    c = mix(c, cc, cl * (.55 + .45 * thick));
+    // home: rings of light running out from it
+    float bt = dH * .001;
+    float ringW = pow(.5 + .5 * sin(bt * 1.3 - uTime * 2.4), 8.) * exp(-bt * .045) * ss(.5, 4., bt);
+    c += vec3(.55, 1., .45) * (ringW * 1.6 + exp(-bt * bt * .12) * 5.) * uSp2.y;
+    c = mix(c, hazeC, hz);
+    pl = vec4(c, 1.) * uSp.x;
+  }
+  // the air's veil over the game's own sea while the planet has not taken over yet
+  float hv = hz * uSpace * .9;
+  vec4 inn = pl + (1. - pl.a) * vec4(hazeC * hv, hv);
+  fragColor = mix(o, inn, edge);
+  fragColor.rgb = min(max(fragColor.rgb, vec3(0.)), vec3(40.));
+}`;
+
+export function createBackdrop({ Q, camU }, U, noise) {
+  const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+  const mat = worldMaterial({
+    vert: VERT, frag: FRAG, uniforms: { ...camU, ...U, uNoiseH: { value: noise } },
+    defines: Q.tier < 2 ? { CLOUD_SHADE: 1 } : {},
+    depthTest: false, depthWrite: false,
+    // premultiplied "over", but sorted with the solid things: after the sea and islands, before the duck
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
+  });
+  const mesh = new THREE.Mesh(tri, mat); mesh.frustumCulled = false; mesh.renderOrder = -30;
+  return { mesh };
+}
