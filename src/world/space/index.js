@@ -31,12 +31,15 @@ export function createSpace(ctx) {
   group.add(backdrop.mesh, stars.mesh, ...big.meshes, ...rocks.meshes, dust.mesh, glow.mesh);
 
   const dbg = { cover: -1, small: -1, off: false };   // tests: force the planet's cross-fade and the small islands (0..1; -1 = by altitude); off hides space
-  let beacon = 0.4, heat = 0;
+  let beacon = 0.4, heat = 0, warm = 1;
   const loadMs = performance.now() - t0;
 
   function update(dt, camera, P, env) {
     const ak = env.alt / 1000;
-    const on = ak > 6 && !dbg.off; group.visible = on; if (!on) return;
+    // The very first frame (drawn behind the loading screen) draws everything once, whatever the altitude: the
+    // GPU builds a shader's pipeline at its first draw, and that must not happen in the middle of the climb.
+    const warming = warm > 0; if (warming) warm--;
+    const on = (ak > 6 || warming) && !dbg.off; group.visible = on; if (!on) return;
     const sp = env.space, time = G.uTime.value;
     const cover = dbg.cover >= 0 ? dbg.cover : sstep(28, 44, ak);
     U.uSp.value.set(cover, sstep(6, 8.5, ak), sp, 0.14 * sstep(6, 9, ak) + 0.86 * sstep(0, 0.7, sp));
@@ -53,6 +56,7 @@ export function createSpace(ctx) {
     heat += (hot - heat) * Math.min(1, dt * 3);
     dust.update(camera, P.speed, sstep(7, 12, ak), heat);
     glow.update(time, camera, beacon, cover);
+    if (warming) { rocks.warm(); dust.mesh.visible = true; }
   }
   const stats = () => { const r = rocks.stats(); return { loadMs: +loadMs.toFixed(1), rocks: r.shown, tris: r.tris + stars.tris + dust.tris + glow.tris + big.tris + 1, calls: 8 + rocks.meshes.filter((m) => m.visible).length }; };
   return { group, update, goal: L.goal.clone(), bodies, layout: L, U, dbg, stats };

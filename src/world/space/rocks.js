@@ -187,5 +187,7 @@ export function createRocks({ Q }, U, L, bodies) {
     }
     return ang;
   }
-  return { meshes, update, stats: () => ({ shown, tris }), calls: 6 };
+  // draws every list once (one rock of no size each) so that no shader is first built in mid-flight
+  function warm() { for (const Lv of lists) for (const T of Lv) if (!T.n) { T.a.fill(0, 0, 12); T.ig.instanceCount = 1; T.mesh.visible = true; T.buf.needsUpdate = true; } }
+  return { meshes, update, warm, stats: () => ({ shown, tris }), calls: 6 };
 }

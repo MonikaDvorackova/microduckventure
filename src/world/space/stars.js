@@ -39,6 +39,14 @@ void main() {
 // the duck, as dots on a grid (x to the right, y up); the eye and the beak are the bright ones
 const DUCK = [[3.3, 1.9, 0.05], [2.4, 2.15, 0.2], [1.75, 3.05, 0.12], [0.85, 2.3, 0.2], [1.85, 2.45, 0], [0.6, 1.3, 0.22], [-0.8, 1.0, 0.25], [-2.5, 1.95, 0.1],
   [-2.2, 0.55, 0.25], [-1.4, -0.65, 0.2], [0.2, -1.05, 0.15], [1.8, -0.3, 0.2], [2.15, 1.2, 0.25]];
+// its outline, star to star (star 4 is the eye); glow.js draws the faint lines
+export const DUCK_OUTLINE = [0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12];
+// where the duck's stars are: it stands in the sky away from the sun, beside the way to the moon
+export function duckStars(L) {
+  const dc = new THREE.Vector3().addScaledVector(L.a, 0.45).addScaledVector(L.p, -0.62).add(new THREE.Vector3(0, 0.64, 0)).normalize();
+  const dr = new THREE.Vector3().crossVectors(dc, new THREE.Vector3(0, 1, 0)).normalize(), du = new THREE.Vector3().crossVectors(dr, dc);
+  return DUCK.map((d) => new THREE.Vector3().copy(dc).addScaledVector(dr, d[0] * 0.052).addScaledVector(du, d[1] * 0.052).normalize());
+}
 
 export function createStars({ Q }, U, L) {
   const N = Q.tier > 1 ? 1500 : Q.tier ? 2600 : 4400;
@@ -49,14 +57,11 @@ export function createStars({ Q }, U, L) {
   const GN = new THREE.Vector3(0.3906, 0.5208, 0.7591), GU = new THREE.Vector3(0.8885, 0, -0.4590), GV = new THREE.Vector3(-0.2390, 0.8537, -0.4627);
   const TINT = [[0.72, 0.82, 1], [0.86, 0.92, 1], [1, 1, 1], [1, 0.95, 0.82], [1, 0.84, 0.62], [1, 0.68, 0.46]];
   const v = new THREE.Vector3();
-  // the duck stands in the sky across from the sun, on the way to the moon, a little to the side
-  const dc = new THREE.Vector3().addScaledVector(L.a, 0.45).addScaledVector(L.p, -0.62).add(new THREE.Vector3(0, 0.64, 0)).normalize();
-  const dr = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dc).normalize(), du = new THREE.Vector3().crossVectors(dc, dr);
+  const ds = duckStars(L);
   for (let i = 0; i < N; i++) {
     let mag = Math.pow(rnd(), 0.42);
-    if (i < DUCK.length) {
-      const d = DUCK[i]; v.copy(dc).addScaledVector(dr, d[0] * 0.052).addScaledVector(du, d[1] * 0.052).normalize(); mag = d[2];
-    } else if (i % 3 === 0) {
+    if (i < DUCK.length) { v.copy(ds[i]); mag = DUCK[i][2] * 0.5; }
+    else if (i % 3 === 0) {
       // the galaxy: along its plane, thicker towards the middle
       const a = rnd() * Math.PI * 2, lat = gauss() * (0.09 + 0.07 * Math.cos(a));
       v.set(0, 0, 0).addScaledVector(GU, Math.cos(a) * Math.cos(lat)).addScaledVector(GV, Math.sin(a) * Math.cos(lat)).addScaledVector(GN, Math.sin(lat));
