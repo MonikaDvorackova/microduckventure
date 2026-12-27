@@ -108,26 +108,43 @@ export function createRocks({ Q }, U, L, bodies) {
     quat(o + 4, S);
     const k = rnd(); S[o + 8] = rnd(); S[o + 9] = k < 0.42 ? 1 : k < 0.52 ? 2 : 0; S[o + 10] = (rnd() < 0.5 ? -1 : 1) * (0.05 + 0.5 * rnd()) * (60 / (S[o + 3] + 40)); S[o + 11] = 0;
   }
-  // ---- boulders on the way up: around the straight line from above home to the star, never on it. The game
-  // lays a trail of rings along the line from where the duck crosses 18 to 24 km to the star: that line starts
-  // within some km of this one, so the lane kept clear is wide at the bottom and narrows towards the star.
-  const NB = tier > 1 ? 20 : 38, Bd = new Float32Array(NB * 12);
+  // ---- boulders on the way up: around the straight line from the islands to the star (the way a duck flies
+  // when it aims at the star from the ground), never on it
+  const NB = tier > 1 ? 20 : 38, Bd = new Float32Array(NB * 12), solid = [];
   {
-    const A = new THREE.Vector3(0, 21 * KM, 0), D = L.goal.clone().sub(A), len = D.length(), dir = D.clone().normalize();
+    const D = L.goal.clone(), len = D.length(), dir = D.clone().normalize();
     const e1 = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize(), e2 = new THREE.Vector3().crossVectors(dir, e1);
     const p = new THREE.Vector3();
     for (let i = 0; i < NB; i++) {
       const o = i * 12, r = 300 + 1900 * Math.pow(rnd(), 2.6);
       for (let tries = 0; tries < 20; tries++) {
-        const s = 0.32 + 0.82 * rnd(), a = rnd() * 6.283, off = r + 2500 + 15000 * Math.max(0, 1 - s) + 19000 * Math.pow(rnd(), 1.4);
-        p.copy(A).addScaledVector(dir, s * len).addScaledVector(e1, Math.cos(a) * off).addScaledVector(e2, Math.sin(a) * off);
+        const s = 0.30 + 0.82 * rnd(), a = rnd() * 6.283, off = r + 2500 + 21000 * Math.pow(rnd(), 1.4);
+        p.copy(dir).multiplyScalar(s * len).addScaledVector(e1, Math.cos(a) * off).addScaledVector(e2, Math.sin(a) * off);
         if (p.distanceTo(L.moon.c) > L.moon.r + r + 3000 && p.distanceTo(L.goal) > r + 5000 && p.y > 30 * KM) break;
       }
       Bd[o] = p.x; Bd[o + 1] = p.y; Bd[o + 2] = p.z; Bd[o + 3] = r; quat(o + 4, Bd);
       Bd[o + 8] = rnd(); Bd[o + 9] = rnd() < 0.2 ? 2 : rnd() < 0.3 ? 1 : 0; Bd[o + 10] = (rnd() < 0.5 ? -1 : 1) * (0.012 + 0.03 * rnd()); Bd[o + 11] = 0;
-      bodies.push({ x: p.x, y: p.y, z: p.z, r: r * 0.86 });
+      const b = { x: p.x, y: p.y, z: p.z, r: r * 0.86 }; solid.push(b); bodies.push(b);
     }
   }
+  // Keeps a straight lane free of boulders: any boulder nearer than `rad` to the segment a..b (surface to line)
+  // is moved straight out of it. The game calls it when it lays a trail of rings to the star; returns how many moved.
+  function clearLane(ax, ay, az, bx, by, bz, rad) {
+    const dx = bx - ax, dy = by - ay, dz = bz - az, l2 = dx * dx + dy * dy + dz * dz || 1; let moved = 0;
+    for (let i = 0; i < NB; i++) {
+      const o = i * 12, r = Bd[o + 3], t = Math.max(0, Math.min(1, ((Bd[o] - ax) * dx + (Bd[o + 1] - ay) * dy + (Bd[o + 2] - az) * dz) / l2));
+      const qx = ax + dx * t, qy = ay + dy * t, qz = az + dz * t;
+      let ex = Bd[o] - qx, ey = Bd[o + 1] - qy, ez = Bd[o + 2] - qz, d = Math.sqrt(ex * ex + ey * ey + ez * ez);
+      if (d >= rad + r) continue;
+      if (d < 1) { ex = -dz; ey = 0; ez = dx; d = Math.sqrt(ex * ex + ez * ez); if (d < 1e-6) { ex = 1; d = 1; } }   // on the line itself: out sideways
+      const k = (rad + r) / d;
+      Bd[o] = qx + ex * k; Bd[o + 1] = qy + ey * k; Bd[o + 2] = qz + ez * k;
+      const b = solid[i]; b.x = Bd[o]; b.y = Bd[o + 1]; b.z = Bd[o + 2]; moved++;
+    }
+    return moved;
+  }
+  // the other likely way up: straight up from the islands, then a turn towards the star at about 21 km
+  clearLane(0, 21 * KM, 0, L.goal.x, L.goal.y, L.goal.z, 2500);
   // the ring rocks nearest the duck are solid too
   const NK = 12, near = [], nearD = new Float32Array(NK);
   for (let i = 0; i < NK; i++) { const b = { x: 0, y: -1e9, z: 0, r: 0 }; near.push(b); bodies.push(b); }
@@ -191,5 +208,5 @@ export function createRocks({ Q }, U, L, bodies) {
   }
   // draws every list once (one rock of no size each) so that no shader is first built in mid-flight
   function warm() { for (const Lv of lists) for (const T of Lv) if (!T.n) { T.a.fill(0, 0, 12); T.ig.instanceCount = 1; T.mesh.visible = true; T.buf.needsUpdate = true; } }
-  return { meshes, update, warm, stats: () => ({ shown, tris }), calls: 6 };
+  return { meshes, update, warm, clearLane, stats: () => ({ shown, tris }), calls: 6 };
 }

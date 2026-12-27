@@ -58,5 +58,5 @@ export function createSpace(ctx) {
     if (warming) { rocks.warm(); dust.mesh.visible = true; }
   }
   const stats = () => { const r = rocks.stats(); return { loadMs: +loadMs.toFixed(1), rocks: r.shown, tris: r.tris + stars.tris + dust.tris + glow.tris + big.tris + 1, calls: 8 + rocks.meshes.filter((m) => m.visible).length }; };
-  return { group, update, goal: L.goal.clone(), bodies, layout: L, U, dbg, stats };
+  return { group, update, goal: L.goal.clone(), bodies, clearLane: rocks.clearLane, layout: L, U, dbg, stats };
 }
