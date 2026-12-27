@@ -1,0 +1,191 @@
+import * as THREE from 'three';
+import { GLSL_COMMON, worldMaterial } from '../../core/shaderlib.js';
+import { fbm, ihash } from '../../core/math.js';
+import { OUT, SPACE_GLSL, KM } from './common.js';
+import { ringDensity } from './bodies.js';
+
+const VERT = /* glsl */`
+${GLSL_COMMON}${SPACE_GLSL}
+in vec4 iA, iB, iC;   // centre + radius, how it lies, (seed, kind, tumble speed, spare)
+out vec3 vWp; out vec3 vN; out vec3 vOp; out vec3 vOn; flat out vec4 vM; flat out vec4 vQ; flat out vec4 vQ2;
+void main() {
+  float ang = uTime * iC.z;
+  vec3 ax = normalize(vec3(hs(iC.x), hs(iC.x + .31), hs(iC.x + .73)) - .5);
+  vec4 qs = vec4(ax * sin(ang * .5), cos(ang * .5));
+  vec3 wp = iA.xyz + qrot(qs, qrot(iB, position)) * iA.w;
+  float d = distance(iA.xyz, uCam), k = squeeze(d) / d;
+  gl_Position = projectionMatrix * viewMatrix * vec4(uCam + (wp - uCam) * k, 1.);
+  vWp = wp; vN = qrot(qs, qrot(iB, normal)); vOp = position; vOn = normal; vM = iC; vQ = iB; vQ2 = qs;
+}`;
+const FRAG = /* glsl */`
+${GLSL_COMMON}${SPACE_GLSL}${OUT}
+in vec3 vWp; in vec3 vN; in vec3 vOp; in vec3 vOn; flat in vec4 vM; flat in vec4 vQ; flat in vec4 vQ2;
+// the rock detail texture read along the three axes: v = (slope, height, mottling), bump = the slope as a tilt
+void tri(vec3 p, vec3 w, out vec4 v, out vec3 bump) {
+  vec4 x = texture(uDetailTex, p.zy), y = texture(uDetailTex, p.xz), z = texture(uDetailTex, p.xy);
+  v = x * w.x + y * w.y + z * w.z;
+  vec2 a = x.rg * 2. - 1., b = y.rg * 2. - 1., c = z.rg * 2. - 1.;
+  bump = vec3(0., a.y, a.x) * w.x + vec3(b.x, 0., b.y) * w.y + vec3(c.x, c.y, 0.) * w.z;
+}
+void main() {
+  vec3 n = normalize(vN), on = normalize(vOn);
+  vec3 w = abs(on); w *= w; w *= w; w /= (w.x + w.y + w.z);
+  vec3 tp = vOp * (1.3 + vM.x) + vM.x * 17.;
+  vec4 A, B; vec3 ba, bb;
+  tri(tp * .30, w, A, ba); tri(tp * 1.3, w, B, bb);
+  vec3 N = normalize(n + qrot(vQ2, qrot(vQ, ba * .9 + bb * .6)) * .8);
+  vec3 v = vWp - uCam; float d = length(v); vec3 rd = v / d;
+  int kind = int(vM.y + .5);
+  vec3 alb; float gloss = .08, shin = 12.;
+  if (kind == 0) alb = mix(vec3(.17, .155, .14), vec3(.44, .37, .30), ss(.3, .7, A.a)) * (.45 + 1.1 * B.b);
+  else if (kind == 1) { alb = mix(vec3(.50, .62, .74), vec3(.86, .92, .97), A.a) * (.6 + .6 * B.b); gloss = .9; shin = 60.; }
+  else { alb = mix(vec3(.30, .20, .11), vec3(.62, .45, .22), ss(.35, .65, A.a)) * (.5 + .9 * B.b); gloss = .5; shin = 26.; }
+  float ao = .55 + .6 * A.b;
+  float sh = moonShade(vWp) * ss(-.25, .2, dot(n, uSun));
+  vec3 c = alb * spaceLight(vWp, N, sh) * ao;
+  vec3 Hh = normalize(uSun - rd);
+  c += SUNC * 2.4 * sh * gloss * pow(max(dot(N, Hh), 0.), shin) * max(dot(N, uSun), 0.) * 1.5;
+  if (kind == 1) c += SHINE * .25 * pow(1. - max(dot(N, -rd), 0.), 3.);   // ice takes the planet's blue at its edges
+  fragColor = fin(throughAir(c, rd));
+}`;
+
+// a lumpy rock: a sphere pushed in and out by noise and a few flat dents, then squashed
+function rockGeometry(detail, seed) {
+  const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, nr = new Float32Array(p.count * 3);
+  const dents = []; for (let i = 0; i < 6; i++) { const y = ihash(seed, i, 1) * 2 - 1, a = ihash(seed, i, 2) * 6.283, s = Math.sqrt(1 - y * y); dents.push([s * Math.cos(a), y, s * Math.sin(a), 0.80 + 0.14 * ihash(seed, i, 3), 0.22 + 0.25 * ihash(seed, i, 4)]); }
+  const sq = [1, 0.70 + 0.2 * ihash(seed, 9, 5), 0.58 + 0.2 * ihash(seed, 9, 6)];
+  const shape = (x, y, z) => {
+    let r = 1 + 0.62 * (fbm(x * 1.25 + seed * 3.1, y * 1.25 + 7.7, z * 1.25 + 1.3, 3) - 0.5) + 0.10 * (fbm(x * 5 + 3.3, y * 5 + seed, z * 5 + 9.1, 2) - 0.5);
+    for (const d of dents) { const c = x * d[0] + y * d[1] + z * d[2]; if (c > d[3]) r -= d[4] * (c - d[3]) / (1 - d[3]) * (0.6 + 0.4 * (c - d[3]) / (1 - d[3])); }
+    return r;
+  };
+  const d = new THREE.Vector3(), t1 = new THREE.Vector3(), t2 = new THREE.Vector3(), n = new THREE.Vector3(), E = 0.02;
+  for (let i = 0; i < p.count; i++) {
+    d.fromBufferAttribute(p, i).normalize();
+    t1.set(d.y, -d.x, 0); if (t1.lengthSq() < 0.01) t1.set(0, d.z, -d.y); t1.normalize(); t2.crossVectors(d, t1);
+    const r = shape(d.x, d.y, d.z);
+    n.copy(d).addScaledVector(t1, E).normalize(); const r1 = shape(n.x, n.y, n.z);
+    n.copy(d).addScaledVector(t2, E).normalize(); const r2 = shape(n.x, n.y, n.z);
+    n.copy(d).multiplyScalar(r).addScaledVector(t1, -(r1 - r) / E).addScaledVector(t2, -(r2 - r) / E);
+    n.set(n.x / sq[0], n.y / sq[1], n.z / sq[2]).normalize();
+    p.setXYZ(i, d.x * r * sq[0], d.y * r * sq[1], d.z * r * sq[2]);
+    nr[i * 3] = n.x; nr[i * 3 + 1] = n.y; nr[i * 3 + 2] = n.z;
+  }
+  g.setAttribute('normal', new THREE.BufferAttribute(nr, 3)); g.deleteAttribute('uv');
+  return g;
+}
+
+export function createRocks({ Q }, U, L, bodies) {
+  const tier = Q.tier, half = tier ? 0.5 : 1;
+  const DET = tier > 1 ? [3, 1, 0] : [5, 2, 0], CAP = [Math.round(36 * half), Math.round(220 * half), Math.round(1100 * half)];
+  const mat = worldMaterial({ vert: VERT, frag: FRAG, uniforms: U });
+  const lists = []; // [variant][lod]
+  const meshes = [];
+  for (let v = 0; v < 2; v++) {
+    lists.push(DET.map((det, l) => {
+      const g = rockGeometry(det, 11 + v * 23);
+      const ig = new THREE.InstancedBufferGeometry(); ig.setAttribute('position', g.attributes.position); ig.setAttribute('normal', g.attributes.normal);
+      const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(CAP[l] * 12), 12); buf.setUsage(THREE.DynamicDrawUsage);
+      ig.setAttribute('iA', new THREE.InterleavedBufferAttribute(buf, 4, 0)); ig.setAttribute('iB', new THREE.InterleavedBufferAttribute(buf, 4, 4)); ig.setAttribute('iC', new THREE.InterleavedBufferAttribute(buf, 4, 8));
+      ig.instanceCount = 0; ig.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
+      const m = new THREE.Mesh(ig, mat); m.frustumCulled = false; m.visible = false; meshes.push(m);
+      return { buf, a: buf.array, mesh: m, ig, n: 0, cap: CAP[l], tris: g.attributes.position.count / 3 };
+    }));
+  }
+  let seed = 777;
+  const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const quat = (o, a) => { let x, y, z, w, l; do { x = rnd() * 2 - 1; y = rnd() * 2 - 1; z = rnd() * 2 - 1; w = rnd() * 2 - 1; l = x * x + y * y + z * z + w * w; } while (l > 1 || l < 0.01); l = Math.sqrt(l); a[o] = x / l; a[o + 1] = y / l; a[o + 2] = z / l; a[o + 3] = w / l; };
+
+  // ---- the ring: slots on a square of side B in the ring's plane; each rock: its place in the square, how far
+  // off the plane, its size, how it lies, (seed, kind, tumble)
+  const R = L.ring, RG = { r0: R.r0 / KM, r1: R.r1 / KM, lane: R.lane / KM, laneW: R.laneW / KM };
+  const NS = tier > 1 ? 700 : tier ? 1300 : 2400, B = (tier > 1 ? 22 : tier ? 26 : 30) * KM, OMEGA = 0.0035;
+  const S = new Float32Array(NS * 12);
+  for (let i = 0; i < NS; i++) {
+    const o = i * 12, big = rnd();
+    S[o] = rnd() * B; S[o + 1] = rnd() * B; S[o + 2] = (rnd() + rnd() + rnd() - 1.5) * 0.9;
+    S[o + 3] = big < 0.04 ? 260 + 320 * rnd() : big < 0.25 ? 90 + 150 * rnd() : 22 + 60 * rnd();
+    quat(o + 4, S);
+    const k = rnd(); S[o + 8] = rnd(); S[o + 9] = k < 0.42 ? 1 : k < 0.52 ? 2 : 0; S[o + 10] = (rnd() < 0.5 ? -1 : 1) * (0.05 + 0.5 * rnd()) * (60 / (S[o + 3] + 40)); S[o + 11] = 0;
+  }
+  // ---- boulders on the way up: around the straight line from above home to the star, never on it
+  const NB = tier > 1 ? 20 : 38, Bd = new Float32Array(NB * 12);
+  {
+    const A = new THREE.Vector3(0, 38 * KM, 0), D = L.goal.clone().sub(A), len = D.length(), dir = D.clone().normalize();
+    const e1 = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize(), e2 = new THREE.Vector3().crossVectors(dir, e1);
+    const p = new THREE.Vector3();
+    for (let i = 0; i < NB; i++) {
+      const o = i * 12, r = 300 + 1900 * Math.pow(rnd(), 2.6);
+      for (let tries = 0; tries < 20; tries++) {
+        const s = 0.22 + 0.95 * rnd(), a = rnd() * 6.283, off = r + 2500 + 21000 * Math.pow(rnd(), 1.4);
+        p.copy(A).addScaledVector(dir, s * len).addScaledVector(e1, Math.cos(a) * off).addScaledVector(e2, Math.sin(a) * off);
+        if (p.distanceTo(L.moon.c) > L.moon.r + r + 3000 && p.distanceTo(L.goal) > r + 5000 && p.y > 30 * KM) break;
+      }
+      Bd[o] = p.x; Bd[o + 1] = p.y; Bd[o + 2] = p.z; Bd[o + 3] = r; quat(o + 4, Bd);
+      Bd[o + 8] = rnd(); Bd[o + 9] = rnd() < 0.2 ? 2 : rnd() < 0.3 ? 1 : 0; Bd[o + 10] = (rnd() < 0.5 ? -1 : 1) * (0.012 + 0.03 * rnd()); Bd[o + 11] = 0;
+      bodies.push({ x: p.x, y: p.y, z: p.z, r: r * 0.86 });
+    }
+  }
+  // the ring rocks nearest the duck are solid too
+  const NK = 12, near = [], nearD = new Float32Array(NK);
+  for (let i = 0; i < NK; i++) { const b = { x: 0, y: -1e9, z: 0, r: 0 }; near.push(b); bodies.push(b); }
+
+  let cx = 0, cy = 0, cz = 0, fx = 0, fy = 0, fz = 0, cosH = 0, px = 0, py = 0, pz = 0, shown = 0, tris = 0;
+  // one rock into the list of its shape and distance (a full list hands it down to the coarser one)
+  function put(src, o, x, y, z, rad) {
+    const dx = x - cx, dy = y - cy, dz = z - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (d > rad * 800) return;
+    const along = dx * fx + dy * fy + dz * fz;
+    if (along < d * cosH - rad * 1.6) return;               // outside the view cone
+    const s = rad / d; let l = s > 0.05 ? 0 : s > 0.009 ? 1 : 2;
+    const Lv = lists[o / 12 & 1];
+    while (l < 3 && Lv[l].n >= Lv[l].cap) l++;
+    if (l > 2) return;
+    const T = Lv[l], a = T.a, k = T.n++ * 12;
+    a[k] = x; a[k + 1] = y; a[k + 2] = z; a[k + 3] = rad;
+    for (let j = 4; j < 12; j++) a[k + j] = src[o + j];
+  }
+  const mc = L.moon.c, u = R.u, v = R.v, nn = R.n;
+  function update(camera, P, time) {
+    const e = camera.matrixWorld.elements;
+    cx = camera.position.x; cy = camera.position.y; cz = camera.position.z; fx = -e[8]; fy = -e[9]; fz = -e[10];
+    px = P.pos.x; py = P.pos.y; pz = P.pos.z;
+    const th = Math.tan(camera.fov * Math.PI / 360); cosH = Math.cos(Math.atan(th * Math.hypot(1, camera.aspect)) + 0.05);
+    for (const Lv of lists) for (const T of Lv) T.n = 0;
+    for (let i = 0; i < NB; i++) { const o = i * 12; put(Bd, o, Bd[o], Bd[o + 1], Bd[o + 2], Bd[o + 3]); }
+    // the ring: the camera's place in the ring's turning frame
+    const rx = cx - mc.x, ry = cy - mc.y, rz = cz - mc.z;
+    const u0 = rx * u.x + ry * u.y + rz * u.z, v0 = rx * v.x + ry * v.y + rz * v.z, w0 = rx * nn.x + ry * nn.y + rz * nn.z;
+    const ang = time * OMEGA, ca = Math.cos(ang), sa = Math.sin(ang);
+    const cu = u0 * ca + v0 * sa, cv = -u0 * sa + v0 * ca;
+    nearD.fill(1e9); for (let j = 0; j < NK; j++) { near[j].r = 0; near[j].y = -1e9; }
+    if (Math.abs(w0) < B * 0.6 && Math.hypot(cu, cv) < R.r1 + B * 0.6) {
+      const hb = B * 0.5;
+      for (let i = 0; i < NS; i++) {
+        const o = i * 12, bu = S[o], bv = S[o + 1];
+        const ku = Math.round((cu - bu) / B), kv = Math.round((cv - bv) / B);
+        const su = bu + ku * B, sv = bv + kv * B, dens = ringDensity(Math.hypot(su, sv) / KM, RG);
+        if (ihash(ku * 7 + i, kv * 13 + i * 3, 5) >= dens) continue;
+        const edge = Math.max(Math.abs(su - cu), Math.abs(sv - cv)) / hb;        // 1 at the edge of the square
+        const rad = S[o + 3] * (edge > 0.8 ? Math.max(0, (1 - edge) * 5) : 1);
+        if (rad < 1) continue;
+        const sw = S[o + 2] * R.thick, f1 = su * ca - sv * sa, f2 = su * sa + sv * ca;
+        const x = mc.x + u.x * f1 + v.x * f2 + nn.x * sw, y = mc.y + u.y * f1 + v.y * f2 + nn.y * sw, z = mc.z + u.z * f1 + v.z * f2 + nn.z * sw;
+        put(S, o, x, y, z, rad);
+        // solid if among the nearest to the duck
+        const ddx = x - px, ddy = y - py, ddz = z - pz, dd = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz) - rad;
+        if (dd < 2500) {
+          let worst = 0; for (let j = 1; j < NK; j++) if (nearD[j] > nearD[worst]) worst = j;
+          if (dd < nearD[worst]) { nearD[worst] = dd; const b = near[worst]; b.x = x; b.y = y; b.z = z; b.r = rad * 0.86; }
+        }
+      }
+    }
+    shown = 0; tris = 0;
+    for (const Lv of lists) for (const T of Lv) {
+      T.ig.instanceCount = T.n; T.mesh.visible = T.n > 0; shown += T.n; tris += T.n * T.tris;
+      if (T.n) { T.buf.clearUpdateRanges(); T.buf.addUpdateRange(0, T.n * 12); T.buf.needsUpdate = true; }
+    }
+    return ang;
+  }
+  return { meshes, update, stats: () => ({ shown, tris }), calls: 6 };
+}
