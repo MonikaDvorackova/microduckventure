@@ -75,10 +75,10 @@ export function createGlow(ctx, U, L) {
     }
     // home's pillar, standing on the ball under the camera where home is
     const o = 36, h = U.uHome.value, R = 0.5 / G.uCurve.value, dx = h.x - camera.position.x, dz = h.z - camera.position.z, d2 = dx * dx + dz * dz;
-    const k = d2 < R * R * 0.9 ? beacon * cover : 0, drop = k ? R - Math.sqrt(R * R - d2) : 0, len = 110 * KM;
+    const k = d2 < R * R * 0.9 ? beacon * cover : 0, drop = k ? R - Math.sqrt(R * R - d2) : 0, len = 26 * KM;
     const nx = dx / R, nz = dz / R, ny = (R - drop) / R;
-    a[o] = h.x; a[o + 1] = -drop; a[o + 2] = h.z; a[o + 3] = 1.5 * KM;
-    a[o + 4] = h.x + nx * len; a[o + 5] = -drop + ny * len; a[o + 6] = h.z + nz * len; a[o + 7] = 0.5 * KM;
+    a[o] = h.x; a[o + 1] = -drop; a[o + 2] = h.z; a[o + 3] = 0.9 * KM;
+    a[o + 4] = h.x + nx * len; a[o + 5] = -drop + ny * len; a[o + 6] = h.z + nz * len; a[o + 7] = 0.25 * KM;
     a[o + 8] = 0.5 * k; a[o + 9] = 1.0 * k; a[o + 10] = 0.42 * k; a[o + 11] = 1.5;
     buf.needsUpdate = true;
   }

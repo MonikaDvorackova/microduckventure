@@ -160,41 +160,51 @@ void main() {
 }`;
 
 // ---------------------------------------------------------------- the big moon's ring, from afar
-const V_SHEET = /* glsl */`
-${GLSL_COMMON}${SPACE_GLSL}
-uniform vec3 uRingU, uRingV;
-uniform vec4 uRing;
-uniform vec2 uTurn;     // the ring turns: cos, sin of its angle
-out vec2 vRing; out vec3 vWp;
-void main() {
-  vec2 r = position.xy * uRing.y;                               // km in the ring's plane, in its turning frame
-  vec2 f = vec2(r.x * uTurn.x - r.y * uTurn.y, r.x * uTurn.y + r.y * uTurn.x);
-  vec3 wp = uMoon.xyz + (uRingU * f.x + uRingV * f.y) * 1000.;
-  float d = distance(uMoon.xyz, uCam), k = squeeze(d) / d;
-  vRing = r; vWp = wp;
-  vec4 c = projectionMatrix * viewMatrix * vec4(uCam + (wp - uCam) * k, 1.);
-  c.z = min(c.z, c.w * .999999);
-  gl_Position = c;
-}`;
-const F_SHEET = /* glsl */`
+// The ring is a slab of dust and far rocks about 2 km thick: each pixel walks its ray through the slab and adds
+// up what it meets, so the ring is a band of fine ringlets from afar, a bright thread seen edge-on, and a haze
+// with depth from inside. The big moon in the way is cut out by hand (this pass does not test depth).
+const F_SLAB = /* glsl */`
 ${GLSL_COMMON}${SPACE_GLSL}${RING_GLSL}${OUT}
-in vec2 vRing; in vec3 vWp;
-uniform vec3 uRingN;
+in vec3 vRay;
+uniform vec3 uRingU, uRingV, uRingN;
+uniform vec2 uTurn;     // the ring turns: cos, sin of its angle
+const float T = 1.0;    // half thickness, km
+const mat2 M1 = mat2(.8, .6, -.6, .8), M2 = mat2(.28, .96, -.96, .28);
 void main() {
-  float r = length(vRing), D = ringDensity(r);
-  if (D < .004) discard;
-  vec3 v = vWp - uCam; float d = length(v); vec3 rd = v / d;
-  // far away the rocks are grains that glitter; close by the real rocks take over and only fine dust is left
-  float far = ss(3000., 16000., d);
-  vec4 g1 = texture(uMap, vRing * .23), g2 = texture(uMap, vRing * 1.9 + .3);
-  float grain = g1.a * .5 + g2.b * .5;
-  float a = D * mix(.10, .25 + .75 * grain, far);
-  a = 1. - exp(-a * 1.5 / max(abs(dot(rd, uRingN)), .10));
-  vec3 E = SUNC * 2.4 * moonShade(vWp);
-  vec3 alb = mix(vec3(.50, .44, .38), vec3(.78, .80, .86), ss(.35, .75, g1.g)) * (.6 + .6 * g2.a);
-  vec3 c = alb * (E * (.16 + .40 * abs(dot(uRingN, uSun))) + SHINE * .45 + vec3(.02));
-  c += E * pow(g2.r, 9.) * 14. * far * D;                                    // glints
-  fragColor = vec4(min(throughAir(c, rd), vec3(40.)), 1.) * a * ss(.004, .03, D);
+  vec3 rd = normalize(vRay), oc = (uCam - uMoon.xyz) * .001;      // km from the moon's centre
+  vec3 o = vec3(dot(oc, uRingU), dot(oc, uRingV), dot(oc, uRingN)), dd = vec3(dot(rd, uRingU), dot(rd, uRingV), dot(rd, uRingN));
+  float iz = 1. / (abs(dd.z) > 1e-5 ? dd.z : 1e-5);
+  float ta = (-T - o.z) * iz, tb = (T - o.z) * iz;
+  float t0 = max(min(ta, tb), 0.), t1 = max(ta, tb);
+  // inside the ring's outer edge
+  float A = max(dot(dd.xy, dd.xy), 1e-9), Bq = dot(o.xy, dd.xy), h = Bq * Bq - A * (dot(o.xy, o.xy) - uRing.y * uRing.y);
+  if (h <= 0.) discard;
+  float sq = sqrt(h); t0 = max(t0, (-Bq - sq) / A); t1 = min(t1, (-Bq + sq) / A);
+  // the moon in the way
+  float bm = dot(oc, rd), rm = uMoon.w * .001; vec3 pm = oc - bm * rd; float hm = rm * rm - dot(pm, pm);
+  if (hm > 0. && bm < 0.) t1 = min(t1, -bm - sqrt(hm));
+  if (t1 <= t0) discard;
+  float dt = (t1 - t0) / 6., j = ign(gl_FragCoord.xy), od = 0., tc = 0.;
+  for (int i = 0; i < 6; i++) {
+    float t = t0 + (float(i) + j) * dt; vec3 p = o + dd * t; float w = p.z / T;
+    // near the camera the real rocks stand for the ring; only fine dust is left there
+    float dn = ringDensity(length(p.xy)) * exp(-w * w * 3.5) * (.22 + .78 * ss(2., 12., t));
+    od += dn * dt; tc += dn * dt * t;
+  }
+  if (od < 1e-4) discard;
+  tc /= od;
+  vec3 p = o + dd * tc; float r = length(p.xy);
+  vec2 g = vec2(p.x * uTurn.x + p.y * uTurn.y, -p.x * uTurn.y + p.y * uTurn.x);      // in the ring's turning frame
+  // fine ringlets, and grain along them
+  vec4 rl = texture(uMap, vec2(r * .43, .37)), g1 = texture(uMap, M1 * g * .053), g2 = texture(uMap, M2 * g * .29 + .3);
+  float grain = (.35 + 1.1 * rl.a) * (.55 + .9 * g1.b * g2.a);
+  float a = 1. - exp(-od * grain * .85);
+  vec3 wp = uMoon.xyz + (uRingU * p.x + uRingV * p.y + uRingN * p.z) * 1000.;
+  vec3 E = SUNC * 2.4 * moonShade(wp);
+  vec3 alb = mix(vec3(.40, .34, .29), vec3(.66, .70, .78), ss(.35, .7, rl.g)) * (.6 + .5 * g2.b);
+  vec3 c = alb * (E * (.12 + .30 * abs(dot(uRingN, uSun)) + .5 * pow(max(dot(rd, uSun), 0.), 8.)) + SHINE * .16 + vec3(.012));
+  c += E * pow(g1.r * g2.g * 1.9, 9.) * 3. * ss(8., 30., tc);                         // far rocks glint
+  fragColor = vec4(min(throughAir(c, rd), vec3(40.)), 1.) * a;
 }`;
 
 export function createBodies({ Q }, U, L) {
@@ -213,8 +223,10 @@ export function createBodies({ Q }, U, L) {
   moon(L.moon2, [0.52, 0.27, 0.17], 1, -21);
   moon(L.moon, [0.47, 0.45, 0.43], 0, -20);
   // the ring sheet
-  const R = L.ring, quad = new THREE.PlaneGeometry(2, 2); quad.boundingSphere = hull.boundingSphere;
+  const R = L.ring, M = L.moon, er = R.r1 * 1.01, et = 1.05 * KM;
   const ringU = { uRingU: { value: R.u }, uRingV: { value: R.v }, uRingN: { value: R.n }, uRing: { value: new THREE.Vector4(R.r0 / KM, R.r1 / KM, R.lane / KM, R.laneW / KM) }, uTurn: { value: new THREE.Vector2(1, 0) } };
-  add(quad, worldMaterial({ vert: V_SHEET, frag: F_SHEET, side: THREE.DoubleSide, ...over, depthWrite: false, uniforms: { ...U, ...ringU } }), -19);
-  return { meshes, ringU, calls: 4, tris: 20 + 20 + 12 + 2 };
+  const slabAxes = new THREE.Matrix3().set(R.u.x * er, R.n.x * et, R.v.x * er, R.u.y * er, R.n.y * et, R.v.y * er, R.u.z * er, R.n.z * et, R.v.z * er);
+  add(box, worldMaterial({ vert: VERT, frag: F_SLAB, side: THREE.BackSide, ...over, depthTest: false, depthWrite: false, uniforms: { ...U, ...ringU,
+    uBody: { value: new THREE.Vector4(M.c.x, M.c.y, M.c.z, M.r) }, uAxes: { value: slabAxes } } }), -19);
+  return { meshes, ringU, calls: 4, tris: 20 + 20 + 12 + 12 };
 }

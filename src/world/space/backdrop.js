@@ -77,7 +77,7 @@ void main() {
     vec2 q = w * 1e-6;
     vec4 fn = texture(uMap, M2 * q * 13. + .13);
     float kb = texture(uMap, q * 1.15 + .31).r * .62 + texture(uMap, M1 * q * 3.7 + .7).g * .28 + fn.a * .10;
-    kb -= .3 * ss(240000., 100000., dH);                  // open ocean around home
+    kb -= .3 * ss(150000., 60000., dH);                   // open ocean around home
     float hB = (kb - .61) * 2600.;
     float h = max(hS, hB);
     // sea: the game's deep water, turquoise where it is shallow

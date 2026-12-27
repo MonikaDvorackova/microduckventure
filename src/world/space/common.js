@@ -89,7 +89,7 @@ uniform vec3 uHome;
 uniform float uLim;
 uniform vec3 uVel;
 uniform vec4 uMoon;
-const vec3 SHINE = vec3(.16, .50, .95);       // the light the planet throws back up
+const vec3 SHINE = vec3(.24, .52, .90);       // the light the planet throws back up
 // the planet as the game bends it: radius in km
 float planetR() { return .0005 / max(uCurve, 1e-9); }
 // Light on something floating in space: the sun (sh = 1 where nothing shades it), the planet's blue-green shine
@@ -97,7 +97,7 @@ float planetR() { return .0005 / max(uCurve, 1e-9); }
 vec3 spaceLight(vec3 p, vec3 n, float sh) {
   float R = planetR(), k = R / (R + max(p.y, 0.) * .001);
   float dn = .5 - .5 * n.y;
-  return SUNC * 2.4 * max(dot(n, uSun), 0.) * sh + SHINE * (2.2 * k * k * dn * sqrt(dn)) + vec3(.016, .019, .028);
+  return SUNC * 2.4 * max(dot(n, uSun), 0.) * sh + SHINE * (1.05 * k * k * dn * sqrt(dn)) + vec3(.016, .019, .028);
 }
 // the big moon's shadow at p (1 = in the sun)
 float moonShade(vec3 p) {
