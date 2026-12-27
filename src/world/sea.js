@@ -1,0 +1,427 @@
+// ============================================================================
+// The sea: endless sea floor, kelp forests, the water surface seen from both sides, drifting particles.
+// Materials, kelp blades, surface and particles are ported from Abyssal Garden's WGSL (source/src/shaders.js)
+// and its kelp columns from world.js, Copyright (c) 2026 Maksymilian Dendura, MIT licence. Changed for this game:
+// the world is endless (plants live in slots that wrap around the player), and plants part around the duck.
+// ============================================================================
+import * as THREE from 'three';
+import { G, GLSL_COMMON, worldMaterial } from '../core/shaderlib.js';
+import { TERRAIN_GLSL, CLIPMAP_VERT_GLSL, KELP_GLSL, clipmapGeometry, terrain, O as TO, kelpDensity } from './terrain.js';
+import { rnd, rr, rseed, TAU, PI, floor, cos, sin, pow, min, max, mix, ihash, hypot } from '../core/math.js';
+
+const OUT = /* glsl */`layout(location = 0) out highp vec4 fragColor;`;
+
+// ---------------------------------------------------------------- terrain
+const V_TERRAIN = /* glsl */`
+#define TERRAIN_EXACT
+${GLSL_COMMON}${TERRAIN_GLSL}${CLIPMAP_VERT_GLSL}
+out vec3 vWp;
+void main() {
+  vec2 xz = clipXZ(position);
+  TerrainOut t = terrainD(xz);
+  vWp = vec3(xz.x, t.h, xz.y);
+  gl_Position = projectionMatrix * viewMatrix * vec4(vWp, 1.);
+}`;
+const F_TERRAIN = /* glsl */`
+${GLSL_COMMON}${TERRAIN_GLSL}${KELP_GLSL}${OUT}
+in vec3 vWp;
+void main() {
+  vec3 p = vWp;
+  TerrainOut t = terrainD(p.xz);
+  vec3 n0 = normalize(vec3(-t.g.x, 1., -t.g.y));
+  float dist = length(p - uCam);
+  float slope = 1. - n0.y;
+  float wall = ss(.3, .7, slope);
+  vec2 wuv = vec2(p.x + p.z, p.y * 1.3);
+  vec4 A = mix(texture(uDetailTex, p.xz * .1), texture(uDetailTex, wuv * .1), wall);
+  vec4 B = mix(texture(uDetailTex, p.xz * .43), texture(uDetailTex, wuv * .43), wall);
+  vec4 C = texture(uDetailTex, p.xz * 1.9);
+  float near = ss(60., 12., dist);
+  float hgt = A.b * .5 + B.b * .35 + C.b * .15;
+  float big = texture(uDetailTex, p.xz * .013 + p.y * .021).a;
+  float big2 = texture(uDetailTex, p.zx * .031 + p.y * .043 + .37).a;
+  float rock = sat(max(ss(.10, .32, slope + (B.a - .5) * .12), t.mesa * 1.4));
+  // layered rock: grey / olive / brown beds, warm encrustation patches, algae on up-facing parts
+  float st = p.y * .55 + A.b * 1.6 + big * 5. + big2 * 3.;
+  float bed = hs(floor(st)), sf = fract(st);
+  vec3 alb = mix(vec3(.11, .12, .13), vec3(.33, .30, .25), sat(A.a * 1.5 - .25));
+  alb = mix(alb, mix(vec3(.26, .19, .10), vec3(.20, .22, .14), bed), ss(.42, .66, big) * .7);
+  alb *= mix(.72, 1.15, bed) * (1. - .45 * ss(.12, .0, sf) * (1. - abs(n0.y)));
+  float enc = ss(.46, .6, big2 * .6 + B.a * .5) * ss(.3, .6, hgt);
+  alb = mix(alb, mix(vec3(.34, .07, .10), vec3(.40, .25, .07), ss(.45, .6, A.a)) * (.5 + .8 * B.b), enc * .75);
+  alb = mix(alb, vec3(.50, .50, .46) * (.5 + .7 * C.b), ss(.60, .70, B.a * .6 + C.a * .5) * .5);
+  float alg = ss(-.1, .6, n0.y) * ss(.3, .52, B.a * .55 + big * .5);
+  alb = mix(alb, vec3(.035, .14, .07), alg * .8);
+  alb *= (.22 + 1.3 * hgt);
+  float sgro = -ss(.14, .0, sf) * slope * 1.2;
+  // sand on the flats, with ripples; magenta and purple stains where the water is deep and still
+  vec3 sand = mix(vec3(.50, .46, .37), vec3(.36, .37, .33), big) * (.62 + .55 * B.b) * (.8 + .4 * C.b);
+  float mg = ss(.56, .7, big2 * .5 + A.a * .55) * ss(-30., -44., p.y);
+  sand = mix(sand, vec3(.30, .05, .20) * (.5 + .9 * B.b), mg * .7);
+  float flu = mg * .3 * (1. - rock);
+  alb = mix(sand, alb, rock);
+  float rip = (1. - rock) * cos((p.x * .8 + p.z * .35) * 5. + A.a * 9.) * .5 * near;
+  float bump = mix(.55, 1.7, rock);
+  vec2 dn = ((A.rg * 2. - 1.) * .85 + (B.rg * 2. - 1.) * .65 + (C.rg * 2. - 1.) * .45 * near) * bump;
+  vec3 N = normalize(n0 + vec3(dn.x + rip * .8, sgro, dn.y + rip * .35));
+  if (p.y > -.6) {
+    float g = ss(1.2, 4.5, p.y + (B.a - .5) * 2.) * (1. - ss(.25, .5, slope));
+    vec3 land = mix(vec3(.80, .72, .52) * (.7 + .4 * B.b), mix(vec3(.16, .40, .09), vec3(.30, .46, .12), big) * (.6 + .6 * B.b), g);
+    land = mix(land, alb * 2.2, ss(.3, .55, slope) * .8);
+    alb = mix(alb, land, ss(-.6, .3, p.y));
+  }
+  vec3 L = uSun, V = normalize(uCam - p);
+  vec3 ca = caus(p, dist);
+  float kel = p.y < -8. ? kelpDens(p.xz) * (1. - rock) : 0.;
+  float ao = ss(.12, .6, hgt) * (1. - .5 * kel) * mix(1., .75 + .25 * ss(.0, .5, n0.y), rock);
+  // the duck's soft shadow
+  vec2 dd = p.xz - uDuck.xz; float hab = max(uDuck.y - p.y, 0.);
+  float sh = exp(-dot(dd, dd) / (uDuck.w * uDuck.w * (1. + hab * .5))) * ss(7., 0., hab) * .6;
+  vec3 E = sunE(p.y) * (1. - sh) * (1. - .45 * kel);
+  float ndl = sat(dot(N, L));
+  vec3 am = (amb(p, N, 1.) + sideLight(p, N, .6)) * ao * (1. - sh * .5);
+  vec3 dl = p.y > 0. ? E * ndl : E * ndl * (.10 + mix(vec3(.33), ca, ss(.1, .45, dot(n0, L))) * 2.5);
+  vec3 c = alb * (dl + am) + alb * flu * dot(dl + am, vec3(.1, .5, .5));
+  float gloss = .1;
+  c += E * (.25 + ca) * pow(sat(dot(N, normalize(V + L))), 10.) * gloss * ndl * 1.8;
+  fragColor = fin(applyMedium(c, p));
+}`;
+
+// ---------------------------------------------------------------- backdrop: open water below, sky above
+const V_DOME = /* glsl */`
+${GLSL_COMMON}
+uniform vec3 uCR, uCU, uCF;
+out vec3 vRay;
+void main() { vec2 p = vec2(float(gl_VertexID & 1) * 4. - 1., float(gl_VertexID >> 1) * 4. - 1.); vRay = uCF + uCR * p.x + uCU * p.y; gl_Position = vec4(p, 1., 1.); }`;
+const F_DOME = /* glsl */`
+${GLSL_COMMON}${OUT}
+in vec3 vRay;
+void main() {
+  vec3 rd = normalize(vRay); vec3 c;
+  if (uCam.y <= 0.) c = fogIn(uCam, rd, uFar);
+  else if (rd.y >= 0.) c = skyCol(rd);
+  else {
+    // the open sea out to the horizon, hazed
+    float d = uCam.y / max(-rd.y, 1e-4);
+    c = applyMedium(seaDeep(rd) * .9, uCam + rd * min(d, 6e4));
+  }
+  fragColor = fin(c);
+}`;
+
+// ---------------------------------------------------------------- water surface
+const V_SURF = /* glsl */`
+${GLSL_COMMON}
+out vec3 vWp;
+void main() {
+  vWp = vec3(uCam.x + position.x, 0., uCam.z + position.z);
+  gl_Position = projectionMatrix * viewMatrix * vec4(vWp, 1.);
+}`;
+// seen from below: Snell's window onto the sky, total reflection outside it
+const F_SURF_BELOW = /* glsl */`
+${GLSL_COMMON}${OUT}
+in vec3 vWp;
+void main() {
+  vec3 v = vWp - uCam; float d = length(v); vec3 V = v / d;
+  float fl = ss(260., 60., d);
+  vec2 s = (texture(uWaterTex, vWp.xz / 13.).ba + texture(uWaterTex, vWp.zx / 4.7 + .2).ba * .7 + texture(uWaterTex, vWp.xz / 37. + .6).ba * .8) * fl;
+  vec3 n = normalize(vec3(-s.x * .8, -1., -s.y * .8));
+  float ci = sat(dot(V, -n));
+  float k = 1. - 1.769 * (1. - ci * ci);
+  float win = ss(0., .22, k);
+  vec3 rr = refract(V, n, 1.33);
+  float sd = max(dot(rr, uSun), 0.);
+  float fr = pow(1. - sqrt(max(k, 0.)), 5.);
+  vec3 sky = (vec3(.30, .78, 1.) * 1.3 * clamp(1. + 3.8 * (s.x * .6 - s.y * .8), .25, 3.) + vec3(1., .95, .85) * (pow(sd, 60.) * 1.3 + pow(sd, 500.) * 12.)) * (1. - fr);
+  vec3 R = reflect(V, n);
+  vec3 refl = fogIn(vWp, R, 300.) * 1.15;
+  vec3 c = mix(refl, sky, win);
+  fragColor = fin(applyMedium(c, vWp));
+}`;
+// seen from above: the sky mirrored by Fresnel, sun glitter; what lies under it is drawn by the terrain itself
+const F_SURF_ABOVE = /* glsl */`
+${GLSL_COMMON}${OUT}
+in vec3 vWp;
+void main() {
+  vec3 v = vWp - uCam; float d = length(v); vec3 V = v / d;
+  float fl = ss(900., 80., d);
+  vec2 s = (texture(uWaterTex, vWp.xz / 13.).ba + texture(uWaterTex, vWp.zx / 4.7 + .2).ba * .7) * fl + texture(uWaterTex, vWp.xz / 97. + .6).ba * 1.2 * ss(6000., 300., d);
+  vec3 n = normalize(vec3(-s.x * .55, 1., -s.y * .55));
+  vec3 R = reflect(V, n); R.y = abs(R.y) + .02; R = normalize(R);
+  float F = .025 + .975 * pow(1. - max(dot(-V, n), 0.), 5.);
+  vec3 c = skyCol(R) * .85;
+  float gl = max(dot(R, uSun), 0.);
+  c += vec3(1., .93, .8) * (pow(gl, 500.) * 30. + pow(gl, 60.) * .6);
+  vec3 o = applyMedium(c, vWp);
+  fragColor = vec4(min(o, vec3(40.)), sat(F + pow(gl, 500.)));
+}`;
+
+// ---------------------------------------------------------------- kelp blades (leaves in columns)
+const KELP_B = 320; // side of the square of slots that wraps around the player
+const V_LEAF = /* glsl */`
+${GLSL_COMMON}
+in vec2 lv;
+in vec4 iA, iB, iC;
+in float iSlot;
+uniform sampler2D uColTex;
+uniform vec2 uLod;
+out vec3 vWp; out vec3 vN; out vec2 vUv;
+flat out vec3 vCol; flat out vec4 vPr; flat out vec2 vSd; flat out vec3 vSpc; flat out float vShade;
+vec2 sway(vec2 p, float h, float t) {
+  float ph = dot(p, vec2(.031, .017));
+  float a = .024 * pow(max(h, 0.), 1.25);
+  return a * (vec2(sin(t * .5 + ph + h * .09), cos(t * .37 + ph * 1.3 + h * .07)) + .35 * vec2(sin(t * 1.3 + ph * 3. + h * .3), cos(t * 1.1 + ph * 2. + h * .23)));
+}
+float shape2(float v) { return sin(3.14159 * sat(v)); }
+vec3 pal(float h) {
+  if (h < .3) return vec3(1., .62, .08);
+  if (h < .6) return vec3(.12, 1., .22);
+  if (h < .8) return vec3(.2, .85, 1.);
+  return vec3(1., .3, .8);
+}
+void main() {
+  vec4 cd = texelFetch(uColTex, ivec2(int(iSlot + .5), 0), 0); // the column: x, ground y, z, height (0 = no column here)
+  float H = cd.w;
+  int ty = int(iC.x + .5);
+  float hA = iA.y * H;
+  vec3 base = vec3(cd.x + iA.x, cd.y + hA - .3, cd.z + iA.z);
+  float cdist = distance(base, uCam);
+  if (H <= 0. || cdist < uLod.x || cdist >= uLod.y) { gl_Position = vec4(2., 2., 2., 1.); return; }
+  float u = lv.x, v = sin(lv.y * 1.5708);
+  float s1 = iC.y, s2 = iC.z, t = uTime;
+  float len = ty == 1 ? iA.w * H : iA.w;
+  float cy = cos(iB.x), sy = sin(iB.x), ct = cos(iB.y), st = sin(iB.y);
+  vec3 d = vec3(st * cy, ct, st * sy), pe = vec3(ct * cy, -st, ct * sy), sd = vec3(-sy, 0., cy);
+  // per type: x sparkle prob, y translucency, z iridescence, w emissive
+  vec3 col = vec3(0.); vec4 pr = vec4(0.); vec3 spc = vec3(0.); vec2 shp = vec2(.75, .7); float wav = 1., fls = 1.;
+  float hsel = hs(s1 * 13.7 + s2 * 71.3);
+  if (ty == 0) { col = mix(vec3(.11, .125, .022), vec3(.04, .10, .04), s1); col = mix(col, vec3(.25, .17, .025), step(.72, s2)); pr = vec4(.24, .9, 0., 0.); spc = pal(hsel * .72); shp = vec2(.5, .32); wav = 1.9; }
+  else if (ty == 1) { col = vec3(.10, .11, .035); pr = vec4(0., .2, 0., 0.); shp = vec2(.05, .1); wav = .3; fls = .3; }
+  else if (ty == 2) { col = mix(vec3(.05, .20, .16), vec3(.12, .26, .22), s1); col = mix(col, vec3(.30, .14, .24), step(.85, s2)); pr = vec4(.05, 1.0, .25, 0.); spc = vec3(.6, 1., .9); shp = vec2(.45, .35); wav = 2.2; }
+  else if (ty == 3) { col = mix(vec3(.02, .05, .065), vec3(.05, .03, .08), s1); col = mix(col, vec3(.09, .03, .09), step(.8, s2)); pr = vec4(.2, .85, .55, .02); spc = mix(vec3(.5, .35, 1.), vec3(.2, 1., .7), step(.6, hsel)); shp = vec2(.7, .6); wav = 2.4; }
+  else if (ty == 4) { col = mix(vec3(.30, .15, .02), vec3(.42, .25, .04), s1); pr = vec4(.2, 1., .1, 0.); spc = vec3(1., .85, .5); shp = vec2(.5, .4); wav = 1.8; }
+  else if (ty == 5) { col = mix(vec3(.85, .05, .40), vec3(.60, .10, .80), step(.7, s1)); col = mix(col, vec3(.95, .25, .55), step(.75, s2)); pr = vec4(.22, .8, 0., .30); spc = vec3(1., .35, .8); shp = vec2(.6, .6); fls = 2.; }
+  else if (ty == 6) { col = mix(vec3(.80, .16, .16), vec3(.92, .36, .42), s1); pr = vec4(.06, 1., 0., .10); spc = vec3(1., .5, .5); shp = vec2(.4, .3); wav = 2.; }
+  else { col = mix(vec3(.05, .40, .36), vec3(.10, .52, .58), s1); pr = vec4(.1, .9, .2, .04); spc = vec3(.3, 1., .9); shp = vec2(.6, .5); }
+  pr.x = step(hs(s1 * 91.7 + s2 * 37.1 + iB.x), pr.x);
+  float k = (iC.w - .3) * 2.0 + sin(t * (.8 + s1) * fls + s2 * 40. + hA * .25) * .10 * fls;
+  float wph = v * (3. + 5. * s2) + s1 * 30. + t * 1.1;
+  float wv = sin(wph) * .12 * wav;
+  float kq = k * 1.7; float ka = abs(kq) < .06 ? .06 : kq;
+  float sK = sin(ka * v), cK = cos(ka * v);
+  vec3 c = base + len * (d * (sK / ka) + pe * ((1. - cK) / ka + wv * v));
+  float sl = sK + wv + cos(wph) * .10 * wav * v * (3. + 5. * s2);
+  vec3 N = normalize(pe * cK - d * sl), T0 = normalize(d * cK + pe * sl);
+  float tw = (s1 - .5) * 2.4 * v + sin(t * .9 + s2 * 20.) * .25 * v;
+  vec3 S = sd * cos(tw) + N * sin(tw), N2 = N * cos(tw) - sd * sin(tw);
+  float shape = pow(max(sin(3.14159 * pow(v, shp.x)), 0.), shp.y);
+  float far = 150. * uDet;
+  float nearK = 1. - ss(26., 40., cdist);
+  float farK = (1. - ss(far * .8, far, cdist)) * ss(.6, 2.2, distance(c, uCam)) * ss(len * 1.1 + .5, len * 2.2 + 1.2, distance(base + d * (len * .5), uCam));
+  float ruf = sin(v * 10. + s2 * 30. + t * .6) * iB.z * .36 * u * shape2(v) * nearK;
+  vec3 p = c + S * (u * farK * (ty == 1 ? max(iB.z * .5, .09) * shape : iB.z * .5 * shape));
+  p += N2 * ruf;
+  vec2 sw = sway(base.xz, hA + (p.y - base.y), t);
+  p.xz += sw;
+  // the duck parts the plants and drags them along
+  vec3 dv = p - uDuck.xyz; float dq = length(dv);
+  float push = ss(3.2 * uDuck.w, .3, dq) * (ty == 1 ? .35 : 1.);
+  p += (dv / max(dq, .05)) * push * (.5 + .9 * v) * uDuck.w + uDuckVel * (.035 * push * v);
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+  vWp = p; vN = normalize(N2 + S * u * .55 - T0 * cos(v * 10. + s2 * 30. + t * .6) * u * .7 * nearK); vUv = vec2(u, v);
+  vCol = col; vPr = pr; vSd = vec2(s1, s2); vSpc = spc;
+  vShade = mix(.42, 1., ss(.15, .95, iA.y));
+}`;
+const F_LEAF = /* glsl */`
+${GLSL_COMMON}${OUT}
+in vec3 vWp; in vec3 vN; in vec2 vUv;
+flat in vec3 vCol; flat in vec4 vPr; flat in vec2 vSd; flat in vec3 vSpc; flat in float vShade;
+void main() {
+  float dist = length(vWp - uCam);
+  float ca = caus2(vWp, dist);
+  vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n;
+  vec3 V = normalize(uCam - vWp), L = uSun;
+  vec4 lt = texture(uDetailTex, vec2(vUv.x * .13 + vSd.x * 3.7, vUv.y * .8 + vSd.y * 5.3));
+  vec3 E = sunE(vWp.y) * vShade;
+  float ndl = dot(n, L);
+  vec3 alb = vCol * (.72 + .28 * ss(0., .25, abs(vUv.x))) * mix(.5, 1.12, vUv.y) * (1. - .45 * ss(30., 8., dist) * ss(.6, 1., sin(vUv.y * 40. - abs(vUv.x) * 7. + vSd.x * 40.))) * (.58 + .42 * ss(0., .13, abs(vUv.x))) * (.5 + 1.0 * lt.b) * (.65 + .7 * lt.a);
+  float ndv = sat(dot(n, V));
+  vec3 ir = .5 + .5 * cos(TAU * (vec3(0., .33, .67) + ndv * 1.1 + vSd.x * .22 + vUv.y * .5 + .55));
+  alb = mix(alb, alb * .5 + ir * vec3(.15, .13, .30), vPr.z * (1. - ndv) * .8);
+  float tr = (max(-ndl, 0.) * .85 + .15) * vPr.y;
+  vec3 trc = alb * mix(vec3(1.), vec3(1.5, 1.4, .75), sat(vPr.y) * (1. - vPr.z));
+  float aov = mix(.4, 1., vUv.y) * vShade;
+  vec3 am = (amb(vWp, n, 1.) + amb(vWp, -n, 1.) * vPr.y * .55 * vec3(1.1, 1.15, .7) + sideLight(vWp, n, vShade) * .6) * (.3 + .7 * aov);
+  vec3 c = E * (.06 + ca * 1.5) * (alb * max(ndl, 0.) + trc * tr) + alb * am;
+  vec3 H = normalize(V + L);
+  c += E * (pow(sat(dot(n, H)), 40.) * (.45 + ir * vPr.z * 2.) + pow(sat(dot(n, H)), 9.) * .07) + am * ir * vPr.z * pow(1. - ndv, 3.) * 1.5;
+  c += E * trc * vPr.y * pow(sat(dot(-V, L)), 3.) * 1.2;
+  c += alb * vPr.w * (.5 + 3. * dot(am + E * .3, vec3(.1, .5, .5)));
+  // sparkle: whole-leaf glints that twinkle slowly
+  float tw = pow(.5 + .5 * sin(uTime * (.5 + vSd.y * 1.4) + vSd.x * 90.), 5.);
+  float m = ss(.2, .0, abs(vUv.y - (.35 + .45 * vSd.y))) * (1. - vUv.x * vUv.x);
+  float lit = .35 + E.g * 1.2;
+  c += vSpc * vPr.x * (.1 + tw) * m * lit * .6;
+  fragColor = fin(applyMedium(c, vWp));
+}`;
+
+// ---------------------------------------------------------------- drifting particles (additive), streaked by speed
+const V_SNOW = /* glsl */`
+${GLSL_COMMON}
+in vec4 iP;
+uniform vec3 uCR, uCU;
+uniform vec3 uCamVel;
+out vec2 vUv; flat out vec4 vPr; out vec3 vWp;
+void main() {
+  vec2 q = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2. - 1.; float t = uTime;
+  float B = 44.;
+  vec3 p = iP.xyz * B + vec3(t * .22, t * .05, t * .13) + .5 * vec3(sin(t * .3 + iP.x * 60.), sin(t * .23 + iP.y * 50.), cos(t * .27 + iP.z * 70.));
+  p = uCam + (fract((p - uCam) / B + .5) - .5) * B;
+  float d = length(p - uCam);
+  float sz = .012 + .045 * iP.w * iP.w * iP.w;
+  vec3 r = normalize(uCR), up = normalize(uCU);
+  float sp = length(uCamVel);
+  // at speed each speck becomes a streak along the way the water rushes past
+  vec3 w = p + (r * q.x + up * q.y) * max(sz, d * .0011) - uCamVel * ((q.y * .5 + .5) * .022 * ss(6., 30., sp));
+  gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); vUv = q; vWp = p;
+  float fade = ss(B * .5, B * .32, d) * ss(.6, 2.5, d) * min(1., sz / (d * .0011)) * ss(-.3, -1.5, p.y);
+  float tw = .6 + .4 * sin(t * (1. + iP.w * 2.) + iP.x * 100.);
+  vPr = vec4(fade * tw * (1. + ss(10., 40., sp) * 1.5), 1., iP.w, d);
+}`;
+const F_SNOW = /* glsl */`
+${GLSL_COMMON}${OUT}
+in vec2 vUv; flat in vec4 vPr; in vec3 vWp;
+void main() {
+  float r = length(vUv);
+  float m = ss(1., .2, r);
+  vec3 c = (sunE(vWp.y) * vPr.y * .8 + amb(vWp, vec3(0., 1., 0.), 1.) * .3) * mix(vec3(1.), vec3(.7, 1., .9), vPr.z);
+  fragColor = vec4(min(max(c * m * m * vPr.x * exp(-SIG.g * vPr.w), vec3(0.)), vec3(8.)), 0.);
+}`;
+
+export function createSea(ctx) {
+  const { Q, scene } = ctx;
+  const group = new THREE.Group(); scene.add(group);
+  const camU = { uCR: { value: new THREE.Vector3() }, uCU: { value: new THREE.Vector3() }, uCF: { value: new THREE.Vector3() }, uCamVel: { value: new THREE.Vector3() } };
+
+  // ---- backdrop
+  const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+  const dome = new THREE.Mesh(tri, worldMaterial({ vert: V_DOME, frag: F_DOME, uniforms: camU, depthTest: false, depthWrite: false }));
+  dome.frustumCulled = false; dome.renderOrder = -100; group.add(dome);
+
+  // ---- terrain clipmap: level l has cells of S0 * 2^l metres
+  const M = Q.tier > 1 ? 96 : Q.tier ? 128 : 160, S0 = Q.tier > 1 ? 1.5 : 1.25, NL = 12;
+  const gFull = clipmapGeometry(M, false), gRing = clipmapGeometry(M, true);
+  const levels = [];
+  for (let l = 0; l < NL; l++) {
+    const m = worldMaterial({ vert: V_TERRAIN, frag: F_TERRAIN, uniforms: { uLevel: { value: new THREE.Vector4(S0 * 2 ** l, 0, 0, M / 2) } } });
+    const mesh = new THREE.Mesh(l ? gRing : gFull, m); mesh.frustumCulled = false; mesh.renderOrder = -50 + l;
+    group.add(mesh); levels.push(mesh);
+  }
+
+  // ---- water surface
+  const surfGeo = new THREE.PlaneGeometry(2, 2, 1, 1); surfGeo.rotateX(-PI / 2);
+  const surfBelow = new THREE.Mesh(surfGeo, worldMaterial({ vert: V_SURF, frag: F_SURF_BELOW, side: THREE.DoubleSide }));
+  const surfAbove = new THREE.Mesh(surfGeo, worldMaterial({ vert: V_SURF, frag: F_SURF_ABOVE, side: THREE.DoubleSide, transparent: true, depthWrite: false }));
+  surfBelow.scale.setScalar(1500); surfAbove.scale.setScalar(60000);
+  surfBelow.frustumCulled = surfAbove.frustumCulled = false; surfAbove.renderOrder = 10;
+  group.add(surfBelow, surfAbove);
+
+  // ---- kelp: columns live in slots laid out on a square that wraps around the player
+  const NSLOT = Q.tier > 1 ? 420 : Q.tier ? 620 : 900, PER = Q.tier > 1 ? 64 : Q.tier ? 110 : 210, FAT = Q.tier > 1 ? 1.75 : Q.tier ? 1.4 : 1.12;
+  const slotXZ = new Float32Array(NSLOT * 2), slotCell = new Int32Array(NSLOT * 2).fill(1 << 30), slotSeed = new Float32Array(NSLOT * 2);
+  const colData = new Float32Array(NSLOT * 4);
+  const colTex = new THREE.DataTexture(colData, NSLOT, 1, THREE.RGBAFormat, THREE.FloatType);
+  colTex.magFilter = colTex.minFilter = THREE.NearestFilter; colTex.needsUpdate = true;
+  rseed(1);
+  // jittered grid so that columns never stand in each other
+  { const n = Math.ceil(Math.sqrt(NSLOT)), c = KELP_B / n; for (let i = 0; i < NSLOT; i++) { slotXZ[i * 2] = ((i % n) + rr(0.15, 0.85)) * c; slotXZ[i * 2 + 1] = (floor(i / n) + rr(0.15, 0.85)) * c; slotSeed[i * 2] = rnd(); slotSeed[i * 2 + 1] = rnd(); } }
+  const STEMS = 7, A = [], Bq = [], Cq = [], Sl = [];
+  const HREF = 28;
+  for (let i = 0; i < NSLOT; i++) {
+    // one kelp column (after Abyssal Garden's column()): 2-4 twisting strands with stem segments, leaves all the way up
+    const strands = 2 + (rnd() < 0.6) + (rnd() < 0.3 && Q.tier < 2), ph = rnd() * TAU, tw = rr(0.1, 0.28), sr = rr(0.2, 0.55), sc = rr(0.75, 1.25);
+    const la = rnd() * TAU, lm = rr(0, 0.11), kind = rnd() < 0.12 ? 1 : rnd() < 0.05 ? 2 : 0;
+    const stem = (s, t) => { const h = t * HREF, a = ph + s * TAU / strands + h * tw, r = sr * (1 - 0.6 * t), ln = lm * h * t; return [cos(a) * r + cos(la) * ln, sin(a) * r + sin(la) * ln, a]; };
+    for (let s = 0; s < strands; s++) for (let k = 0; k < STEMS; k++) {
+      const t = k / STEMS, p = stem(s, t);
+      A.push(p[0], t, p[1], 1.3 / STEMS); Bq.push(p[2] + PI / 2, 0.1, 0.17 * FAT, 0); Cq.push(1, rnd(), rnd(), 0.3); Sl.push(i);
+    }
+    for (let n = 0; n < PER; n++) {
+      const t = pow(rnd(), 0.9), p = stem((rnd() * strands) | 0, t);
+      const L = ((0.55 + 0.75 * rnd() * rnd()) * (1 - 0.5 * t * t) * sc + 0.25) * (kind === 1 ? 1.25 : 1.15) * FAT;
+      const tilt = mix(rr(0.4, 1.0), rr(0.15, 0.45), t);
+      const type = kind === 1 ? (rnd() < 0.8 ? 3 : 4) : kind === 2 ? (rnd() < 0.5 ? 4 : 0) : 0;
+      A.push(p[0], t, p[1], L); Bq.push(rnd() * TAU, tilt, L * (kind === 1 ? rr(0.09, 0.13) : rr(0.15, 0.21)) + 0.03, 0); Cq.push(type, rnd(), rnd(), rr(0.38, 0.95)); Sl.push(i);
+    }
+  }
+  const nLeaf = Sl.length;
+  const iA = new THREE.InstancedBufferAttribute(new Float32Array(A), 4), iB = new THREE.InstancedBufferAttribute(new Float32Array(Bq), 4);
+  const iC = new THREE.InstancedBufferAttribute(new Float32Array(Cq), 4), iS = new THREE.InstancedBufferAttribute(new Float32Array(Sl), 1);
+  const leafGeo = (rows) => {
+    const g = new THREE.InstancedBufferGeometry(), lv = [], idx = [];
+    for (let r = 0; r < rows; r++) lv.push(-1, r / (rows - 1), 1, r / (rows - 1));
+    for (let r = 0; r < rows - 1; r++) { const a = r * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    g.setAttribute('lv', new THREE.BufferAttribute(new Float32Array(lv), 2));
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(rows * 6), 3));
+    g.setIndex(idx);
+    g.setAttribute('iA', iA); g.setAttribute('iB', iB); g.setAttribute('iC', iC); g.setAttribute('iSlot', iS);
+    g.instanceCount = nLeaf; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
+    return g;
+  };
+  const leafMat = (lo, hi) => worldMaterial({ vert: V_LEAF, frag: F_LEAF, uniforms: { uColTex: { value: colTex }, uLod: { value: new THREE.Vector2(lo, hi) } }, side: THREE.DoubleSide });
+  const kelp = [];
+  const lods = Q.tier > 1 ? [[4, 0, 26], [3, 26, 200]] : Q.tier ? [[6, 0, 26], [3, 26, 200]] : [[8, 0, 28], [5, 28, 62], [3, 62, 200]];
+  for (const [rows, lo, hi] of lods) { const m = new THREE.Mesh(leafGeo(rows), leafMat(lo, hi)); m.frustumCulled = false; group.add(m); kelp.push(m); }
+
+  // which column stands in a slot at its current wrapped place (recomputed only when the slot wraps)
+  function updateSlots(cx, cz) {
+    let dirty = false;
+    for (let i = 0; i < NSLOT; i++) {
+      const bx = slotXZ[i * 2], bz = slotXZ[i * 2 + 1];
+      const kx = floor((cx - bx) / KELP_B + 0.5), kz = floor((cz - bz) / KELP_B + 0.5);
+      if (kx === slotCell[i * 2] && kz === slotCell[i * 2 + 1]) continue;
+      slotCell[i * 2] = kx; slotCell[i * 2 + 1] = kz; dirty = true;
+      const x = bx + kx * KELP_B, z = bz + kz * KELP_B;
+      const y = terrain(x, z), slope = hypot(TO[1], TO[2]);
+      const dens = kelpDensity(x, z), u = ihash(kx * 31 + i, kz * 17 + i * 7, 5);
+      let H = 0;
+      if (u < dens * 1.15 && slope < 0.75 && TO[3] < 0.2 && TO[4] < 0.02 && y < -16) H = min(-y - 2 - 5 * slotSeed[i * 2], 15 + 25 * slotSeed[i * 2 + 1]);
+      colData[i * 4] = x; colData[i * 4 + 1] = y; colData[i * 4 + 2] = z; colData[i * 4 + 3] = H;
+    }
+    if (dirty) colTex.needsUpdate = true;
+  }
+
+  // ---- drifting particles
+  const NSNOW = Q.tier > 1 ? 1500 : Q.tier ? 3000 : 6000;
+  const sp = new Float32Array(NSNOW * 4); rseed(9); for (let i = 0; i < sp.length; i++) sp[i] = rnd();
+  const snowGeo = new THREE.InstancedBufferGeometry();
+  snowGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
+  snowGeo.setIndex([0, 1, 2, 1, 3, 2]);
+  snowGeo.setAttribute('iP', new THREE.InstancedBufferAttribute(sp, 4));
+  snowGeo.instanceCount = NSNOW; snowGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
+  const snow = new THREE.Mesh(snowGeo, worldMaterial({ vert: V_SNOW, frag: F_SNOW, uniforms: camU, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation }));
+  snow.frustumCulled = false; snow.renderOrder = 20; group.add(snow);
+
+  const e = new THREE.Vector3();
+  function update(dt, camera, camVel) {
+    const cp = camera.position, under = cp.y < 0;
+    const me = camera.matrixWorld.elements, th = Math.tan(camera.fov * PI / 360);
+    camU.uCR.value.set(me[0], me[1], me[2]).multiplyScalar(th * camera.aspect);
+    camU.uCU.value.set(me[4], me[5], me[6]).multiplyScalar(th);
+    camU.uCF.value.set(-me[8], -me[9], -me[10]);
+    camU.uCamVel.value.copy(camVel);
+    // clipmap levels: under water the fog ends the view early, so only the near levels are drawn
+    const reach = under ? G.uFar.value * 1.05 : 60000;
+    for (let l = 0; l < NL; l++) {
+      const s = S0 * 2 ** l, mesh = levels[l], u = mesh.material.uniforms.uLevel.value;
+      const inner = l ? (M / 4 - 2) * s : 0;
+      // skip a level whose whole ring is beyond reach or (from high above) far too fine to matter
+      mesh.visible = inner < reach && !(l < NL - 1 && Math.abs(cp.y - (-46)) > M * s * 2.5 && !under);
+      u.y = Math.round(cp.x / (2 * s)) * 2 * s; u.z = Math.round(cp.z / (2 * s)) * 2 * s;
+    }
+    surfBelow.visible = under; surfAbove.visible = !under;
+    snow.visible = under;
+    for (const k of kelp) k.visible = cp.y < 30;
+    if (cp.y < 30) updateSlots(cp.x, cp.z);
+  }
+  return { group, update, camU, stats: { nLeaf, NSLOT, levels: NL, M } };
+}
