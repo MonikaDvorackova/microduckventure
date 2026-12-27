@@ -97,7 +97,7 @@ float planetR() { return .0005 / max(uCurve, 1e-9); }
 vec3 spaceLight(vec3 p, vec3 n, float sh) {
   float R = planetR(), k = R / (R + max(p.y, 0.) * .001);
   float dn = .5 - .5 * n.y;
-  return SUNC * 2.4 * max(dot(n, uSun), 0.) * sh + SHINE * (1.05 * k * k * dn * sqrt(dn)) + vec3(.016, .019, .028);
+  return SUNC * 2.4 * max(dot(n, uSun), 0.) * sh + SHINE * (1.5 * k * k * dn * sqrt(dn)) + vec3(.016, .019, .028);
 }
 // the big moon's shadow at p (1 = in the sun)
 float moonShade(vec3 p) {

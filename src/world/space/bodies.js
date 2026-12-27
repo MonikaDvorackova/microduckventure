@@ -86,7 +86,7 @@ void main() {
   vec3 N = normalize(n - (g - n * dot(g, n)) * .85);
   vec3 alb = uTint.rgb * (.62 + .55 * dt.b) * (1. + cr.w);
   if (uTint.w < .5) alb = mix(alb, alb * vec3(.42, .44, .50), sea * .85);
-  else alb = mix(alb * mix(vec3(1.), vec3(.55, .42, .40), sea), vec3(.82, .86, .92), ss(.72, .86, abs(n.y) + (dt.a - .5) * .25));
+  else alb = mix(alb * mix(vec3(1.), vec3(.55, .42, .40), sea), vec3(.82, .86, .92), ss(.72, .86, n.y + (dt.a - .5) * .25));
   // the sun is cut off by the ground's own horizon: no light creeps past the edge of the day side
   vec3 c = alb * spaceLight(p, N, ss(-.04, .10, dot(n, uSun)));
   float dc = length(oc);
@@ -201,9 +201,11 @@ void main() {
   float a = 1. - exp(-od * grain * .85);
   vec3 wp = uMoon.xyz + (uRingU * p.x + uRingV * p.y + uRingN * p.z) * 1000.;
   vec3 E = SUNC * 2.4 * moonShade(wp);
-  vec3 alb = mix(vec3(.40, .34, .29), vec3(.66, .70, .78), ss(.35, .7, rl.g)) * (.6 + .5 * g2.b);
-  vec3 c = alb * (E * (.12 + .30 * abs(dot(uRingN, uSun)) + .5 * pow(max(dot(rd, uSun), 0.), 8.)) + SHINE * .16 + vec3(.012));
-  c += E * pow(g1.r * g2.g * 1.9, 9.) * 3. * ss(8., 30., tc);                         // far rocks glint
+  vec3 alb = mix(vec3(.46, .40, .34), vec3(.70, .76, .86), ss(.35, .7, rl.g)) * (.6 + .5 * g2.b);
+  vec3 c = alb * (E * (.14 + .34 * abs(dot(uRingN, uSun)) + .5 * pow(max(dot(rd, uSun), 0.), 8.)) + SHINE * .22 + vec3(.012));
+  // far rocks catch the sun: fine sparks that the distance blurs away
+  vec4 s1 = texture(uMap, M2 * g * 1.7 + .11), s2 = texture(uMap, M1 * g * 4.3);
+  c += E * pow(s1.a * s2.b * 2.2, 7.) * 1.2 * ss(4., 16., tc);
   fragColor = vec4(min(throughAir(c, rd), vec3(40.)), 1.) * a;
 }`;
 
@@ -225,7 +227,8 @@ export function createBodies({ Q }, U, L) {
   // the ring sheet
   const R = L.ring, M = L.moon, er = R.r1 * 1.01, et = 1.05 * KM;
   const ringU = { uRingU: { value: R.u }, uRingV: { value: R.v }, uRingN: { value: R.n }, uRing: { value: new THREE.Vector4(R.r0 / KM, R.r1 / KM, R.lane / KM, R.laneW / KM) }, uTurn: { value: new THREE.Vector2(1, 0) } };
-  const slabAxes = new THREE.Matrix3().set(R.u.x * er, R.n.x * et, R.v.x * er, R.u.y * er, R.n.y * et, R.v.y * er, R.u.z * er, R.n.z * et, R.v.z * er);
+  // (columns v, n, u: a right-handed set, or the hull's faces would turn inside out and vanish from inside)
+  const slabAxes = new THREE.Matrix3().set(R.v.x * er, R.n.x * et, R.u.x * er, R.v.y * er, R.n.y * et, R.u.y * er, R.v.z * er, R.n.z * et, R.u.z * er);
   add(box, worldMaterial({ vert: VERT, frag: F_SLAB, side: THREE.BackSide, ...over, depthTest: false, depthWrite: false, uniforms: { ...U, ...ringU,
     uBody: { value: new THREE.Vector4(M.c.x, M.c.y, M.c.z, M.r) }, uAxes: { value: slabAxes } } }), -19);
   return { meshes, ringU, calls: 4, tris: 20 + 20 + 12 + 12 };
