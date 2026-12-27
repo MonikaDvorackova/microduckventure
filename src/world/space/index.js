@@ -45,8 +45,7 @@ export function createSpace(ctx) {
     U.uSp.value.set(cover, sstep(6, 8.5, ak), sp, 0.14 * sstep(6, 9, ak) + 0.86 * sstep(0, 0.7, sp));
     beacon += ((env.size > 1.5 ? 1 : 0.4) - beacon) * Math.min(1, dt * 2);
     U.uSp2.value.set(dbg.small >= 0 ? dbg.small : 1 - sstep(46, 80, ak), beacon, 0, 0);
-    const home = env.home || (window.DV && window.DV.quest && window.DV.quest.spots.home);
-    if (home) U.uHome.value.set(home.x, 0, home.z);
+    if (env.home) U.uHome.value.set(env.home.x, 0, env.home.z);
     U.uLim.value = camera.far * 0.92;
     U.uVel.value.copy(P.vel);
     const ang = rocks.update(camera, P, time);

@@ -108,16 +108,18 @@ export function createRocks({ Q }, U, L, bodies) {
     quat(o + 4, S);
     const k = rnd(); S[o + 8] = rnd(); S[o + 9] = k < 0.42 ? 1 : k < 0.52 ? 2 : 0; S[o + 10] = (rnd() < 0.5 ? -1 : 1) * (0.05 + 0.5 * rnd()) * (60 / (S[o + 3] + 40)); S[o + 11] = 0;
   }
-  // ---- boulders on the way up: around the straight line from above home to the star, never on it
+  // ---- boulders on the way up: around the straight line from above home to the star, never on it. The game
+  // lays a trail of rings along the line from where the duck crosses 18 to 24 km to the star: that line starts
+  // within some km of this one, so the lane kept clear is wide at the bottom and narrows towards the star.
   const NB = tier > 1 ? 20 : 38, Bd = new Float32Array(NB * 12);
   {
-    const A = new THREE.Vector3(0, 38 * KM, 0), D = L.goal.clone().sub(A), len = D.length(), dir = D.clone().normalize();
+    const A = new THREE.Vector3(0, 21 * KM, 0), D = L.goal.clone().sub(A), len = D.length(), dir = D.clone().normalize();
     const e1 = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize(), e2 = new THREE.Vector3().crossVectors(dir, e1);
     const p = new THREE.Vector3();
     for (let i = 0; i < NB; i++) {
       const o = i * 12, r = 300 + 1900 * Math.pow(rnd(), 2.6);
       for (let tries = 0; tries < 20; tries++) {
-        const s = 0.22 + 0.95 * rnd(), a = rnd() * 6.283, off = r + 2500 + 21000 * Math.pow(rnd(), 1.4);
+        const s = 0.32 + 0.82 * rnd(), a = rnd() * 6.283, off = r + 2500 + 15000 * Math.max(0, 1 - s) + 19000 * Math.pow(rnd(), 1.4);
         p.copy(A).addScaledVector(dir, s * len).addScaledVector(e1, Math.cos(a) * off).addScaledVector(e2, Math.sin(a) * off);
         if (p.distanceTo(L.moon.c) > L.moon.r + r + 3000 && p.distanceTo(L.goal) > r + 5000 && p.y > 30 * KM) break;
       }
