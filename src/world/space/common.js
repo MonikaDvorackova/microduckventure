@@ -106,8 +106,16 @@ float moonShade(vec3 p) {
   float d = sqrt(max(dot(pc, pc) - a * a, 0.));
   return ss(uMoon.w * .93, uMoon.w * 1.03, d);
 }
+// The game's sky has its bright horizon where a flat world ends; from high up the edge of the world lies lower.
+// This is the game's sky with its heights counted from the true edge (the sun's place hardly moves).
+vec3 skyDip(vec3 rd) {
+  float R = planetR(), H = uCam.y * .001 + R;
+  float sd = sqrt(max(1. - R * R / (H * H), 0.)), u = sat((rd.y + sd) / (1. + sd));
+  float y = rd.y + sd * (1. - u) * (1. - u);
+  return skyCol(vec3(normalize(rd.xz + vec2(1e-6, 0.)) * sqrt(max(1. - y * y, 0.)), y).xzy);
+}
 // far things through the thinning air: pale against the day sky first, then clear
-vec3 throughAir(vec3 c, vec3 rd) { return mix(skyCol(rd), c, uSp.w); }
+vec3 throughAir(vec3 c, vec3 rd) { return mix(skyDip(rd), c, uSp.w); }
 // A distance, squeezed to stay inside the far plane. Scaling a thing about the camera leaves its picture
 // unchanged, so far things are drawn nearer than they are; the order of distances is kept.
 float squeeze(float d) { float a = .5 * uLim; return d < a ? d : a + .9 * a * (1. - exp(-(d - a) / (.9 * a))); }
