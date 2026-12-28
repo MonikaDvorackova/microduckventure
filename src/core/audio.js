@@ -319,15 +319,18 @@ export function createAudio(getState, { contextFactory, ambience = 1 } = {}) {
   const level = (tau) => { if (g) g.out.gain.setTargetAtTime(muted ? 0 : VOL, ac.currentTime, tau); };
 
   const api = {
+    prepare() {
+      if (g) return true;
+      try {
+        ac = ac || (contextFactory ? contextFactory() : new AudioContext({ latencyHint: 'interactive' }));
+        g = buildGraph(ac, ambience); g.setBed(bed); level(0.3);
+        if (!offline()) setInterval(tick, 100);
+        return true;
+      } catch (e) { g = null; console.warn('audio: not started', e); return false; }
+    },
     start() {
       asked = performance.now();
-      if (!g) {
-        try {
-          ac = ac || (contextFactory ? contextFactory() : new AudioContext({ latencyHint: 'interactive' }));
-          g = buildGraph(ac, ambience); g.setBed(bed); level(0.3);
-          if (!offline()) setInterval(tick, 100);
-        } catch (e) { g = null; console.warn('audio: not started', e); return; }
-      }
+      if (!api.prepare()) return;
       resume();
     },
     context: () => ac,
