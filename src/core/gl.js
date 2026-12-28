@@ -141,6 +141,7 @@ uniform vec3 uRush;    // speed lines: strength, time, the picture's width over 
 float h11(float n) { return fract(sin(n * 127.1) * 43758.5453); }
 uniform vec3 uTint;
 uniform float uLift;  // the deep sea's warm blacks (0 above the water and in space)
+uniform float uSat;   // FROM LAB: how much colour is kept (0.93; less in the storm)
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
 vec3 tmap(vec3 x) { return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
 void main() {
@@ -183,7 +184,7 @@ void main() {
   float l = mix(l0, l0 * l0 * (3. - 2. * l0), .55);
   c *= l / max(l0, 1e-4);
   c = mix(c, vec3(l), smoothstep(.55, 1., l) * .1);
-  c = mix(vec3(l), c, .93) + vec3(.008, .002, 0.) * uLift;
+  c = mix(vec3(l), c, uSat) + vec3(.008, .002, 0.) * uLift;
   c = pow(max(c, vec3(0.)), vec3(1. / 2.2));
   float n = ign(gl_FragCoord.xy) + ign(gl_FragCoord.xy + 37.) - 1.;
   fragColor = vec4(c + n / 255., 1.);
@@ -230,7 +231,7 @@ export function createGL(canvas, Q) {
   const mDown0 = mat(F_DOWN0, { t: { value: null }, e: { value: new THREE.Vector2() } });
   const mDown = mat(F_DOWN, { t: { value: null }, e: { value: new THREE.Vector2() } });
   const mUp = mat(F_DOWN, { t: { value: null }, e: { value: new THREE.Vector2() } }, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, transparent: true });
-  const mPost = mat(F_POST, { tS: { value: null }, tR: { value: null }, tB: { value: null }, uFx: { value: new THREE.Vector4(0.62, 1, 0, 0) }, uFx2: { value: new THREE.Vector4(0.5, 0.5, 1, 0.55) }, uRush: { value: new THREE.Vector3(0, 0, 1) }, uLift: { value: 1 }, uTint: { value: new THREE.Vector3(1, 1, 1) } });
+  const mPost = mat(F_POST, { tS: { value: null }, tR: { value: null }, tB: { value: null }, uFx: { value: new THREE.Vector4(0.62, 1, 0, 0) }, uFx2: { value: new THREE.Vector4(0.5, 0.5, 1, 0.55) }, uRush: { value: new THREE.Vector3(0, 0, 1) }, uLift: { value: 1 }, uSat: { value: 0.93 }, uTint: { value: new THREE.Vector3(1, 1, 1) } });
 
   function resize() {
     const dpr = min(devicePixelRatio || 1, 3);
@@ -276,7 +277,7 @@ export function createGL(canvas, Q) {
     G.uDet.value = st.det;
   }
 
-  const fx = { water: true, exposure: 0.62, rays: 1, raysAmt: 0.54, blur: 0, blurX: 0.5, blurY: 0.5, rush: 0, flash: 0, bloom: 1, vignette: 0.55, tint: mPost.uniforms.uTint.value, lift: mPost.uniforms.uLift };
+  const fx = { water: true, exposure: 0.62, rays: 1, raysAmt: 0.54, blur: 0, blurX: 0.5, blurY: 0.5, rush: 0, flash: 0, bloom: 1, vignette: 0.55, tint: mPost.uniforms.uTint.value, lift: mPost.uniforms.uLift, sat: mPost.uniforms.uSat };
   const v3 = new THREE.Vector3();
 
   // one frame: water texture, the scene into the HDR target, then the post chain to the canvas

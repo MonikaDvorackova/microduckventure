@@ -29,6 +29,7 @@ import { createRings } from './game/rings.js';
 import { createSpray } from './game/spray.js';
 import { createBoat } from './game/boat.js';
 import { createRamps } from './game/ramps.js';
+import { createRides } from './game/rides.js'; // FROM LAB: the waterspout and comet surfing (from the lab)
 import { createPettingRoom, applyLook, lookStore as lookShop } from '#petting';
 import { sin, cos, min, max, exp, damp, clamp, hypot, atan2, PI, sstep, round } from './core/math.js';
 
@@ -89,6 +90,7 @@ async function boot() {
   const flash = { v: 0 };
   // a short buzz in the hand on phones that can (follows the sound button; silent where it is not allowed)
   const buzz = (ms) => { try { if (soundOn && body.classList.contains('t') && navigator.vibrate) navigator.vibrate(ms); } catch {} };
+  let labRides = null; // FROM LAB
   const player = createPlayer({ duck, camera, solids: () => (space.world || player.P.pos.y > 5000 ? space.bodies : player.P.pos.y < 0 && player.P.size < 1.5 ? life.solidsNear(player.P.pos.x, player.P.pos.y, player.P.pos.z, 4, solidList, nFixed) : solidList), events: {
     onBoost() { audio.boostKick(); buzz(12); },
     onGear(g) { audio.boostKick(); audio.chirp(); buzz([10, 30, 20]); gl.fx.flash = 0.5; toast('Gear ' + g, g >= player.P.gearMax ? 'Top gear' : '', 1100); },
@@ -96,7 +98,7 @@ async function boot() {
     onStep(s, landing) { audio.step(s); if (landing && player.P.size > 1.5) stomp(player.P.pos.x, player.P.pos.z, player.P.pow.stomp ? 36 : 14); }, // (the Mass gem: a wider stomp)
     onDash() { audio.boostKick(); },
     onHop() { audio.step(0.5); },
-    onTrick(turns) { audio.trail(); buzz([10, 30, 10]); flash.v = Math.max(flash.v, 0.3); toast(turns * 360 + '!', 'Speed surge', 1500); save.tricks = (save.tricks | 0) + turns; tricks.spin(turns); },
+    onTrick(turns) { if (labRides && labRides.trick(turns)) { buzz([10, 30, 10]); flash.v = Math.max(flash.v, 0.4); save.tricks = (save.tricks | 0) + turns; return; } /* FROM LAB: the waterspout names its own landing */ audio.trail(); buzz([10, 30, 10]); flash.v = Math.max(flash.v, 0.3); toast(turns * 360 + '!', 'Speed surge', 1500); save.tricks = (save.tricks | 0) + turns; tricks.spin(turns); },
     onSkim() { toast('Skimming the ground', touchUI() ? 'To land: STOP, close to the ground' : 'To land: Space, close to the ground', 2600); },
     onDeep() { toast('Too deep to land here', 'Land on an island', 2600); },
     onShore() { toast('The shore', touchUI() ? 'Change vehicle to step out' : 'Key 1 (on foot) or 2 to step out', 2600); },
@@ -271,6 +273,8 @@ async function boot() {
   // Current: inside the storm cloud, a short flight from home, on the side away from the boat
   const storm = (() => { const b = quest.spots.boat, j = quest.spots.jet, L = hypot(j.x - b.x, j.z - b.z) || 1, ux = (j.x - b.x) / L, uz = (j.z - b.z) / L;
     return createStorm({ scene, x: j.x + ux * 900 - uz * 1500, z: j.z + uz * 900 + ux * 1500, y: 430, on: { inside() { flash.v = max(flash.v, 0.5); buzz(25); } } }); })();
+  // FROM LAB: the waterspout under the storm cloud, comet surfing in space (game/rides.js)
+  labRides = createRides({ scene, P, player, boat, duck, storm, space, camera, save, audio, toast, buzz, flash, G, applyParts: () => applyParts(), moorBoat: () => moorBoat(), touchUI: () => touchUI() });
   gems.put('current', { x: storm.home.x, z: storm.home.z, y: storm.home.y + 10, zone: 3000, beamH: -430, mag: 30, r: 5 });
   const findSummit = () => {
     if (space.world) { setTimeout(findSummit, 5000); return; }
@@ -316,7 +320,7 @@ async function boot() {
   const takeCard = () => { if (menu || inRoom) return; audio.chirp(); postcard.take(); };
   $('shot').onclick = () => { $('shot').blur(); takeCard(); };
   addEventListener('keydown', (e) => { if (e.code === 'KeyC' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) takeCard(); });
-  const showTricks = () => { const n = `${tricks.count} of ${tricks.total}`; $('tricksBtn').textContent = 'Tricks · ' + n; $('tricksN').textContent = n; $('tricksList').innerHTML = tricks.html(); };
+  const showTricks = () => { const n = `${tricks.count} of ${tricks.total}`; $('tricksBtn').textContent = 'Tricks · ' + n; $('tricksBtn').style.display = save.got.palms || tricks.count ? '' : 'none'; $('tricksN').textContent = n; $('tricksList').innerHTML = tricks.html(); };
   const tricks = createTricks({ P, save, store, on: { change: () => showTricks(), first(t, n, total) { toastLater('New trick: ' + t.name, n + ' of ' + total + ' · the list is in the menu', 3000); } } });
   if (params.get('tricks') === 'all') for (const t of tricks.list) tricks.hit(t.id, true); // (tests: every badge, without its words)
   showTricks();
@@ -353,6 +357,8 @@ async function boot() {
     player.place(tv.x, tv.z, tv.y); hold('jet'); P.yaw = P.cam.yaw = face(spot.x, spot.z); P.pitch = -0.9; return true; // (looking down at it: 0.8 h to the side, h up)
   };
   const GO = {
+    spout() { const s = storm.home; unlock(2); save.ride = 2; save.sky = 0; store(save); applyParts(); onEarth(s.x, 2, s.z, () => labRides.toSpout()); return 'The waterspout'; }, // FROM LAB
+    comet() { const h = quest.spots.home; unlock(4); tp(tw.set(h.x, 60000, h.z)); P.pitch = 0.5; goWait = { n: 0, f: () => labRides.toComet() }; return 'Comet surfing'; }, // FROM LAB
     home() { const h = quest.spots.home; unlock(4); onEarth(h.x - 120, h.y + 60, h.z, () => { player.place(h.x - 120, h.z, h.y + 60); hold('fly', PI / 2); }); return 'Home'; },
     start() { onEarth(0, -20, 0, () => { player.place(0, 0); hold(P.can.swim ? 'swim' : 'walk', 0); }); return 'The start'; },
     pit() { onEarth(PIT.x + 30, PIT.top + 4, PIT.z, () => { player.place(PIT.x + 30, PIT.z, P.can.swim ? terrain(PIT.x + 30, PIT.z) + 3 : undefined); hold(P.can.swim ? 'swim' : 'walk', -PI / 2); }); return 'The pit'; },
@@ -395,8 +401,9 @@ async function boot() {
     const b3 = tb('tUnlock', 'Reactor: gears 4 and 5', () => { unlock(4); save.got.reactor = 1; store(save); applyParts(); quest.load(save.got); done(b3, 'Unlocked'); });
     const b4 = tb('tUnlock', '7 gems (all but Pressure)', () => { for (const d of GEMS) if (d.id !== 'pressure') save.gems[d.id] = 1; store(save); gems.load(save.gems); gemPow(); showGems(); done(b4, '7 of 8'); });
     const b5 = tb('tUnlock', 'No gems', () => { save.gems = {}; save.allGems = 0; store(save); gems.load(save.gems); gems.crown(false); gemPow(); showGems(); applyParts(); done(b5, '0 of 8'); });
-    for (const [id, label] of [['start', 'The start'], ['pit', 'The pit · Pressure'], ['ramp', 'Boat ramp · Freedom'], ['storm', 'Storm cloud · Current'], ['summit', 'Snowy summit · Temperature'], ['far', 'Far side · Distance'], ['home', 'Home island']]) tb('tEarth', label, () => go(id));
+    for (const [id, label] of [['start', 'The start'], ['pit', 'The pit · Pressure'], ['ramp', 'Boat ramp · Freedom'], ['storm', 'Storm cloud · Current'], ['spout', 'The waterspout'], ['summit', 'Snowy summit · Temperature'], ['far', 'Far side · Distance'], ['home', 'Home island']]) tb('tEarth', label, () => go(id));
     tb('tSpace', 'Above the Earth', () => go('space'));
+    tb('tSpace', 'Comet surfing', () => go('comet')); // FROM LAB
     for (const p of space.places || []) if (p.id !== 'home' && p.id !== 'hole' && (space.worlds || []).some((w) => w.id === p.id)) tb('tSpace', p.name, () => go(p.id));
     for (const v of space.vehicles || []) tb('tSpace', v.name + (v.rail ? ' · Time' : ''), () => go(v.id));
     tb('tSpace', 'The star', () => go('star')); tb('tSpace', 'The reactor', () => go('reactor'));
@@ -581,8 +588,9 @@ async function boot() {
   $('snd').onclick = toggleSound;
 
   // ---- menu
+  let dropTop = 0; // the highest point of the boat's current fall
   let menu = true, hudStats = params.has('stats'), played = false; // played: the first Dive in is behind us (the menu is then a pause)
-  const ui = (m) => { if (inRoom) return; if (m && !menu) { snap(); remember(); saves.touch(); slots.render(); } menu = m; if (!m) played = true; body.className = (m ? 'm' : 'g') + (body.classList.contains('t') ? ' t' : ''); };
+  const ui = (m) => { if (inRoom) return; if (m && !menu) { snap(); remember(); saves.touch(); slots.render(); showTricks(); } menu = m; if (!m) played = true; body.className = (m ? 'm' : 'g') + (body.classList.contains('t') ? ' t' : ''); };
   let firstMove = false;
   $('go').onclick = () => {
     if (soundOn) audio.start(); ui(false); $('go').textContent = 'Resume'; if (!save.seen) { save.seen = 1; store(save); }
@@ -762,6 +770,7 @@ async function boot() {
     P.sky = !!P.skyBoat && (P.mode === 'fly' || P.mode === 'jet'); if (skyT > 0) skyT -= dt;
     // the boat sails in space only: under 12 km over the Earth it falls (player.js, P.drop), and says so once
     { const was = P.drop; P.drop = P.sky && !away && !P.dry && P.pos.y < 12000;
+      if (P.drop) dropTop = max(dropTop, P.pos.y); else if (!P.sky) dropTop = 0;
       if (P.drop && !was && skyT <= 0) toast('The boat falls', 'It sails in space only · ' + (touchUI() ? 'take the wings or the jetpack to fly' : 'keys 4 or 5 to fly'), 2800);
       // it met the land, or it carries a giant down to the sea: the boat is put away; the duck stands there, the giant flies on
       if (P.drop && skyT <= 0) { const gh = terrain(P.pos.x, P.pos.z), big = P.size >= 1.5;
@@ -771,7 +780,9 @@ async function boot() {
         } } }
     if (P.sky && !away && skyT <= 0 && P.size < 1.5 && P.pos.y < 1.6 && P.vel.y <= 0.5 && terrain(P.pos.x, P.pos.z) < -1.5) {
       save.ride = 2; save.sky = 0; store(save); applyParts(); player.setMode('boat'); P.pos.y = max(P.pos.y, 0); P.pitch = 0; P.sky = false; audio.splash(0.6);
+      if (dropTop > 11000) tricks.hit('meteor'); dropTop = 0; // (the boat let fall from the edge of space to the sea)
     }
+    if (!menu) labRides.frame(I); // FROM LAB
     player.update(dt, I);
     if (!away && (Math.abs(P.pos.x) >= HALFW || Math.abs(P.pos.z) >= HALFW) && (space.shift || P.pos.y < 9000)) {
       const dx = wrapW(P.pos.x) - P.pos.x, dz = wrapW(P.pos.z) - P.pos.z;
@@ -833,6 +844,7 @@ async function boot() {
     if (!homeSet && perf.n > 3) settleHome();
     if (!away) { rings.update(dt, P, camera, qs.goal); spray.update(dt, P); ramps.update(dt, camera, P, env); }
     if (!away || P.sky) boat.update(dt, P, env, time); else boat.group.visible = false; // (the boat sails among the stars too)
+    labRides.update(dt, camera, away); // FROM LAB (after the boat: the comet surf leans the boat the game has just placed)
 
     // post: exposure by depth, speed blur towards where we are heading, a flash on big moments
     const ek = clamp((-camera.position.y - 8) / 26, 0, 1);
@@ -845,6 +857,7 @@ async function boot() {
     gl.fx.blurX = clamp(v3.x * 0.5 + 0.5, 0.25, 0.75); gl.fx.blurY = clamp(v3.y * 0.5 + 0.5, 0.25, 0.75);
     flash.v = damp(flash.v, 0, 6, dt); gl.fx.flash = flash.v * flash.v * 0.6;
     gl.fx.bloom = under ? 1 : 0.7; gl.fx.lift.value = under ? 1 : 0;
+    labRides.post(gl.fx); // FROM LAB: the storm's mood (grey, dark, pale, lit by the lightning), after the game's own settings
     gl.frame(scene, camera);
 
     // sound state
@@ -874,12 +887,14 @@ async function boot() {
       let gp = qs.goal.pos;
       if (qs.goal.beacon && qs.dist > 160 && !under) { topV.copy(gp); topV.y += 50 * qs.goal.group.scale.y; if (!aim(topV, topAim) && Math.abs(aimX) < 0.8 && Math.abs(aimY) < 0.72) gp = topV; }
       const behind = aim(gp, goalAim), nx = aimX, ny = aimY;
-      const on = !behind && Math.abs(nx) < 0.82 && Math.abs(ny) < 0.8;
+      const narrow = innerWidth < 760, topN = narrow ? 0.5 : 0.8, play = goalAim.on ? 0.06 : -0.06;
+      const on = !behind && Math.abs(nx) < 0.82 + play && ny < topN + play && ny > -0.8 - play; goalAim.on = on;
       if (on && qs.dist < (under || P.mode === 'swim' || P.mode === 'climb' || (P.pos.y < 0 && !away) ? 14 : 140)) { arrow.style.opacity = 0; goalAim.has = false; }
       else {
         const m = max(Math.abs(nx) / 0.82, Math.abs(ny) / 0.76, 1e-3), ex = on ? nx : nx / m, ey = on ? ny : ny / m;
         const W = innerWidth, H = innerHeight, tx = (ex * 0.5 + 0.5) * W; let ty = (-ey * 0.5 + 0.5) * H;
         if (!on && tx < 210 && ty < 132) ty = 132; // (not behind the buttons and the vehicle chip, top left)
+        if (!on && narrow && ty < 0.25 * H) ty = 0.25 * H; // (nor over the top bar of an upright phone)
         // on the screen's edge the arrow glides to its place (when the goal is behind, the shorter turn can change
         // side: the arrow then slides across instead of leaping); on the goal itself it sticks to it
         const ak = goalAim.has ? 1 - Math.exp(-dt * (on ? 60 : 12)) : 1; goalAim.x = (goalAim.x || 0) + (tx - (goalAim.x || 0)) * ak; goalAim.y = (goalAim.y || 0) + (ty - (goalAim.y || 0)) * ak; goalAim.has = true;
@@ -1005,7 +1020,12 @@ async function boot() {
   slots.render();
   if (saves.hasProgress(save)) $('go').textContent = 'Resume';
   // debug and test hooks
-  window.DV = { P, player, gl, Q, camera, scene, duck, quest, rings, spray, boat, ramps, gems, tricks, ducklings, nest, lap, storm, pitLift, PIT, go, summonCar, toggleSize, TO, get wraps() { return wraps; }, get warps() { return warps; }, sea, life, sky, land, space, env, audio, auto, perf, give, save, slots, snap, renderer, enterRoom, exitRoom, ui, G, terrain, saves,
+  // three more tricks: the two rides from the lab, and the boat that falls from space (tricks.js: add, then hit)
+  tricks.add({ id: 'spout', name: 'Waterspout', how: 'Boat: sail into the waterspout under the storm cloud' });
+  tricks.add({ id: 'comet', name: 'Comet surf', how: 'Space: with the boat found, fly into a comet\'s tail' });
+  tricks.add({ id: 'meteor', name: 'Falling star', how: 'Boat: take it in space, come down to 12 km and let it fall to the sea' });
+  { const a = labRides.spout.on.lift, b = labRides.surf.on.start; labRides.spout.on.lift = () => { a(); tricks.hit('spout'); }; labRides.surf.on.start = () => { b(); tricks.hit('comet'); }; }
+  window.DV = { labRides, P, player, gl, Q, camera, scene, duck, quest, rings, spray, boat, ramps, gems, tricks, ducklings, nest, lap, storm, pitLift, PIT, go, summonCar, toggleSize, TO, get wraps() { return wraps; }, get warps() { return warps; }, sea, life, sky, land, space, env, audio, auto, perf, give, save, slots, snap, renderer, enterRoom, exitRoom, ui, G, terrain, saves,
     reset() { store({}); location.reload(); }, start, pilot: params.has('pilot'),
     pause(v) { paused = v; }, step(dt) { window.__fixedDt = dt; frame(performance.now()); }, input,
     perfReset() { perf.n = 0; perf.sum = 0; perf.max = 0; },

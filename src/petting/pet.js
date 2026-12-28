@@ -56,7 +56,7 @@ export class Petting {
   }
 
   tipHit(p, tr, dt) {
-    const m = this.coatPx(); if (m < 3) return null;
+    const m = this.coatPx() * 0.8; if (m < 3) return null;          // about where the tips are seen (a press is given more: near())
     const reach = m * 1.05, t = tr.tip || (tr.tip = { ux: 0, uy: 0, d: 0, on: false, fx: -1e9, fy: -1e9, age: 1 });
     const furry = (ux, uy, d) => { const h = this.picker.cast(this.rayAt(p.x + ux * d, p.y + uy * d)); return h && h.zone === 'shell' ? h : null; };
     let best = null, hi = 0, lo = 0;
@@ -132,7 +132,7 @@ export class Petting {
       else { c.travel.copy(loc).sub(c.local); const l = c.travel.length(); c.travel.transformDirection(on.mesh.matrixWorld).multiplyScalar(l); }
       c.local.copy(loc);
       c.pos.copy(on.point); c.normal.copy(on.normal); c.mesh = on.mesh; c.node = on.node; c.zone = on.zone; c.touching = true;
-      c.want = (p.force === null || p.force === undefined ? (p.down || p.type !== 'mouse' ? HELD : 0.72) : 0.86 + 0.13 * p.force) * (on.tip ? 1 - 0.35 * on.tip : 1);
+      c.want = (p.force === null || p.force === undefined ? (p.down || p.type !== 'mouse' ? HELD : 0.72) : 0.86 + 0.13 * p.force) * (on.tip ? 1 - 0.7 * on.tip : 1);     // the tips are only brushed
     }
     if (!spinning) {
       this.spin.id = null;
