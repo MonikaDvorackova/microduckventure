@@ -76,12 +76,14 @@ function rockGeometry(detail, seed) {
 }
 
 export function createRocks({ Q }, U, L, bodies) {
-  const tier = Q.tier, half = tier ? 0.5 : 1;
-  const DET = tier > 1 ? [3, 1, 0] : [5, 2, 0], CAP = [Math.round(36 * half), Math.round(220 * half), Math.round(1100 * half)];
+  // High: 2 shapes x 3 levels of detail (6 draw calls). Medium and Low: 1 shape x 2 levels (2 draw calls), so
+  // that the whole of space stays within 10 calls there.
+  const tier = Q.tier, NV = tier ? 1 : 2;
+  const DET = tier > 1 ? [3, 0] : tier ? [4, 1] : [5, 2, 0], CAP = tier > 1 ? [24, 500] : tier ? [36, 640] : [36, 220, 1100], NL = DET.length;
   const mat = worldMaterial({ vert: VERT, frag: FRAG, uniforms: U });
   const lists = []; // [variant][lod]
   const meshes = [];
-  for (let v = 0; v < 2; v++) {
+  for (let v = 0; v < NV; v++) {
     lists.push(DET.map((det, l) => {
       const g = rockGeometry(det, 11 + v * 23);
       const ig = new THREE.InstancedBufferGeometry(); ig.setAttribute('position', g.attributes.position); ig.setAttribute('normal', g.attributes.normal);
@@ -156,10 +158,10 @@ export function createRocks({ Q }, U, L, bodies) {
     if (d > rad * 800) return;
     const along = dx * fx + dy * fy + dz * fz;
     if (along < d * cosH - rad * 1.6) return;               // outside the view cone
-    const s = rad / d; let l = s > 0.05 ? 0 : s > 0.009 ? 1 : 2;
-    const Lv = lists[o / 12 & 1];
-    while (l < 3 && Lv[l].n >= Lv[l].cap) l++;
-    if (l > 2) return;
+    const s = rad / d; let l = NL > 2 ? (s > 0.05 ? 0 : s > 0.009 ? 1 : 2) : s > 0.03 ? 0 : 1;
+    const Lv = lists[NV > 1 ? o / 12 & 1 : 0];
+    while (l < NL && Lv[l].n >= Lv[l].cap) l++;
+    if (l >= NL) return;
     const T = Lv[l], a = T.a, k = T.n++ * 12;
     a[k] = x; a[k + 1] = y; a[k + 2] = z; a[k + 3] = rad;
     for (let j = 4; j < 12; j++) a[k + j] = src[o + j];
@@ -208,5 +210,5 @@ export function createRocks({ Q }, U, L, bodies) {
   }
   // draws every list once (one rock of no size each) so that no shader is first built in mid-flight
   function warm() { for (const Lv of lists) for (const T of Lv) if (!T.n) { T.a.fill(0, 0, 12); T.ig.instanceCount = 1; T.mesh.visible = true; T.buf.needsUpdate = true; } }
-  return { meshes, update, warm, clearLane, stats: () => ({ shown, tris }), calls: 6 };
+  return { meshes, update, warm, clearLane, stats: () => ({ shown, tris }), calls: NV * NL };
 }
