@@ -379,9 +379,10 @@ export function createBoat({ scene, Q }) {
 
   function drop(x, y, z, vx, vy, vz, size, t) { const i = next, o = i * 6; next = (next + 1) % N; a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = size; a[o + 4] = 0; a[o + 5] = Math.random(); vel[i * 3] = vx; vel[i * 3 + 1] = vy; vel[i * 3 + 2] = vz; life[i] = t; live = true; }
 
+  let floorY = 0; // the height of the water the boat is on (a wave lifts it): the spray falls back to it
   function moveDrops(dt, S) {
     drops.visible = live; if (!live) return; live = false; const g = 12 * pow(S, 0.4);
-    for (let i = 0; i < N; i++) { const o = i * 6; if (a[o + 4] >= 1) continue; a[o + 4] = min(a[o + 4] + dt / life[i], 1); live = true; vel[i * 3 + 1] -= g * dt; a[o] += vel[i * 3] * dt; a[o + 1] = max(a[o + 1] + vel[i * 3 + 1] * dt, 0.03 * S); a[o + 2] += vel[i * 3 + 2] * dt; }
+    for (let i = 0; i < N; i++) { const o = i * 6; if (a[o + 4] >= 1) continue; a[o + 4] = min(a[o + 4] + dt / life[i], 1); live = true; vel[i * 3 + 1] -= g * dt; a[o] += vel[i * 3] * dt; a[o + 1] = max(a[o + 1] + vel[i * 3 + 1] * dt, floorY + 0.03 * S); a[o + 2] += vel[i * 3 + 2] * dt; }
     buf.needsUpdate = true;
   }
   function moveWake(dt, S, x, z, rx, rz, k) { // k < 0: no boat, the old wake only fades
@@ -420,7 +421,7 @@ export function createBoat({ scene, Q }) {
       eul.set(st.pitch, 0, st.roll); hold.quaternion.setFromEuler(eul); hold.position.set(0, 0, 0); tilt.copy(group.quaternion).multiply(hold.quaternion);
       v.set(0, -BOAT.deck * S, 0).applyQuaternion(tilt); group.position.copy(P.pos).add(v);
       if (abs(yr) > 0.45) st.side = yr > 0 ? -1 : 1;
-      st.boom = damp(st.boom, st.side * (0.62 + 0.38 * sp), 3.2, dt); st.fill = damp(st.fill, clamp(st.boom * 2.2, -1, 1) * (0.32 + 0.68 * sp + 0.12 * P.boost), 5, dt);
+      st.boom = damp(st.boom, st.side * (0.5 + 0.2 * sp), 3.2, dt); st.fill = damp(st.fill, clamp(st.boom * 2.2, -1, 1) * (0.32 + 0.6 * sp + 0.1 * P.boost), 5, dt);
       st.rud = damp(st.rud, clamp(-yr * 0.35, -0.6, 0.6), 9, dt); st.phase += dt * (4 + 16 * sp);
       uSail.value.set(st.boom, st.fill, 0.4 + 0.5 * sp, st.rud); uWind.value.set(0.3 + 0.7 * sstep(0, 0.35, sp), st.phase); uGo.value.set(sp, st.way, 9, 1); uSize.value = S;
       moveWake(dt, S, P.pos.x, P.pos.z, 1, 0, 0); moveDrops(dt, S); st.air = true; st.vy = 0; return;
@@ -431,21 +432,24 @@ export function createBoat({ scene, Q }) {
     group.position.set(P.pos.x, deck, P.pos.z); group.scale.setScalar(S); group.rotation.set(0, -P.yaw - (P.spin || 0), 0);
     // it leans into the turn, lifts its nose with speed, and follows its path through a hop
     st.roll = damp(st.roll, -yr * (0.05 + 0.10 * sp), 6, dt);
+    st.heel = damp(st.heel || 0, Math.atan(P.heel || 0), 6, dt); // the wave's slope across the boat
     const airborne = lift > 0.22, hop = airborne || abs(P.vel.y) > 1.5 * k ? clamp(atan2(P.vel.y, max(hs, 12 * k)) * 0.8, -0.32, 0.38) : 0;
-    st.pitch = damp(st.pitch, 0.075 * sp + hop, airborne ? 7 : 9, dt);
+    // (a brake lifts the bow and spills the sail: P.bow, set by the player's code when the stick is pulled back)
+    const bow = P.bow || 0;
+    st.pitch = damp(st.pitch, 0.075 * sp + hop + 0.21 * bow, airborne ? 7 : 9, dt);
     const chop = sp * (airborne ? 0 : 1) * 0.012;
-    eul.set(st.pitch + calm * 0.03 * sin(time * 1.3) + chop * sin(time * 17), 0, st.roll + calm * 0.05 * sin(time * 0.95) + chop * 0.6 * sin(time * 13)); hold.quaternion.setFromEuler(eul);
+    eul.set(st.pitch + calm * 0.03 * sin(time * 1.3) + chop * sin(time * 17), 0, st.roll + calm * 0.05 * sin(time * 0.95) + chop * 0.6 * sin(time * 13) - st.heel); hold.quaternion.setFromEuler(eul);
     hold.position.set(0, calm * 0.02 * sin(time * 1.2), 0); tilt.copy(group.quaternion).multiply(hold.quaternion);
     // the sail swings to the outside of the turn, so that the way ahead stays clear on the inside
     if (abs(yr) > 0.45) st.side = yr > 0 ? -1 : 1;
-    st.boom = damp(st.boom, st.side * (0.62 + 0.38 * sp), 3.2, dt); st.fill = damp(st.fill, clamp(st.boom * 2.2, -1, 1) * (0.32 + 0.68 * sp + 0.12 * P.boost), 5, dt);
+    st.boom = damp(st.boom, st.side * (0.62 + 0.38 * sp), 3.2, dt); st.fill = damp(st.fill, clamp(st.boom * 2.2, -1, 1) * (0.32 + 0.68 * sp + 0.12 * P.boost) * (1 - 0.8 * bow), 5, dt);
     st.rud = damp(st.rud, clamp(-yr * 0.35, -0.6, 0.6), 9, dt); st.phase += dt * (4 + 16 * sp); st.way = (st.way + hs * dt / S) % 1000;
     uSail.value.set(st.boom, st.fill, 0.4 + 0.5 * sp, st.rud); uWind.value.set(0.3 + 0.7 * sstep(0, 0.35, sp), st.phase); uGo.value.set(sp, st.way, max(lift, 0), 1);
     collar.position.y = (0.015 + sea - deck) / S; uSize.value = S;
     // the wake starts under the stern
-    moveWake(dt, S, P.pos.x - fx * 1.0 * S, P.pos.z - fz * 1.0 * S, rx, rz, airborne ? 0 : sstep(0.03, 0.4, sp));
+    floorY = sea; moveWake(dt, S, P.pos.x - fx * 1.0 * S, P.pos.z - fz * 1.0 * S, rx, rz, airborne ? 0 : sstep(0.03, 0.4, sp) * (1 - sstep(0.25, 1.1, sea)));
     // bow spray, thrown out to both sides; a crown of it when the boat comes down from a hop
-    const R = Math.random, put = (out, up, size, keep, zz) => { const s = R() < 0.5 ? -1 : 1, w = (0.25 + 0.35 * R()) * S, b = zz * S; drop(P.pos.x - fx * b + rx * s * w, 0.08 * S, P.pos.z - fz * b + rz * s * w, P.vel.x * keep + rx * s * out * k, up * k, P.vel.z * keep + rz * s * out * k, size * S, 0.4 + 0.4 * R()); };
+    const R = Math.random, put = (out, up, size, keep, zz) => { const s = R() < 0.5 ? -1 : 1, w = (0.25 + 0.35 * R()) * S, b = zz * S; drop(P.pos.x - fx * b + rx * s * w, sea + 0.08 * S, P.pos.z - fz * b + rz * s * w, P.vel.x * keep + rx * s * out * k, up * k, P.vel.z * keep + rz * s * out * k, size * S, 0.4 + 0.4 * R()); };
     if (!airborne && sp > 0.12) { acc += dt * N * 1.3 * sp; while (acc >= 1) { acc -= 1; put(2.2 + 3.6 * R(), (1.6 + 3 * R()) * (0.5 + 0.6 * sp), 0.035 + 0.085 * R() * R() + 0.02 * R(), 0.94 - 0.12 * R(), -1.35 + 0.7 * R()); } } else acc = 0;
     if (st.air && !airborne) { const n = floor(N * 0.4), h = clamp(-st.vy / (6 * k), 0.4, 1.2); for (let i = 0; i < n; i++) put((2 + 5 * R()) * h, (2.5 + 4.5 * R()) * h, 0.05 + 0.13 * R() * R(), 0.92 - 0.1 * R(), -1.5 + 2.8 * R()); }
     st.air = airborne; st.vy = P.vel.y; moveDrops(dt, S);

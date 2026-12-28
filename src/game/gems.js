@@ -127,11 +127,12 @@ export function createGems({ scene, on = {} }) {
         tmp.copy(o.pos).project(camera); if (tmp.z < 1 && Math.abs(tmp.x) < 0.8 && Math.abs(tmp.y) < 0.8) { o.seen = true; on.seen?.(o.def, d); }
       }
       // touched, or close enough for it to come to the duck by itself
-      const size = max(1, P.size * 0.5), can = !o.need || P.mode === o.need;
+      // (fast: it is taken only at that speed or more, in metres a second: the Freedom gem wants the ramp flat out)
+      const size = max(1, P.size * 0.5), way = !o.need || P.mode === o.need, slow = way && o.fast && Math.hypot(P.vel.x, P.vel.y, P.vel.z) < o.fast, can = way && !slow;
       if (can && !o.pulled && d < o.mag * size) { o.pulled = true; o.pullT = 0; }
       if (o.pulled) { o.pullT += dt; o.pos.lerp(P.pos, 1 - Math.exp(-dt * (2 + 9 * o.pullT))); }
       if (can && o.pos.distanceTo(P.pos) < o.r * size) { give(o.id); continue; }
-      if (!can && d < o.mag * size) { o.saidT -= dt; if (o.saidT <= 0) { o.saidT = 6; on.refused?.(o.def, o.need); } }
+      if (!can && d < max(o.mag, o.near || 0) * size) { o.saidT -= dt; if (o.saidT <= 0) { o.saidT = 6; on.refused?.(o.def, slow ? 'slow' : o.need); } }
     }
     crownStep(dt, P);
   }

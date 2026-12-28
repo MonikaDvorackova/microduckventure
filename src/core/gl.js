@@ -276,13 +276,16 @@ export function createGL(canvas, Q) {
     G.uDet.value = st.det;
   }
 
-  const fx = { exposure: 0.62, rays: 1, raysAmt: 0.54, blur: 0, blurX: 0.5, blurY: 0.5, rush: 0, flash: 0, bloom: 1, vignette: 0.55, tint: mPost.uniforms.uTint.value, lift: mPost.uniforms.uLift };
+  const fx = { water: true, exposure: 0.62, rays: 1, raysAmt: 0.54, blur: 0, blurX: 0.5, blurY: 0.5, rush: 0, flash: 0, bloom: 1, vignette: 0.55, tint: mPost.uniforms.uTint.value, lift: mPost.uniforms.uLift };
   const v3 = new THREE.Vector3();
 
   // one frame: water texture, the scene into the HDR target, then the post chain to the canvas
+  let waterN = 0;
   function frame(scene, camera) {
     renderer.info.reset();
-    pass(mWater, waterRT);
+    // the animated water texture (512 px, 5 caustic loops + 10 waves a texel, then its mipmaps): every other frame is
+    // enough for its slow drift, and none while the sea is not drawn (another world, or the planet covers it)
+    if (fx.water && (waterN++ & 1) === 0) pass(mWater, waterRT);
     renderer.setRenderTarget(sceneRT);
     renderer.setClearColor(0x000000, 1);
     renderer.clear(true, true, false);

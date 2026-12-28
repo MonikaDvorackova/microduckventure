@@ -12,6 +12,7 @@ import { createPostcard } from './game/postcard.js';
 import { createTricks } from './game/tricks.js';
 import { createStorm } from './game/storm.js';
 import { createDucklings } from './game/ducklings.js';
+import { createNest } from './game/nest.js';
 import { createSea } from './world/sea.js';
 import { createSeaLife } from './world/sealife.js';
 import { createSky } from './world/sky/index.js';
@@ -108,7 +109,7 @@ async function boot() {
   let resumeAt = Array.isArray(save.at) && save.at.length === 5 && save.at.every((v, i) => (i === 4 ? typeof v === 'string' : Number.isFinite(v))) ? save.at : null;
   const quest = createQuest({ scene, duck, makeIcon: makePartIcon, extra: { giant: space.goal, reactor: (space.spots && space.spots.reactor) || space.goal } });
   let homeSet = false, wraps = 0, gearTold = false, blockT = 0, wasAway = null;
-  const WARP = (q, t) => { player.warp(q, t); G.uSun.value.applyQuaternion(q).normalize(); quest.warped(q, t); rings.warped(q, t); gems.warped(q, t); ducklings.warped(q, t); lastCam.applyQuaternion(q).add(t); space.warped(q, t); warps++; };
+  const WARP = (q, t) => { player.warp(q, t); G.uSun.value.applyQuaternion(q).normalize(); quest.warped(q, t); rings.warped(q, t); gems.warped(q, t); ducklings.warped(q, t); nest.warped(q, t); lastCam.applyQuaternion(q).add(t); space.warped(q, t); warps++; };
   let warps = 0;
   if (space.setFound) space.setFound(save.places || []);
   space.onFound = (p) => { save.places = [...new Set([...(save.places || []), p.id])]; store(save); toast(p.name, p.kind === 'hole' ? 'Its pull grows as you come near · a feather' : 'You can land on it · a feather', 3600); audio.pickup(aState.medium === 'water' ? 0 : -2); feathers(true); };
@@ -159,7 +160,7 @@ async function boot() {
   }
   // once the story is over the duck changes size at will: a button under the nest, or the G key
   const sizeBtn = $('sizeBtn'), GROW = 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7', SHRINK = 'M20 10h-6V4M14 10l6-6M4 14h6v6M10 14l-6 6';
-  const showSize = () => { sizeBtn.style.display = save.got.home ? '' : 'none'; $('sizeIco').setAttribute('d', save.got.giant && !save.small ? SHRINK : GROW); };
+  const showSize = () => { sizeBtn.style.display = save.got.giant ? '' : 'none'; $('sizeIco').setAttribute('d', save.got.giant && !save.small ? SHRINK : GROW); };
   const RIDES = [{ part: null, name: 'On foot', tip: 'Walks and runs everywhere' }, { part: 'palms', name: 'Webbed feet', tip: 'Swims under water' }, { part: 'boat', name: 'Boat', tip: 'Sails on the water' }, { part: 'wings', name: 'Wings', tip: 'Flies · from the ground: boost and up' }, { part: 'jet', name: 'Jetpack', tip: 'Rockets to space' }];
   const rideMax = () => { let m = 0; for (let i = 1; i < RIDES.length; i++) if (save.got[RIDES[i].part]) m = i; return m; };
   const rideNow = () => { let r = Math.min(Number.isInteger(save.ride) ? save.ride : 9, rideMax()); while (r > 0 && !save.got[RIDES[r].part]) r--; return r; };
@@ -219,7 +220,7 @@ async function boot() {
       if (n >= GEMS.length && !save.allGems) setTimeout(allGems, 7000);
     },
     seen(d) { if (time > 25) gemSeen = { name: d.name, until: time + 6 }; },
-    refused(d, need) { toast(`The ${d.name} gem`, need === 'boat' ? 'Only a boat is free enough: take the ramp flat out' : 'Not this way', 2800); },
+    refused(d, need) { toast(`The ${d.name} gem`, need === 'slow' ? 'Faster! Hold the boost from far and take the ramp flat out' : need === 'boat' ? 'Only a boat is free enough: take the ramp flat out' : 'Not this way', 2800); },
   } });
   gems.load(save.gems); gemPow(); showGems();
   space.driven = new Set(save.drove || []); // (the vehicles already driven: no column of light on them)
@@ -230,9 +231,42 @@ async function boot() {
   const KIDS = new URLSearchParams(location.search).has('ducklings');
   function showDucklings() { ducklings?.setCount(KIDS ? ['palms', 'boat', 'wings', 'jet', 'giant'].filter((k) => save.got[k]).length : 0); }
   showDucklings();
+  const nest = createNest({ scene, duck, look: lookShop, solids: () => space.bodies });
+  if (space.spots && space.spots.nest) {
+    const pond = { pos: null, r: 0 };
+    nest.place(() => space.spots.nest || null, space.nestWorld || 'nest', () => { pond.pos = space.spots.nestPond || null; pond.r = space.nestPondR || 0; return pond.pos && pond.r ? pond : null; });
+  } else if (params.has('nest')) { // (the stand-in on Pebble is for tests only, ?nest: the game ships the flock with its own world)
+    const wd = (space.worlds || []).find((w) => w.id === 'pebble'), at = new THREE.Vector3();
+    if (wd && space.toLocal) {
+      const n = wd.c.clone().multiplyScalar(-1).normalize(), e = new THREE.Vector3(n.z, 0, -n.x).normalize(), f = new THREE.Vector3().crossVectors(n, e);
+      const U = n.multiplyScalar(wd.r).addScaledVector(e, 40 * Math.cos(0.7)).addScaledVector(f, 40 * Math.sin(0.7)).normalize().multiplyScalar(wd.r).add(wd.c);
+      nest.place(() => space.toLocal(at.copy(U)), 'pebble');
+    }
+  }
+  // how many: 2, and one for each thing found, gem, world found (not the giant nor the black hole: nobody lands there) and vehicle driven
+  const nestCount = () => { const on = (o) => Object.keys(o || {}).filter((k) => o[k]).length;
+    return 2 + on(save.got) + on(save.gems) + (save.places || []).filter((id) => (space.worlds || []).some((w) => w.id === id)).length + (save.drove || []).length; };
+  const nestSay = { t: 0, told: false, owed: false, last: -1e9 };
+  nest.setCount(nestCount());
+  function nestTick(dt) { // once a second: recount, and the words
+    if (!nest.world || (nestSay.t += dt) < 1) return; nestSay.t = 0; // (no world for them yet: no flock, no words)
+    const n = nestCount(); if (n > nest.count) nestSay.owed = true; else if (n < nest.count) nestSay.owed = false; nest.setCount(n);
+    if (nest.here) {
+      nestSay.owed = false; // (they are in front of the player)
+      if (!nestSay.told && !menu && !$('toast').classList.contains('on')) { nestSay.told = true; toast('The Nest', (n === 1 ? '1 duckling lives here' : n + ' ducklings live here') + ' · one more for each thing you do', 4200); }
+    } else if (nestSay.owed && !menu && time - nestSay.last > 20) { nestSay.owed = false; nestSay.last = time; toastLater('A duckling hatched', 'On the Nest · ' + n + ' live there now', 3200); }
+  }
+  // the test shortcut: on foot, 12 m from the middle of them, facing it
+  function goNest() {
+    return overWorld(nest.world, () => { goWait = { n: 0, f: () => {
+      const c = nest.centre(); if (!c) return true;
+      tv.set(P.pos.x - c.x, 0, P.pos.z - c.z); if (tv.lengthSq() < 1) tv.set(0, 0, 1);
+      tv.normalize().multiplyScalar(P.size > 1.5 ? 12 + P.size : 12).add(c); tw.copy(c);
+      player.place(tv.x, tv.z); hold('walk', face(tw.x, tw.z)); P.cam.roll = 0; return true; } }; }) /* (roll: the picture stays level) */ ? 'The Nest' : '';
+  }
   if (PIT) gems.put('pressure', { x: PIT.x, z: PIT.z, y: terrain(PIT.x, PIT.z) + 1.8, zone: 330, beamH: 200, mag: 9 });
   { const b = quest.spots.boat, j = quest.spots.jet, L = hypot(j.x - b.x, j.z - b.z) || 1, r = ramps.near(b.x - (j.x - b.x) / L * 1100, b.z - (j.z - b.z) / L * 1100);
-    if (r) gems.put('freedom', { x: r.x + r.dx * 33, z: r.z + r.dz * 33, y: 10.5, need: 'boat', r: 4, mag: 5, zone: 1700, beamH: 230 }); }
+    if (r) gems.put('freedom', { x: r.x + r.dx * 33, z: r.z + r.dz * 33, y: 10.5, need: 'boat', fast: 52.8, r: 3.4, mag: 3.4, near: 7, zone: 1700, beamH: 230 }); }
   { const h = quest.spots.jet, x = h.x + HALFW, z = h.z + HALFW; gems.put('distance', { x, z, y: max(terrain(x, z), 0) + 8, zone: 3200, beamH: 320 }); }
   // Current: inside the storm cloud, a short flight from home, on the side away from the boat
   const storm = (() => { const b = quest.spots.boat, j = quest.spots.jet, L = hypot(j.x - b.x, j.z - b.z) || 1, ux = (j.x - b.x) / L, uz = (j.z - b.z) / L;
@@ -335,6 +369,7 @@ async function boot() {
     volcano() { return overWorld(space.volcanoWorld || 'ember', () => overSpot(space.spots.volcano, space.volcanoWorld || 'ember', 160)) ? 'The volcano' : ''; },
     reactor() { return overWorld(space.reactorWorld || 'snow', () => overSpot(space.spots.reactor, space.reactorWorld || 'snow', 110)) ? 'The reactor' : ''; },
     star() { return overWorld(space.goalWorld || 'moon', () => overSpot(space.goal, space.goalWorld || 'moon', 110)) ? 'The star' : ''; },
+    nest() { return goNest(); },
     hole() { // 6,000 km from it, on the home side, looking at it (first gear still holds its own there)
       const b = space.spots && space.spots.blackhole, h = (space.places || []).find((p) => p.id === 'home'); if (!b || !h) return '';
       unlock(4); tv.copy(h.pos).sub(b).normalize().multiplyScalar(6000 * KM).add(b); player.place(tv.x, tv.z, tv.y); hold('jet');
@@ -366,6 +401,7 @@ async function boot() {
     for (const v of space.vehicles || []) tb('tSpace', v.name + (v.rail ? ' · Time' : ''), () => go(v.id));
     tb('tSpace', 'The star', () => go('star')); tb('tSpace', 'The reactor', () => go('reactor'));
     tb('tSpace', 'Volcano · Energy', () => go('volcano')); tb('tSpace', 'Black hole · Mass', () => go('hole'));
+    tb('tSpace', 'The Nest · ducklings', () => go('nest'));
     $('testBtn').onclick = () => { panel('opts', false); panel('tests', true); }; $('testClose').onclick = () => panel('tests', false);
   }
   const MILES = [{ v: 343, name: 'Mach 1', sub: 'The speed of sound · 343 m/s', air: true }, { v: 7900, name: 'Orbital speed', sub: '7.9 km/s · fast enough to circle the Earth' },
@@ -408,7 +444,8 @@ async function boot() {
     else if (P.grounded) audio.step(0.25 + 0.25 * P.moving);
   }
   function toggleSize() {
-    if (!save.got.home || menu || inRoom || P.veh) return;
+    if (!save.got.giant || menu || inRoom) return;
+    if (P.veh) stepOut();
     save.small = save.small ? 0 : 1; store(save); applyParts();
     if (save.small) { audio.chirp(); toast('Tiny again', 'Thread the rings', 2200); }
     else { audio.pickup(aState.medium === 'water' ? 0 : -2); flash.v = max(flash.v, 0.6); P.cam.shake = 1; toast('GIANT', 'Mind the houses', 2200); }
@@ -464,10 +501,13 @@ async function boot() {
     const m = rideMax(), shown = save.sky && rideNow() >= 3 ? 2 : rideNow(); let r = to >= 0 ? to : shown + d;
     if (to >= 0 && (to > m || (to > 0 && !save.got[RIDES[to].part]))) { toast(RIDES[to].name + '?', 'Not found yet', 1400); return; }
     const flying = P.mode === 'fly' || P.mode === 'jet', aloft = flying && P.pos.y - Math.max(terrain(P.pos.x, P.pos.z), P.dry ? -1e9 : 0) > 12 * P.size;
-    if (r === 2 && save.got.boat && m >= 3 && (aloft || P.dry || (to === 2 && P.mode === 'boat'))) {
+    const high = flying && !P.dry && P.pos.y - terrain(P.pos.x, P.pos.z) > 12000;
+    if (to < 0 && high && r === 3) r += d;
+    if (r === 2 && save.got.boat && m >= 3 && (aloft || P.dry)) {
       if (save.sky && flying) { showRide(); return; }
-      save.sky = 1; save.ride = m; store(save); applyParts(); skyT = 1.5; audio.chirp(); buzz(10);
-      toast('Boat', (P.pos.y > 12000 || P.dry ? 'Sails among the stars' : 'Sails through the sky') + ' · same keys as flying', 2400); return;
+      const sails = high || P.dry;
+      save.sky = 1; save.ride = m; store(save); applyParts(); skyT = sails ? 1.5 : 0.3; audio.chirp(); buzz(10);
+      toast('Boat', sails ? 'A solar sail: it sails among the stars · same keys as flying' : 'It falls to the sea · it sails in space, above 12 km', 2600); return;
     }
     if (to >= 0 && P.dry && to > 0 && to < 3) { toast(RIDES[to].name + '?', 'No sea here', 1400); return; }
     if (to === shown) { showRide(); return; }
@@ -478,10 +518,11 @@ async function boot() {
     // no wings any more would drop the duck out of the sky: not in mid-air
     if (r < 3 && (P.mode === 'fly' || P.mode === 'jet') && P.pos.y - Math.max(terrain(P.pos.x, P.pos.z), P.dry ? -1e9 : 0) > 12 * P.size) { toast(RIDES[r].name + '?', 'Land first', 1600); return; }
     save.ride = r; save.sky = 0; store(save); applyParts(); audio.chirp(); buzz(10);
-    toast(RIDES[r].name, RIDES[r].tip + (r === 2 && m >= 3 && !touchUI() ? ' · key 3 again: it flies' : touchUI() ? '' : ' · keys 1 to 5 change vehicle'), 2000);
+    toast(RIDES[r].name, RIDES[r].tip + (touchUI() ? '' : ' · keys 1 to 5 change vehicle'), 2000);
   }
   $('rideL').onclick = () => setRide(-1); $('rideR').onclick = () => setRide(1);
   function give(id) {
+    if (id === 'giant' && P.veh) stepOut();
     const it = PARTS.find((p) => p.id === id); save.got[id] = 1; if (id === 'giant') save.small = 0; delete save.ride; store(save); applyParts(); quest.load(save.got);
     // the boat: the duck climbs the chain and hops aboard, facing the wings
     if (id === 'boat') { const b = quest.spots.boat, w = quest.spots.wings, ct = boat.chainTop, on = ct.y > -100; player.board(on ? ct.x : b.x, on ? ct.z : b.z, b.x, b.z, boat.st.yaw); } // (facing the way the moored boat points, so nothing snaps)
@@ -497,6 +538,34 @@ async function boot() {
   // ---- input
   const input = createInput(canvas, { onGesture: () => { if (soundOn) audio.start(); }, onKey: (c) => { if (c === 'KeyM') toggleSound(); if (c === 'KeyH') hudStats = !hudStats; if (c === 'Escape') ui(true); if (c === 'KeyN') enterRoom(); if (c === 'KeyG') toggleSize(); if (c === 'KeyI') toggleInv(true); if (c === 'KeyF') fullScreen(); if (c === 'KeyT') { ui(true); panel('tests', true); } if (c === 'Digit6') summonCar(); if (c.length === 6 && c.startsWith('Digit') && +c[5] >= 1 && +c[5] <= 5) setRide(0, +c[5] - 1);
     if (c === 'KeyQ') setRide(-1); if (c === 'KeyE') setRide(1); } });
+  const lookBtn = $('look'), eye = { key: false, keyT: 0, moved: false, home: false, id: -1, x: 0, y: 0, far: 0, t0: 0, told: false };
+  const eyeOff = () => Math.abs(P.cam.fx.yaw) > 0.02 || Math.abs(P.cam.fx.pitch) > 0.02;
+  const eyeTap = () => { if (eyeOff()) eye.home = true; else if (!eye.told) { eye.told = true; toast('Camera', touchUI() ? 'Drag from the eye to look around · tap it to recentre' : 'Hold V and use the arrows, or drag from the eye · tap V to recentre', 3600); } };
+  lookBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); eye.id = e.pointerId; eye.x = e.clientX; eye.y = e.clientY; eye.far = 0; eye.t0 = performance.now(); try { lookBtn.setPointerCapture(e.pointerId); } catch {} });
+  lookBtn.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== eye.id) return;
+    const dx = e.clientX - eye.x, dy = e.clientY - eye.y; eye.x = e.clientX; eye.y = e.clientY; eye.far += Math.abs(dx) + Math.abs(dy);
+    // (half a screen's short side turns the camera a quarter turn; the first few pixels are still a tap)
+    if (eye.far > 8) { const X = P.cam.fx, k = Math.PI / Math.max(320, Math.min(innerWidth, innerHeight)); X.yaw += dx * k; X.pitch = clamp(X.pitch - dy * k * 0.7, -1.1, 1.1); eye.home = false; }
+  });
+  const eyeUp = (e) => { if (e.pointerId !== eye.id) return; eye.id = -1; if (eye.far <= 8 && performance.now() - eye.t0 < 500) eyeTap(); };
+  lookBtn.addEventListener('pointerup', eyeUp); lookBtn.addEventListener('pointercancel', eyeUp);
+  addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) { eye.key = true; eye.keyT = 0; eye.moved = false; } });
+  addEventListener('keyup', (e) => { if (e.code === 'KeyV') { if (eye.key && eye.keyT < 0.3 && !eye.moved) eyeTap(); eye.key = false; } });
+  addEventListener('blur', () => { eye.key = false; eye.id = -1; });
+  // once a frame, with the player's input: while V is held the arrows turn the camera and no longer steer
+  function eyeStep(dt, I) {
+    const X = P.cam.fx;
+    if (eye.key) {
+      eye.keyT += dt; const y = I.flip ? -I.y : I.y; // (up looks up, whatever the reversed setting says)
+      if (Math.abs(I.x) > 0.05 || Math.abs(y) > 0.05) { eye.moved = true; eye.home = false; X.yaw += I.x * 2.2 * dt; X.pitch = clamp(X.pitch + y * 1.3 * dt, -1.1, 1.1); }
+      I.x = 0; I.y = 0; if (!I.boost) I.go = 0;
+    }
+    if (X.yaw > Math.PI) X.yaw -= 2 * Math.PI; else if (X.yaw < -Math.PI) X.yaw += 2 * Math.PI;
+    if (eye.home) { const k = 1 - Math.exp(-10 * dt); X.yaw -= X.yaw * k; X.pitch -= X.pitch * k; if (!eyeOff()) { X.yaw = X.pitch = 0; eye.home = false; } }
+    lookBtn.classList.toggle('on', eyeOff());
+  }
+  // ---- (looking around end)
   // the small button above BOOST is the second action (Space on a keyboard): JUMP on the ground, STOP in water and air
   const jumpBtn = $('jump'); let jumpShown = null;
   const jDown = (e) => { e.preventDefault(); input.setSecondButton(1); jumpBtn.classList.add('on'); try { jumpBtn.setPointerCapture(e.pointerId); } catch {} };
@@ -512,8 +581,8 @@ async function boot() {
   $('snd').onclick = toggleSound;
 
   // ---- menu
-  let menu = true, hudStats = params.has('stats');
-  const ui = (m) => { if (inRoom) return; if (m && !menu) { snap(); remember(); saves.touch(); slots.render(); } menu = m; body.className = (m ? 'm' : 'g') + (body.classList.contains('t') ? ' t' : ''); };
+  let menu = true, hudStats = params.has('stats'), played = false; // played: the first Dive in is behind us (the menu is then a pause)
+  const ui = (m) => { if (inRoom) return; if (m && !menu) { snap(); remember(); saves.touch(); slots.render(); } menu = m; if (!m) played = true; body.className = (m ? 'm' : 'g') + (body.classList.contains('t') ? ' t' : ''); };
   let firstMove = false;
   $('go').onclick = () => {
     if (soundOn) audio.start(); ui(false); $('go').textContent = 'Resume'; if (!save.seen) { save.seen = 1; store(save); }
@@ -625,16 +694,23 @@ async function boot() {
   let goalText = '', gearText = '', rush = 0; const gearTip = $('gearTip');
 
   let paused = false;
-  const FPS = params.has('fps') ? +params.get('fps') : 60;
-  let prevNow = 0, menuSince = -1, lowRate = false;
+  const FPS = params.has('fps') ? +params.get('fps') : 0, CAP = !params.has('fps') || FPS > 0;
+  let prevNow = 0, prevCb = 0, menuSince = -1, lowRate = false, since = 0, gi = 0, every = 1, iv = 1000 / 60;
+  const gaps = new Float32Array(8), gs = new Float32Array(8);
   function loop(now) {
     requestAnimationFrame(loop);
     if (paused) return;
-    if (FPS > 0) {
+    if (CAP) {
+      if (prevCb) {
+        gaps[gi++ & 7] = now - prevCb;
+        if (gi >= 8) { gs.set(gaps); gs.sort(); iv = (gs[3] + gs[4]) / 2; every = Math.max(1, Math.floor(1000 / FPS / iv + 0.2)); }
+      }
+      prevCb = now;
       if (menu && !inRoom) { if (menuSince < 0) menuSince = now; } else menuSince = -1;
-      const idle = menuSince >= 0 && now - menuSince > 2000, step = 1000 / (idle ? 20 : FPS);
-      if (prevNow && now - prevNow < step * (idle ? 0.9 : 0.6)) return;
-      prevNow = now;
+      const idle = menuSince >= 0 && now - menuSince > 2000;
+      if (idle) { if (prevNow && now - prevNow < 45) return; }
+      else if (FPS > 0 && ++since < every && now - prevNow < 1000 / FPS - iv / 2) return;
+      since = 0; prevNow = now;
       lowRate = idle;
     }
     frame(now);
@@ -650,11 +726,12 @@ async function boot() {
     if (!lowRate) gl.adapt(dtr, menu); // (20 frames a second behind the menu are a choice, not a slow GPU)
     if (gl.st.W !== lastW || gl.st.H !== lastH) { lastW = gl.st.W; lastH = gl.st.H; camera.aspect = lastW / lastH; camera.updateProjectionMatrix(); }
 
+    if (menu && played && !auto.on && !tDt && !goWait) { time -= dt; G.uTime.value = time; aState.speed = 0; aState.boost = 0; gl.frame(scene, camera); return; }
     if (DV.pilot && !menu && !inRoom) pilot(dt);
     P.vmax = space.clearance < 1e8 ? 0.5 * space.clearance : Infinity;   // gears: no faster than half the distance to the nearest ground per second
     if (!gearTold && P.mode === 'jet' && P.pos.y > 15000 && P.boostHeld) { gearTold = true; setTimeout(() => toast('Space!', touchUI() ? 'Let go of BOOST and press again: next gear' : 'Tap Shift again: next gear', 5200), 1200); }
     const I = auto.on ? auto : menu ? IDLE : input.update(dt);
-    if (I === input.state) { I.inv = save.invY ? 1 : 0; if (I.inv && P.mode !== 'walk') I.y = -I.y; }
+    if (I === input.state) { I.inv = save.invY ? 1 : 0; I.flip = I.inv && (P.mode === 'swim' || P.mode === 'fly' || P.mode === 'jet') ? 1 : 0; if (I.flip) I.y = -I.y; eyeStep(dt, I); }
     blockT = P.mode === 'walk' && I.go && P.grounded && P.speed < 0.7 * P.size ** 0.36 && !menu && !inRoom ? blockT + dt : 0;
     if (blockT > 2) { blockT = -12; toast('Blocked?', touchUI() ? 'JUMP over it, or turn away' : 'Space jumps over it', 3200); }
     if (!firstMove && I.go && !menu) { firstMove = true; $('toast').classList.remove('on'); }
@@ -666,8 +743,7 @@ async function boot() {
     // two near moons, the ground and the gravity must follow)
     if ((space.world || null) !== wasAway) { wasAway = space.world || null; setGround(away ? space.world.ground : null); P.dry = away; P.grav = away ? space.world.g : 1; quest.away = away; rings.mesh.visible = !away; boat.group.visible = ramps.group.visible = false; life.group.visible = !away; spray.mesh.visible = !away; }
     carsNear(I);
-    // The pit: a duck on foot cannot climb its walls. With the Pressure gem in hand (it waits at the bottom, and
-    // comes to the duck), a column of bubbles carries a walker up and sets it down beside the mouth.
+    if (P.veh && P.sizeT > 1.5) stepOut();
     if (PIT && !away && P.mode === 'walk' && P.size < 1.5 && save.gems.pressure) {
       const dx = deltaW(P.pos.x - PIT.x), dz = deltaW(P.pos.z - PIT.z), r = hypot(dx, dz);
       if (!pitLift.on && r < PIT.r1 && P.pos.y < PIT.top - 10) { pitLift.wait += dt; if (pitLift.wait > 1.4) { pitLift.on = true; pitLift.said = false; } } else if (!pitLift.on) pitLift.wait = 0;
@@ -684,6 +760,15 @@ async function boot() {
     } else if (pitLift.on) { pitLift.on = false; pitLift.wait = 0; }
     // the boat that sails in the sky: shown while the duck flies; coming down on the sea, it is the boat again
     P.sky = !!P.skyBoat && (P.mode === 'fly' || P.mode === 'jet'); if (skyT > 0) skyT -= dt;
+    // the boat sails in space only: under 12 km over the Earth it falls (player.js, P.drop), and says so once
+    { const was = P.drop; P.drop = P.sky && !away && !P.dry && P.pos.y < 12000;
+      if (P.drop && !was && skyT <= 0) toast('The boat falls', 'It sails in space only · ' + (touchUI() ? 'take the wings or the jetpack to fly' : 'keys 4 or 5 to fly'), 2800);
+      // it met the land, or it carries a giant down to the sea: the boat is put away; the duck stands there, the giant flies on
+      if (P.drop && skyT <= 0) { const gh = terrain(P.pos.x, P.pos.z), big = P.size >= 1.5;
+        if (big ? P.pos.y < max(gh, 0) + 3 * P.size : gh > -1.5 && P.pos.y - gh < 2.5) {
+          save.sky = 0; store(save); applyParts(); P.sky = P.drop = false;
+          if (!big) { player.setMode('walk'); P.grounded = false; P.vel.multiplyScalar(0.15); buzz([20, 30, 20]); }
+        } } }
     if (P.sky && !away && skyT <= 0 && P.size < 1.5 && P.pos.y < 1.6 && P.vel.y <= 0.5 && terrain(P.pos.x, P.pos.z) < -1.5) {
       save.ride = 2; save.sky = 0; store(save); applyParts(); player.setMode('boat'); P.pos.y = max(P.pos.y, 0); P.pitch = 0; P.sky = false; audio.splash(0.6);
     }
@@ -701,8 +786,9 @@ async function boot() {
       if (sail && !sailWas) boat.ride(true); else if (!sail && sailWas) { boat.ride(false); if (modeWas === 'boat') boat.moor(P.pos.x, P.pos.z); else boat.moor(null); }
       modeWas = P.mode; sailWas = sail;
     }
-    if (boatItem && !boatItem.got && boat.chainTop.y > -100) { boatItem.pos.x = boat.chainTop.x; boatItem.pos.z = boat.chainTop.z; } // the find is the chain itself
-    duck.animate({ onStep, mode: sail ? 'walk' : P.mode === 'climb' ? 'swim' : P.mode, size: P.size, grounded: P.grounded, gait: sail ? 0 : clamp(hypot(P.vel.x, P.vel.z) / P.top, 0, 1), dist: hypot(P.vel.x, P.vel.z) * dt / (5 * P.size), speed: P.speed / 4 / Math.pow(P.size, 0.36), moving: P.moving, boost: P.boost, turn: P.turn, climb: P.climb, dt });
+    if (boatItem && !boatItem.got && boat.chainTop.y > -100) { boatItem.pos.x = boat.chainTop.x; boatItem.pos.z = boat.chainTop.z; }
+    const upright = sail || P.mode === 'drive';
+    duck.animate({ onStep, mode: upright ? 'walk' : P.mode === 'climb' ? 'swim' : P.mode, size: P.size, grounded: P.mode === 'drive' ? true : P.grounded, gait: upright ? 0 : clamp(hypot(P.vel.x, P.vel.z) / P.top, 0, 1), dist: hypot(P.vel.x, P.vel.z) * dt / (5 * P.size), speed: P.speed / 4 / Math.pow(P.size, 0.36), moving: P.moving, boost: P.boost, turn: P.turn, climb: P.climb, dt });
 
     // the world's light on the duck (the same formulas as the shaders)
     const y = away ? 1 : P.pos.y, sunV = G.uSun.value; // (on another world: no sea, daylight)
@@ -731,9 +817,10 @@ async function boot() {
     G.uCurve.value = 1 / (2 * 600000) * sstep(1500, 12000, env.alt); // the horizon starts to curve high up
     sky.update(dt, camera, P, env); if (!away) land.update(dt, camera, P, env); space.update(dt, camera, P, env);
     { const low = !away && env.alt < 6000; if (low && space.U && space.U.uSp && space.U.uSp.value.x > 0) space.U.uSp.value.set(0, 0, 0, 0);
-      const cover = space.U && space.U.uSp && !low ? space.U.uSp.value.x : 0, seen = cover < 0.999 && !away; sea.group.visible = seen; land.group.visible = seen; }
+      const cover = space.U && space.U.uSp && !low ? space.U.uSp.value.x : 0, seen = cover < 0.999 && !away; sea.group.visible = seen; gl.fx.water = seen; land.group.visible = seen; }
     const qs = quest.update(dt, P, camera, (it) => give(it.id));
     ducklings.update(dt, P, env, camera, away);
+    nest.update(dt, P, space.world); nestTick(dt);
     tricks.update(dt, { dry: away, terrain });
     gems.update(dt, camera, P, away); storm.update(dt, camera, P, away); miles(dt); if (!menu) save.secs = (save.secs || 0) + dt;
     // the Time gem: one full lap on the Cheese Moon's train (it goes faster and faster while the boost is held)
@@ -770,6 +857,7 @@ async function boot() {
       const g = qs.goal;
       const tip = g && g.far && P.mode !== 'jet' && P.mode !== 'drive' && P.pos.y < 12000 && !away ? (touchUI() ? ' · hold BOOST and climb' : ' · hold Shift and climb')
         : g && g.id === 'home' && (P.mode === 'fly' || P.mode === 'jet') && qs.dist < 4000 ? (touchUI() ? ' · STOP close to the ground to land' : ' · Space close to the ground to land')
+        : g && g.id === 'home' && P.size < 1.5 ? (touchUI() ? ' · as a giant: the size button' : ' · as a giant: key G')
         : g && g.id === 'home' && P.mode === 'walk' && qs.dist > 400 ? (touchUI() ? ' · hold BOOST to run' : ' · hold Shift to run') : '';
       const t = g ? `${g.hint}${tip} · <b>${qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000).toLocaleString('en-US') + ' km'}</b>` : P.size > 1.5 ? 'You found everything · <b>giant</b>' : 'You found everything · <b>tiny</b>';
       if (t !== goalText) { goalText = t; goal.innerHTML = t; }
@@ -917,7 +1005,7 @@ async function boot() {
   slots.render();
   if (saves.hasProgress(save)) $('go').textContent = 'Resume';
   // debug and test hooks
-  window.DV = { P, player, gl, Q, camera, scene, duck, quest, rings, spray, boat, ramps, gems, tricks, ducklings, lap, storm, pitLift, PIT, go, summonCar, toggleSize, TO, get wraps() { return wraps; }, get warps() { return warps; }, sea, life, sky, land, space, env, audio, auto, perf, give, save, slots, snap, renderer, enterRoom, exitRoom, ui, G, terrain, saves,
+  window.DV = { P, player, gl, Q, camera, scene, duck, quest, rings, spray, boat, ramps, gems, tricks, ducklings, nest, lap, storm, pitLift, PIT, go, summonCar, toggleSize, TO, get wraps() { return wraps; }, get warps() { return warps; }, sea, life, sky, land, space, env, audio, auto, perf, give, save, slots, snap, renderer, enterRoom, exitRoom, ui, G, terrain, saves,
     reset() { store({}); location.reload(); }, start, pilot: params.has('pilot'),
     pause(v) { paused = v; }, step(dt) { window.__fixedDt = dt; frame(performance.now()); }, input,
     perfReset() { perf.n = 0; perf.sum = 0; perf.max = 0; },

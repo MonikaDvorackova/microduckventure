@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { G } from '../../core/shaderlib.js';
 import { makeNoiseTextures, WORLD } from '../terrain.js';
-import { lattice, volcano } from './surface.js';
+import { lattice, volcano, radiusAt } from './surface.js';
 
 export const OUT = /* glsl */`layout(location = 0) out highp vec4 fragColor;`;
 export const KM = 1000;
@@ -31,7 +31,8 @@ export function layout() {
   // look: tint (rgb, how much of the second colour shows in wide patches), tint2 (rgb), cap (rgb, the latitude
   // the polar caps start at: 2 = none), glow (rgb, strength: cracks and the floor of hollows shine by themselves),
   // air (rgb, strength: a thin shell of air glowing at the edge), bands (strength, how many, gloss, painted
-  // craters), floor (what the floor of a hollow does to the ground's colour). lat: the hollows (surface.js).
+  // craters), floor (what the floor of a hollow does to the ground's colour), rocks (how many cells of 256 hold a
+  // pebble, a boulder), meadow (flowers in the grass, its lake is water). lat: the hollows (surface.js).
   // g: gravity next to the Earth's.
   const W = (id, name, c, r, g, look, lat) => ({ id, name, c, r, g, look, lat: lattice(r, lat) });
   const gu = new THREE.Vector3().crossVectors(giant.n, up).normalize();   // across the giant's rings
@@ -57,6 +58,22 @@ export function layout() {
   // 600 m deep in its top, a lake of lava 1.4 km across at the bottom
   { const E = worlds.find((w) => w.id === 'ember'), nh = E.c.clone().multiplyScalar(-1).normalize(), e1 = new THREE.Vector3().crossVectors(nh, up).normalize();
     E.lat.volc = volcano(E.r, nh.clone().multiplyScalar(Math.cos(0.08)).addScaledVector(e1, Math.sin(0.08)).normalize(), { h: 1800, foot: 6000, bowl: 2000, bottom: 1100, lake: 120 }); }
+  { const c = at(40, 58, -12), r = 1500, nh = c.clone().multiplyScalar(-1).normalize(), e1 = new THREE.Vector3().crossVectors(nh, up).normalize(), e2 = new THREE.Vector3().crossVectors(nh, e1);
+    const m = nh.clone().multiplyScalar(Math.cos(0.047)).addScaledVector(e1, Math.sin(0.047)).normalize();   // the pond's middle, 70 m from the point that faces home
+    // the first pattern of dells that leaves the hill's ground whole
+    let lat = null; const q = new THREE.Vector3();
+    for (let seed = 8; seed < 80 && !lat; seed++) {
+      const Lt = lattice(r, { seed, dens1: 90, dens2: 0, q0: 0.045, q1: 0.075 }); let free = true;
+      for (let ring = 0; ring <= 6 && free; ring++) for (let k = 0; k < 16 && free; k++) {
+        q.copy(m).multiplyScalar(r).addScaledVector(e1, Math.cos(k * 0.3927) * ring * 40).addScaledVector(e2, Math.sin(k * 0.3927) * ring * 40).normalize();
+        if (radiusAt(q.x, q.y, q.z, r, Lt) < r - 0.01) free = false;
+      }
+      if (free) lat = Lt;
+    }
+    if (!lat) lat = lattice(r, { seed: 8, dens1: 0, dens2: 0 });
+    lat.volc = volcano(r, m, { h: 8, foot: 160, bowl: 140, bottom: 3, lake: 3, sink: 0.32, round: true });
+    worlds.push({ id: 'nest', name: 'The Nest', c, r, g: 0.25, lat,
+      look: { tint: [0.24, 0.46, 0.15, 0.75], tint2: [1.35, 1.2, 0.7], air: [0.5, 0.78, 1, 0.6], bands: [0, 0, 0, 0], floor: [0.82, 1.05, 0.74], stoneTint: [0.62, 0.6, 0.56], rocks: [60, 36], meadow: [1, 1] } }); }
   // a black hole, far out and high up: rs = the radius of its shadow, n = the axis of its disc of fire (seen
   // from home the disc is tilted, nearly on its edge), r0..r1 = the disc, in radii of the shadow
   const hc = at(-20000, 38000, 26000), hh = hc.clone().multiplyScalar(-1).normalize();

@@ -207,3 +207,5 @@ export function createDucklings({ scene, duck, look = null }) {
   }
   return { group, mesh, kids, setCount, setLook, update, warped, get count() { return count; }, triangles: { body: body / 3, withWings: nIdx / 3 } };
 }
+// (for nest.js, the ducklings that live on a world: the same mesh, the same moving legs and the same measures)
+export { buildGeometry as ducklingGeometry, V_DECL as DUCKLING_GLSL, U as DUCKLING_U, STAND as DUCKLING_STAND, SIT as DUCKLING_SIT };

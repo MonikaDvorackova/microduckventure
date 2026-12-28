@@ -7,7 +7,7 @@ import { createBodies } from './bodies.js';
 import { createRocks } from './rocks.js';
 import { createDust } from './dust.js';
 import { createGlow } from './glow.js';
-import { createGround, radiusAt, hollowAt } from './surface.js';
+import { createGround, radiusAt, hollowAt, lakeRadius } from './surface.js';
 import { createVehicles } from './vehicles.js';
 import { createHole } from './hole.js';
 import { createWake } from './wake.js';
@@ -68,13 +68,19 @@ export function createSpace(ctx) {
   const places = [place('home', 'Home', 'home', null, 3000), ...L.worlds.map((B) => place(B.id, B.name, B.r >= 100000 ? 'planet' : 'moon', B.c, B.r)),
     place('giant', 'Ringed Giant', 'giant', L.giant.c, L.giant.r), place('hole', 'Black Hole', 'hole', L.hole.c, 2500 * KM)];
   places[0].found = true;
-  const reactorU = new THREE.Vector3(), spots = { reactor: new THREE.Vector3(), blackhole: new THREE.Vector3(), volcano: new THREE.Vector3() };
+  const reactorU = new THREE.Vector3(), spots = { reactor: new THREE.Vector3(), blackhole: new THREE.Vector3(), volcano: new THREE.Vector3(), nest: new THREE.Vector3(), nestPond: new THREE.Vector3() };
+  // the Nest: the ducklings' ground is the shoulder of its hill at the point that faces home (where the duck comes
+  // down), 70 m from the middle of the pond
+  const nestU = new THREE.Vector3(), pondU = new THREE.Vector3();
+  { const B = L.worlds.find((w) => w.id === 'nest'), V = B.lat.volc, n = B.c.clone().multiplyScalar(-1).normalize();
+    nestU.copy(n).multiplyScalar(radiusAt(n.x, n.y, n.z, B.r, B.lat)).add(B.c); pondU.set(V.mx, V.my, V.mz).multiplyScalar(V.lake).add(B.c); }
   // the bottom of Ember's volcano: the middle of its lake of lava (a dry island), 1.5 m up
   const volcanoU = new THREE.Vector3();
   { const E = L.worlds.find((w) => w.id === 'ember'), V = E.lat.volc; volcanoU.set(V.mx, V.my, V.mz).multiplyScalar(V.lake + 1.5).add(E.c); }
   // the smoke that rises from its lake, 7 km high: the volcano shows from far
-  const plume = createPlume(U, F, { footU: volcanoU.clone(), axisU: volcanoU.clone().sub(L.worlds.find((w) => w.id === 'ember').c).normalize(), height: 7000, r0: 380, r1: 2100 });
-  group.add(plume.mesh);
+  const plume = createPlume(U, F, { footU: volcanoU.clone(), axisU: volcanoU.clone().sub(L.worlds.find((w) => w.id === 'ember').c).normalize(), height: 7000, r0: 380, r1: 2100, embers: ctx.Q.tier > 1 ? 240 : 640,
+    lakeR: (() => { const V = L.worlds.find((w) => w.id === 'ember').lat.volc; return Math.sqrt(Math.max(0, V.Rc * V.Rc - (V.Dc - V.lake) * (V.Dc - V.lake))); })() });
+  group.add(plume.mesh, plume.embers);
   // the star (what makes the duck a giant) waits on the Ring Moon too, 6 m above the floor of the big hollow
   // nearest the point that faces home: to take it the duck has to come down on another world
   const starU = new THREE.Vector3();
@@ -129,6 +135,8 @@ export function createSpace(ctx) {
   const api = {
     group, update, goal, goalWorld: 'moon', bodies, warped, travel, world: null, earthAlt: 0, clearance: 1e9, places, spots, worlds,
     vehicles: veh.list, park: veh.park, drive: veh.drive, reactorWorld: 'snow', volcanoWorld: 'ember',
+    comets: glow.comets,   // the comets' live places, for the game to read (glow.js)
+    nestWorld: 'nest', nestPondR: lakeRadius(L.worlds.find((w) => w.id === 'nest').lat.volc),
     // a vehicle brought to the duck (null: it cannot): onto the world the game is in, or, low over the Earth, onto
     // the Earth, once the game has given its ground: space.earthGround = (x, z) => y, in the game's coordinates
     earthGround: null,
@@ -168,6 +176,7 @@ export function createSpace(ctx) {
     F.toGame(spots.reactor.copy(reactorU));
     F.toGame(spots.blackhole.copy(L.hole.c));
     F.toGame(spots.volcano.copy(volcanoU));
+    F.toGame(spots.nest.copy(nestU)); F.toGame(spots.nestPond.copy(pondU));
     for (const p of places) {
       if (p.u) F.toGame(p.pos.copy(p.u));
       else F.toGame(p.pos.set(pU.x + wrapE(homeU.x - pU.x), 0, pU.z + wrapE(homeU.z - pU.z)));   // the nearest home

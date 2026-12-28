@@ -73,6 +73,9 @@ export function createGlow(ctx, U, L) {
     { c: L.at(300, 800, -900), e1: L.at(-500, 100, 300), e2: L.at(200, -150, 500), w: 0.0022, ph: 4.4, hw: 11 * KM, len: 700 * KM, col: [0.8, 1, 0.95] },
   ];
   const p = new THREE.Vector3(), v = new THREE.Vector3(), d = new THREE.Vector3(), SU = new THREE.Vector3();
+  // for the game (comet surfing, read only): each comet's head as seen from the camera (rel) and its tail's way
+  // (dir), in the game's axes, filled by update; the head in the game = the camera's position + rel. n counts the updates
+  const live = comets.map((c) => ({ rel: new THREE.Vector3(), dir: new THREE.Vector3(), len: c.len, hw: c.hw, col: c.col })); live.n = 0;
   // F: the frame, camU: the camera in the universe, camY: its height above the Earth's ground (0 hides the pillar)
   function update(time, F, camU, camY, beacon, cover) {
     F.dirToUniverse(SU.copy(S));                             // the sun, in the universe's axes
@@ -82,6 +85,7 @@ export function createGlow(ctx, U, L) {
       v.set(0, 0, 0).addScaledVector(c.e1, -sn).addScaledVector(c.e2, cs).normalize();
       d.copy(SU).multiplyScalar(-1).addScaledVector(v, -0.35).normalize();         // away from the sun, trailing a little
       F.dirToGame(p); F.dirToGame(d);                        // as seen from the camera, in the game's axes
+      live[i].rel.copy(p); live[i].dir.copy(d);
       const back = c.len * 0.03 / 0.97;
       a[o] = p.x - d.x * back; a[o + 1] = p.y - d.y * back; a[o + 2] = p.z - d.z * back; a[o + 3] = c.hw * 2;
       a[o + 4] = p.x + d.x * c.len; a[o + 5] = p.y + d.y * c.len; a[o + 6] = p.z + d.z * c.len; a[o + 7] = c.len * 0.15;
@@ -95,7 +99,7 @@ export function createGlow(ctx, U, L) {
     a[o] = p.x; a[o + 1] = p.y; a[o + 2] = p.z; a[o + 3] = 0.9 * KM;
     a[o + 4] = d.x; a[o + 5] = d.y; a[o + 6] = d.z; a[o + 7] = 0.25 * KM;
     a[o + 8] = 0.5 * k; a[o + 9] = 1.0 * k; a[o + 10] = 0.42 * k; a[o + 11] = 1.5;
-    buf.needsUpdate = true;
+    buf.needsUpdate = true; live.n++;
   }
-  return { mesh, update, tris: N * 2 };
+  return { mesh, update, tris: N * 2, comets: live };
 }

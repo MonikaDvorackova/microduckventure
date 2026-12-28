@@ -23,6 +23,7 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     pos, vel, yaw: 0, pitch: 0, roll: 0, yawRate: 0, pitchRate: 0, mode: 'walk', grounded: true, airborne: false,
     can: { swim: false, boat: false, fly: false, jet: false }, // what the duck may do NOW: the parts it has, capped by the vehicle the player chose
     veh: null, drv: 0, vehRoll: 0,
+    rev: 0, bow: 0, drop: false, // how far the boost has built up (boat, swimming); the boat's bow lifted by a brake; the boat falling in the air
     hops: 0, spin: 0, spinRate: 0, // the boat's hops since the water, and how far it has spun in the air
     water: 0, swell: 0, pop: 0, ride: null, // the boat's playground (ramps.js): height of what it rides, the swell's part of it, how hard a hop kicks here, and the hook that sets them
     dry: false, grav: 1, // on another world (the game sets them): no sea at y = 0, and its gravity next to the Earth's
@@ -128,6 +129,8 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     const inWater = pos.y < 0 && !P.dry, deep = pos.y + 0.55 * S < 0 && !P.dry; // deep: the head is under water too
     const boostStart = I.boost && !P.boostHeld; P.boostHeld = !!I.boost;
     P.boost = damp(P.boost, I.boost ? 1 : 0, I.boost ? 9 : 4, dt);
+    P.rev = I.boost ? min(1, (P.rev || 0) + dt / 2.2) : max(0, (P.rev || 0) - dt / 0.6);
+    const revK = P.rev * P.rev * (3 - 2 * P.rev);
     const C = P.cam;
 
     // The player chooses the vehicle (the game sets P.can from it): a mode that is no longer allowed ends here.
@@ -262,7 +265,9 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       P.yawRate = damp(P.yawRate, onWater ? I.x * (0.75 + 0.95 * sf_) : 0, 6, dt); P.yaw += P.yawRate * dt;
       P.pitch = damp(P.pitch, 0, 8, dt); P.fwd.set(sin(P.yaw), 0, -cos(P.yaw));
       P.surge = max(0, P.surge - dt / (1.7 * P.pow.surge));
-      const target = (I.boost ? sp[1] : I.go ? sp[0] : 0) * (1 + 0.38 * min(P.surge, 1.5)), k = I.boost ? 2.3 : I.go ? 1.8 : 0.8;
+      const pull = -I.y, back = !I.boost && pull > 0.45 && pull > abs(I.x) * 0.8, fv0 = vel.x * P.fwd.x + vel.z * P.fwd.z;
+      P.bow = damp(P.bow, back && onWater ? min(1, max(0, fv0) / 14) : 0, back ? 7 : 4, dt);
+      const target = (back ? (fv0 < 2.5 ? -4.5 : 0) : I.boost ? sp[0] + (sp[1] - sp[0]) * revK : I.go ? sp[0] : 0) * (1 + 0.38 * min(P.surge, 1.5)), k = back ? 2.6 : I.boost ? 2.3 : I.go ? 1.8 : 0.8;
       if (onWater) {
         // along its keel the boat answers the sail; sideways it slides, and slides more in a fast, hard turn
         const fv = vel.x * P.fwd.x + vel.z * P.fwd.z, lx = vel.x - P.fwd.x * fv, lz = vel.z - P.fwd.z * fv;
@@ -271,7 +276,7 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       } else {
         P.spinRate = damp(P.spinRate, I.x * 9, 9, dt); P.spin += P.spinRate * dt;
       }
-      if (boostStart && onWater) { vel.x += P.fwd.x * sp[1] * 0.25; vel.z += P.fwd.z * sp[1] * 0.25; events.onBoost?.(); C.shake = 1; C.lag += 1.2; }
+      if (boostStart && onWater) { vel.x += P.fwd.x * sp[1] * 0.04; vel.z += P.fwd.z * sp[1] * 0.04; events.onBoost?.(); C.shake = 0.35; C.lag += 0.4; } // (a nudge, no kick: see P.rev)
       P.top = sp[1];
       // the shore: no sailing where the bottom is less than half a metre down
       const hs = ground(pos.x + vel.x * dt + P.fwd.x * 1.6, pos.z + vel.z * dt + P.fwd.z * 1.6);
@@ -309,7 +314,8 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       const gain = (P.mode === 'jet' ? jetGain(pos.y) : 1) * Sf;
       const sp = SPEED[P.mode];
       const agile = (P.mode === 'swim' ? 1 : P.mode === 'fly' ? 0.85 : 0.7) / pow(S, 0.15);
-      const free = air && !flying; // a leap out of the water without wings: a ballistic arc
+      const drop = !!P.drop && flying && air;
+      const free = (air && !flying) || drop; // a leap out of the water without wings, or the falling boat: a ballistic arc
       P.yawRate = damp(P.yawRate, I.x * 2.0 * agile * (free ? 0.4 : 1), 9, dt);
       P.pitchRate = damp(P.pitchRate, I.y * 1.6 * agile * (free ? 0.2 : 1), 9, dt);
       P.yaw += P.yawRate * dt; P.pitch = clamp(P.pitch + P.pitchRate * dt, -1.55, 1.55);
@@ -321,18 +327,20 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       if (!high) P.gear = 1;
       const gearK = P.gear > 1 ? max(1, min(pow(3, P.gear - 1), P.vmax / (sp[1] * gain))) : 1;
       const pw = P.mode === 'swim' ? P.pow.swim : 1; // (the Pressure gem)
-      const target = (boost ? sp[1] * gearK : go ? sp[0] : flying && !P.hover ? sp[0] * 0.5 : 0) * gain * pw * (1 + 0.38 * min(P.surge, 1.5));
+      const target = (boost ? (P.mode === 'swim' ? sp[0] + (sp[1] - sp[0]) * revK : sp[1] * gearK) : go ? sp[0] : flying && !P.hover ? sp[0] * 0.5 : 0) * gain * pw * (1 + 0.38 * min(P.surge, 1.5));
       P.top = sp[1] * gain * gearK * pw;
       const capped = P.mode === 'jet' && (P.dry || high) && target > max(P.vmax, 120 * Sf);
       if (free) {
-        vel.y -= 22 * dt; vel.x *= 1 - 0.2 * dt; vel.z *= 1 - 0.2 * dt;
-        P.pitch = damp(P.pitch, atan2(vel.y, hypot(vel.x, vel.z)), 6, dt);
+        // (the falling boat: the higher it is, the harder it is pulled, so that a fall from the edge of space lasts
+        // about 9 s and one from 100 m about 3 s; its bow dips but it does not dive nose first)
+        vel.y -= 22 * (drop ? 1 + max(0, pos.y) / 800 : 1) * dt; vel.x *= 1 - 0.2 * dt; vel.z *= 1 - 0.2 * dt;
+        P.pitch = damp(P.pitch, drop ? clamp(atan2(vel.y, hypot(vel.x, vel.z)), -0.45, 0.3) : atan2(vel.y, hypot(vel.x, vel.z)), 6, dt);
       } else {
         want.copy(P.fwd).multiplyScalar(capped ? max(P.vmax, 120 * Sf) : target);
         const k = brake ? 4.5 : capped ? 4 : boost ? 3.2 : go ? 2.6 : P.hover ? 3 : flying ? 0.9 : 1.5;
         vel.x = damp(vel.x, want.x, k, dt); vel.y = damp(vel.y, want.y, k, dt); vel.z = damp(vel.z, want.z, k, dt);
         // the kick: a boost answers at once, and the camera is left behind for a moment
-        if (boostStart && !brake) { vel.addScaledVector(P.fwd, sp[1] * gain * 0.3); events.onBoost?.(); C.shake = 1; C.lag += 1.5; }
+        if (boostStart && !brake) { const soft = P.mode === 'swim'; vel.addScaledVector(P.fwd, sp[1] * gain * (soft ? 0.04 : 0.3)); events.onBoost?.(); C.shake = soft ? 0.35 : 1; C.lag += soft ? 0.4 : 1.5; }
       }
       const y0 = pos.y; prev.copy(pos);
       pos.addScaledVector(vel, dt);
@@ -344,7 +352,10 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
         else { pos.y = -0.7; vel.y = min(vel.y, 0); P.pitch = min(P.pitch, 0.1); }
       } else if (y0 >= 0 && pos.y < 0) {
         const sIn = hypot(vel.x, vel.y, vel.z);
-        if (big && flying) {
+        if (drop && !big) {
+          // the falling boat lands on the sea: it stays on top, slowed (the game makes it a boat again this very frame)
+          events.onSplash?.(1, false); pos.y = 0.4; vel.y = 0; const hs = hypot(vel.x, vel.z), cap = SPEED.boat[1]; if (hs > cap) { vel.x *= cap / hs; vel.z *= cap / hs; }
+        } else if (big && flying) {
           if (vel.y < -6 * Sf) events.onSplash?.(1, false);
           pos.y = 0.02; vel.y = min(-vel.y * 0.3, 0.2 * sIn); P.pitch = max(P.pitch, 0.06);
         } else { events.onSplash?.(min(1, sIn / 40), false); if (flying) setMode('swim'); vel.multiplyScalar(0.8); }

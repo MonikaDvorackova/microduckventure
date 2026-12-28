@@ -31,6 +31,7 @@ in vec2 vSh; in vec4 vDs;
 uniform vec3 uPit; // the pit's centre (x, z) and the level of the floor around it
 void main() {
   vec3 p = vWp;
+  if (uCam.y > 0. && p.y < -1.) { float dw = length(p - uCam) * -p.y / (uCam.y - p.y); if (dw > 256.) { fragColor = fin(applyMedium(vec3(0.), p)); return; } }
   TerrainOut t = terrainDS(p.xz, vSh, vDs);
   vec3 n0 = normalize(vec3(-t.g.x, 1., -t.g.y));
   float dist = length(p - uCam);

@@ -9,7 +9,8 @@ export async function loadDuckAsset() {
   if (asset) return asset;
   // the release build stores the mesh gzipped (tools/build.mjs: 1.27 MB of floats -> 0.67 MB): the browser inflates it
   let buf = glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength);
-  if (glb[0] === 0x1f && glb[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  // (without DecompressionStream, iOS 15: the small inflater the packed page's loader left in globalThis.__gunzip)
+  if (glb[0] === 0x1f && glb[1] === 0x8b) buf = typeof DecompressionStream === 'function' ? await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : globalThis.__gunzip(new Uint8Array(buf)).slice().buffer;
   const gltf = await new Promise((res, rej) => new GLTFLoader().parse(buf, '', res, rej));
   asset = { scene: gltf.scene, rig: gltf.parser.json.extras };
   return asset;

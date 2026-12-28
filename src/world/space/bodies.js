@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLSL_COMMON, worldMaterial } from '../../core/shaderlib.js';
 import { OUT, SPACE_GLSL, DEPTH_GLSL, KM } from './common.js';
-import { SURF_GLSL } from './surface.js';
+import { SURF_GLSL, lakeRadius } from './surface.js';
 
 const sstep = (a, b, x) => { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
 // How thick the ring of rocks is at r km from the moon's centre (0..1). The same formula places the rocks
@@ -84,6 +84,7 @@ uniform vec4 uGlow;     // rgb, strength: cracks and the floor of hollows shine 
 uniform vec4 uAir;      // rgb, strength: a thin shell of air
 uniform vec4 uLook;     // x = stripes along the latitudes, y = how many, z = gloss, w = painted craters
 uniform vec4 uFloor;    // rgb = what the floor of a hollow does to the ground's colour
+uniform vec4 uMeadow;   // x = flowers in the grass, y = 1: the lake is a pond of water, z = the pond's radius (m)
 uniform vec4 uCars[4];  // vehicles standing on the ground (vehicles.js): centre in the game's coordinates, radius of the shadow
 uniform vec4 uLamp;     // the nearest vehicle's headlamps: where, how strong
 uniform vec3 uLampDir;
@@ -190,6 +191,20 @@ void main() {
       float sw = tri(uMap, n * .7 + .3, w).g - .5;
       alb = mix(alb, uTint2.rgb * tex, uLook.x * ss(-.25, .25, sin((n.y + sw * .16) * uLook.y + sw * 1.2)));
     }
+    float gloss = uLook.z;
+    if (uMeadow.x > 0. && t < 60.) {
+      // a meadow: flowers in the grass near the duck (daisies, buttercups, pink ones), each a small disc fixed to
+      // the ground. Cells of half a metre, counted like the grain from a point of the 512 m grid (1,024 cells:
+      // the pattern repeats there)
+      vec3 pf = (uFine + rdu * t) * 2., ci = floor(pf), fr = pf - ci - .5;
+      ci = mod(ci, 1024.);
+      float hf = fract(sin(dot(ci, vec3(12.9898, 78.233, 37.719))) * 43758.5453), hg = fract(hf * 57.31);
+      float rr = .13 + .1 * hg, edge = max(.03, t * pix * 3.), df = length(fr);
+      float fl = step(.45, hf) * ss(rr + edge, rr - .4 * edge, df) * (1. - ss(22., 60., t)) * uMeadow.x;
+      vec3 fc = hg < .4 ? vec3(1.5, 1.45, 1.3) : hg < .72 ? vec3(1.6, 1.2, .15) : vec3(1.6, .55, .85);
+      if (hg < .4) fc = mix(fc, vec3(1.5, 1.05, .1), ss(rr * .45, rr * .3, df));   // a daisy's yellow heart
+      alb = mix(alb, fc * (.85 + .2 * dt.b), fl);
+    }
     alb = mix(alb, uCap.rgb * (.8 + .3 * dt.b) * fine, ss(uCap.w, uCap.w + .14, abs(n.y) + (dt.a - .5) * .25));
     alb *= mix(vec3(1.), uFloor.rgb, zf) * (1. + .3 * rim);
     if (uGlow.w > 0.) {
@@ -211,7 +226,22 @@ void main() {
         em += uGlow.rgb * (2.4 * line * ss(3.2 * uVol.x, .8 * uVol.x, ra) * (onV ? 1.5 : 1.) * (1. + 2. * afar)
                            + .9 * afar * exp(-ra * ra / (uVol.x * uVol.x * .35)));
         if (onV && bowl) {
-          if (lava > .5) {
+          if (uMeadow.y > .5) {
+            if (lava > .5) {
+              // a pond: ripples that drift, darker where it is deep, the Earth's light and the sun's glint on it
+              float w1 = texture(uMap, p2 * (1. / 19.) + vec2(uTime * .011, 0.)).g, w2 = texture(uMap, p2 * (1. / 7.) - vec2(0., uTime * .017)).a;
+              N = normalize(n + (uVolE * (w1 - .5) + cross(uVolM, uVolE) * (w2 - .5)) * .2);
+              alb = mix(vec3(.11, .36, .36), vec3(.03, .15, .25), ss(.95, .25, ra / uMeadow.z)) * (.85 + .3 * w1);
+              float fr = .2 + .8 * pow(1. - max(dot(N, -rdu), 0.), 3.);
+              // what it mirrors: the Earth (straight down in the universe's axes, wide in this sky) or space
+              em = SHINE * (.5 * uShineK * uShineK * fr * ss(.3, .55, -reflect(rdu, N).y)) + uAir.rgb * (.05 * fr);
+              gloss = 1.5;
+            } else {
+              // its bank: bare earth just above the water
+              float hb = length(uPh + (uPl + rdu * t)) - r - uVol.z;
+              alb = mix(vec3(.46, .38, .25) * tex, alb, ss(.1, .8, hb));
+            }
+          } else if (lava > .5) {
             vec2 fl = p2 * (1. / 520.) + vec2(uTime * .0035, 0.);
             float cr1 = texture(uMap, fl).b * .65 + texture(uMap, p2 * (1. / 110.) + .3).g * .35;
             float crust = max(ss(.33, .47, cr1), ss(46., 24., ra));              // a dry island in the middle
@@ -242,7 +272,7 @@ void main() {
     float dn = .5 - .5 * N.y;     // the Earth is always straight down, in the universe's axes
     vec3 E = SUNC * 2.4;
     col = alb * (E * max(dot(N, sunU), 0.) * sh + SHINE * (1.5 * uShineK * uShineK * dn * sqrt(dn)) + vec3(.016, .019, .028) + NIGHT * (1. - uShineK * uShineK) + uGlow.rgb * (uGlow.w * .05) + lit) * under;
-    col += E * uLook.z * sh * pow(max(dot(N, normalize(sunU - rdu)), 0.), 48.) + em;
+    col += E * gloss * sh * pow(max(dot(N, normalize(sunU - rdu)), 0.), 48.) + em;
     col += uAir.rgb * (uAir.w * .8 * pow(1. - max(dot(n, -rdu), 0.), 3.) * ss(-.2, .5, dot(n0, sunU)));
     if (uLamp.w > 0.) {   // a pool of light on the ground ahead of a vehicle
       vec3 lp = uCam + rd * t - uLamp.xyz; float al = dot(lp, uLampDir);
@@ -417,6 +447,7 @@ export function createBodies({ Q }, U, L) {
       uShineK: { value: RE / (RE + Math.max(wd.c.y, 0)) },
       uTint: { value: v4(k.tint, 0) }, uTint2: { value: v4(k.tint2, 0) }, uCap: { value: v4(k.cap || [0, 0, 0, 2], 2) }, uGlow: { value: v4(k.glow, 0) },
       uAir: { value: v4(k.air, 0) }, uLook: { value: v4(k.bands || [0, 0, 0, 1], 1) }, uFloor: { value: v4(k.floor || [0.75, 0.75, 0.75], 0) },
+      uMeadow: { value: new THREE.Vector4(k.meadow ? k.meadow[0] : 0, k.meadow ? k.meadow[1] : 0, Lt.volc ? lakeRadius(Lt.volc) : 1, 0) },
       uCrA: { value: new THREE.Vector4(...Lt.A) }, uCrB: { value: new THREE.Vector4(...Lt.B) }, uCrQ: { value: new THREE.Vector4(...Lt.Q) }, uSeed: { value: Lt.seed }, ...volcU(Lt.volc, wd.r) } }), -21);
     items[items.length - 1].mesh = m;
   };

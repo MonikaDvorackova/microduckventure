@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLSL_COMMON, worldMaterial } from '../core/shaderlib.js';
-import { terrain, WORLD } from '../world/terrain.js';
+import { terrain, WORLD, HALFW, deltaW, PIT } from '../world/terrain.js';
 import { FLOAT } from './player.js';
 import { sin, cos, min, max, abs, pow, floor, hypot, ihash, clamp, sstep, atan2, TAU, PI } from '../core/math.js';
 
@@ -8,8 +8,16 @@ const CELL = WORLD / 128, SIDE = 4, PERIOD = CELL * SIDE, NS = SIDE * SIDE, NP =
 // the ramp: length, width, height of the lip, how it curves up (1 = a flat plank)
 const L = 14, W = 8, LIP = 3, EXP = 1.65, KEEL = 0.36, LIPV = LIP * EXP / L; // KEEL: the hull rides this much over the planks
 const STEP = 0.8, MAXV = 27, G24 = 24;
-// the swell: height, metres from crest to foot ahead and behind, half length of the crest, how far and how long it travels
-const SH = 3, FRONT = 18, BACK = 27, HALF = 85, BOW = 1 / 900, RUN = 340, LIFE = 38;
+// the waves: height of a big one, metres from crest to foot ahead and behind, half length of a crest, their pace (m/s)
+const SH = 5.5, FRONT = 26, BACK = 38, HALF = 330, PACE = 12;
+// the way they all travel (a heading, as P.yaw): towards somebody who sails from the boat's mooring to the wings and the
+// island, a little from the side. (The old swells came almost end on to that course: from the boat a line, not a wave.)
+const WAY = 1.53, DX = sin(WAY), DZ = -cos(WAY);
+// the sets: metres from one to the next across and along the crests, waves in a set, metres between them, and how high
+// the front one, the big one and the last one are
+const LA = 340, LL = 800, NA = 5, NL = 3, NW = 3, GAP = 60, TALL = [0.5, 1, 0.72], NN = 11, SEG = 2 * HALF / (NN - 1);
+const FAR = 760, NEAR = 560;               // seen in full up to NEAR metres, gone at FAR
+const SWEET = 9;                           // where a surfing boat sits: metres ahead of the crest, on the steep part
 
 const OUT = /* glsl */`layout(location = 0) out highp vec4 fragColor;`;
 const V_RAMP = /* glsl */`
@@ -59,41 +67,58 @@ void main() {
   fragColor = fin(applyMedium(c, vWp));
 }`;
 
+// the crest is not a ruler's line: it snakes a little (the same sum in wiggle(), below)
 const V_SWELL = /* glsl */`
 ${GLSL_COMMON}
-in vec4 iW;   // x, z of the crest's middle, the way it travels
-in float iH;  // its height now
-out vec3 vWp; out vec3 vN; out vec3 vL;
+in vec4 iW;   // x, z of the middle of its crest; from where to where along the crest this piece goes
+in vec4 iH;   // how much of the wave the sea floor allows at both ends of the piece (0..1), the wave's height, its own number
+uniform float uLow;  // 1 when somebody who is not in the boat is close to the water: the waves lie down around them
+out vec3 vWp; out vec3 vN; out vec4 vL;
 void main() {
-  float l = position.x * ${HALF.toFixed(1)}, p = position.z, w = p > 0. ? ${FRONT.toFixed(1)} : ${BACK.toFixed(1)}, a = p * w;
-  float e = cos(1.5707963 * position.x), c = cos(1.5707963 * p), h = iH * e * e * c * c;
-  float da = -iH * e * e * c * sin(1.5707963 * p) * 3.14159265 / w;
-  vec2 d = iW.zw, r = vec2(-d.y, d.x), xz = iW.xy + d * (a - l * l * ${BOW.toFixed(6)}) + r * l;
-  vWp = vec3(xz.x, h + .01, xz.y); vN = vec3(-d.x * da, 1., -d.y * da); vL = vec3(l, a, h / ${SH.toFixed(2)});
+  float l = mix(iW.z, iW.w, position.x), u = position.z, w = u > 0. ? ${FRONT.toFixed(1)} : ${BACK.toFixed(1)}, a = u * w, q = l * .013 + iH.w, q2 = l * .031 + iH.w * 1.7;
+  float off = 4. * sin(q) + 2. * sin(q2), dof = .052 * cos(q) + .062 * cos(q2);
+  vec2 d = vec2(${DX.toFixed(6)}, ${DZ.toFixed(6)}), r = vec2(-d.y, d.x), xz = iW.xy + d * (a + off) + r * l;
+  float H = iH.z * mix(iH.x, iH.y, position.x * position.x * (3. - 2. * position.x)) * (1. - ss(.5, 1., abs(l) / ${HALF.toFixed(1)}));
+  // seen from afar a wave is drawn taller than it is (up to 1.9 times at 330 m, its true height from 110 m in), so that it
+  // shows from the boat, whose eye is only 2 m up: 5 m at 300 m is 12 pixels. Nothing rides it out there
+  H *= 1. + .9 * ss(110., 330., distance(xz, uCam.xz)) * ss(120., 30., uCam.y);
+  H *= ss(${FAR.toFixed(1)}, ${NEAR.toFixed(1)}, distance(xz, uCam.xz)) * mix(1., ss(25., 110., distance(xz, uDuck.xz)), uLow);
+  float c = cos(1.5707963 * u), h = H * c * c, da = -H * c * sin(1.5707963 * u) * 3.14159265 / w;
+  vec2 g = (d - r * dof) * da;
+  vWp = vec3(xz.x, h + .01, xz.y); vN = vec3(-g.x, 1., -g.y); vL = vec4(l + iH.w * 97., a, c * c, H);
   gl_Position = projectionMatrix * viewMatrix * vec4(bend(vWp), 1.);
 }`;
 const F_SWELL = /* glsl */`
 ${GLSL_COMMON}${OUT}
-in vec3 vWp; in vec3 vN; in vec3 vL;
+in vec3 vWp; in vec3 vN; in vec4 vL;
 void main() {
-  vec3 v = vWp - uCam; float d = length(v); vec3 V = v / d;
+  vec3 v = vWp - uCam; float d = length(v), t = vL.z, big = ss(.4, 2.6, vL.w); vec3 V = v / d;
+  if (vWp.y < .03) discard;
   vec2 s = (texture(uWaterTex, vWp.xz / 13.).ba + texture(uWaterTex, vWp.zx / 4.7 + .2).ba * .7) * ss(900., 80., d);
-  vec3 n = normalize(vN * vec3(1.6, 1., 1.6) + vec3(-s.x * .5, 0., -s.y * .5));
+  vec3 n = normalize(vN * vec3(1.5, 1., 1.5) + vec3(-s.x * .5, 0., -s.y * .5));
   vec3 R = reflect(V, n); R.y = abs(R.y) + .02; R = normalize(R);
-  float F = .025 + .975 * pow(1. - max(dot(-V, n), 0.), 5.), gl = max(dot(R, uSun), 0.), h = vL.z;
-  // the body of the wave: its standing face is darker than the flat sea around it (it mirrors less sky), and turns
-  // green where the light comes through the thin crest
-  float face = ss(.02, .22, length(vN.xz));
-  vec3 body = mix(mix(seaDeep(V) * .8, vec3(.012, .20, .33), face), vec3(.05, .62, .56), ss(.45, 1., h) * .8);
-  vec3 c = mix(body, skyCol(R) * .85, F * (1. - .55 * face)) + vec3(1., .93, .8) * pow(gl, 300.) * 8.;
-  // foam: a broken line along the crest, spilling down the front, and streaks left on the back
-  float m = texture(uDetailTex, vWp.xz * .11).b * .55 + texture(uDetailTex, vWp.zx * .37 + .3).b * .45;
-  float fing = texture(uDetailTex, vec2(vL.x * .045, vL.y * .006 + .3)).b;   // it spills in fingers, longer here, shorter there
-  float line = ss(-1.6, -.2, vL.y) * ss(2. + 9. * fing, .4, vL.y), back = ss(-17., -1., vL.y) * ss(.5, -1., vL.y) * .30;
-  float k = max(line * .8, back) * ss(.3, .7, h), f = ss(.80 - .62 * k, .95 - .50 * k, m) * sat(k * 3.);
-  c = mix(c, vec3(.86, .95, 1.) * 1.9, f);
-  float al = max(ss(.0, .22, h) * .93, f);
-  if (al < .004) discard;
+  float F = .025 + .975 * pow(1. - max(dot(-V, n), 0.), 5.), gl = max(dot(R, uSun), 0.);
+  // the body: the standing face is darker than the flat sea (it mirrors less sky), with water drawn up it in streaks,
+  // and green where the light comes through the thin top
+  float face = ss(.03, .20, length(vN.xz)), front = ss(-1., 2., vL.y);
+  float st = texture(uDetailTex, vec2(vL.x * .16, vL.y * .013 + uTime * .035)).b * .6 + texture(uDetailTex, vec2(vL.x * .047, vL.y * .02 + uTime * .05)).b * .4;
+  vec3 body = mix(seaDeep(V) * .8, vec3(.006, .13, .27), face);
+  body = mix(body, vec3(.03, .60, .62), ss(.30, .95, t) * (.35 + .5 * big) * (.55 + .9 * st));
+  body *= 1. + (st - .5) * .9 * face * front;
+  vec3 c = mix(body, skyCol(R) * .85, F * (1. - .7 * face)) + vec3(1., .93, .8) * pow(gl, 300.) * 8.;
+  // foam: a bright line along the crest that spills down the front in fingers, with streaks left on the back. Seen from
+  // the boat, far away, only the front shows, and its top is very thin: so the further, the lower the foam comes down it
+  float m = texture(uDetailTex, vWp.xz * .11).b * .55 + texture(uDetailTex, vWp.zx * .37 + .3).b * .45, near = ss(120., 15., d);
+  float fing = texture(uDetailTex, vec2(vL.x * .035, vL.y * .006 + .3 - uTime * .01)).b, wide = 1.4 + min(d * .036, 10.), rear = 1.6 + d * .012;
+  float line = ss(-rear - 1.2, -rear * .3, vL.y) * ss(wide + 1. + 8. * fing * fing * big, wide * .4, vL.y);
+  float back = ss(-26., -1., vL.y) * ss(.5, -1., vL.y) * .42, k = max(line, back) * big;
+  float f = ss(.86 - .86 * k, 1.02 - .74 * k, m + .12) * sat(k * 3.);
+  // from near it is not a white sheet: lace, with holes in it that let the water show, and a grain
+  float lace = texture(uDetailTex, vWp.xz * .42 + uTime * .012).b * .5 + texture(uDetailTex, vWp.zx * 1.13 - uTime * .01).b * .5;
+  f *= mix(1., ss(.18, .52, lace + .30 * line), near);
+  c = mix(c, vec3(.88, .96, 1.) * mix(2., 1.15 + 1.5 * lace, near), f);
+  float al = max(ss(.0, .16, t) * ss(.03, .35, vWp.y), f);
+  if (al < .02) discard;
   fragColor = vec4(min(applyMedium(c, vWp), vec3(40.)), al);
 }`;
 
@@ -137,83 +162,139 @@ function rampGeometry() {
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n), 3));
   g.setAttribute('aC', new THREE.BufferAttribute(new Float32Array(c), 4)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(ix), 1)); return g;
 }
-function swellGeometry(nx, nz) { // x along the crest -1..1, z across it -1 (behind) .. 1 (ahead); faces up only, so its far side is not blended in
+function swellGeometry(nx, nz) { // one piece of a crest: x along it 0..1, z across it -1 (behind) .. 1 (ahead); faces up only
   const p = [], ix = [];
-  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) p.push(2 * i / nx - 1, 0, 2 * j / nz - 1);
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) p.push(i / nx, 0, 2 * j / nz - 1);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i; ix.push(a, a + 1, a + nx + 1, a + 1, a + nx + 2, a + nx + 1); }
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setIndex(ix); return g;
 }
+const wiggle = (l, ph) => 4 * sin(l * 0.013 + ph) + 2 * sin(l * 0.031 + ph * 1.7); // (the same sum as in the shader)
 
-// clear: points ({ x, z }) that stay free of ramps; on.ramp(speed up): the boat has just left a ramp's lip
 export function createRamps({ scene, Q, P, clear = [], on = {} }) {
   const group = new THREE.Group(); scene.add(group); group.visible = false;
-  const attr = (g, name, n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(NS * n), n); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; };
+  const attr = (g, name, n, N = NS) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(N * n), n); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; };
   const add = (g, m, order) => { g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9); const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = order; group.add(o); return o; };
-  const gR = rampGeometry(), iR = attr(gR, 'iR', 4), iD = attr(gR, 'iD', 2), gS = swellGeometry(Q.tier > 1 ? 16 : 28, Q.tier > 1 ? 10 : 16), iW = attr(gS, 'iW', 4), iH = attr(gS, 'iH', 1);
+  const gR = rampGeometry(), iR = attr(gR, 'iR', 4), iD = attr(gR, 'iD', 2), NPC = NA * NL * NW * (NN - 1), gS = swellGeometry(Q.tier > 1 ? 4 : 6, Q.tier > 1 ? 8 : 12), iW = attr(gS, 'iW', 4, NPC), iH = attr(gS, 'iH', 4, NPC), uLow = { value: 0 };
   const mR = add(gR, worldMaterial({ vert: V_RAMP, frag: F_RAMP, side: THREE.DoubleSide }), 0);
-  const mS = add(gS, worldMaterial({ vert: V_SWELL, frag: F_SWELL, transparent: true, depthWrite: false }), 10.5); // over the sea sheet (10), under the boat's foam (11)
+  const mS = add(gS, worldMaterial({ vert: V_SWELL, frag: F_SWELL, uniforms: { uLow }, transparent: true }), 10.5); // over the sea sheet (10), under the boat's foam (11)
 
-  const ramps = [], swells = [];
+  const ramps = [], sets = [], waves = [];
   for (let i = 0; i < NS; i++) {
     const cx = i % SIDE, cz = floor(i / SIDE);
     ramps.push({ i, cx, cz, kx: 1 << 30, kz: 1 << 30, on: false, x: 0, z: 0, dx: 0, dz: -1, y: 0 });
-    swells.push({ i, cx, cz, kx: 1 << 30, kz: 1 << 30, on: false, x: 0, z: 0, dx: 0, dz: -1, ph: 0, a: 0, h: 0 });
   }
-  let clock = 0;
+  for (let i = 0; i < NA * NL; i++) {
+    const s = { ca: i % NA, cl: floor(i / NA), ka: 1 << 30, kl: 1 << 30, a: 0, l: 0, w: [] }; sets.push(s);
+    for (let j = 0; j < NW; j++) { const w = { set: s, j, a: 0, l: 0, h: 0, ph: 0, k: new Float32Array(NN), to: new Float32Array(NN) }; s.w.push(w); waves.push(w); }
+  }
+  let clock = 0, ox = 0, oz = 0, lx = 0, lz = 0, nextNode = 0, seenAt = -9; // ox, oz: how far the world has been wrapped under the waves
+  const moored = { x: 0, z: 0, on: false };                                   // where the player last left the boat
   const open = (x, z, d) => terrain(x, z) < -d;
   // each slot stands in the copy of its cell nearest the boat; looked at again only when that copy changes
   function lay(px, pz) {
     for (let i = 0; i < NS; i++) {
       const r = ramps[i], bx = (r.cx + 0.5) * CELL, bz = (r.cz + 0.5) * CELL, kx = Math.round((px - bx) / PERIOD), kz = Math.round((pz - bz) / PERIOD);
       if (kx === r.kx && kz === r.kz) continue;
-      const s = swells[i], X = bx + kx * PERIOD, Z = bz + kz * PERIOD;
+      const X = bx + kx * PERIOD, Z = bz + kz * PERIOD;
       const mx = (((kx % NP) + NP) % NP) * SIDE + r.cx, mz = (((kz % NP) + NP) % NP) * SIDE + r.cz; // the cell's own number, the same after a wrap
-      r.kx = s.kx = kx; r.kz = s.kz = kz; r.on = false;
+      r.kx = kx; r.kz = kz; r.on = false;
       for (let t = 0; t < 4 && !r.on; t++) { // open water before it and a long way after it
         const x = X + (ihash(mx, mz, 71 + t) - 0.5) * 0.7 * CELL, z = Z + (ihash(mx, mz, 81 + t) - 0.5) * 0.7 * CELL, a = ihash(mx, mz, 91 + t) * TAU, dx = sin(a), dz = -cos(a);
         let ok = clear.every((q) => hypot(q.x - x, q.z - z) > 60);
         for (let k = -60; ok && k <= 180; k += 30) ok = open(x + dx * k, z + dz * k, 3);
         if (ok) { r.on = true; r.x = x; r.z = z; r.dx = dx; r.dz = dz; }
       }
-      const a = 0.7 + (ihash(mx, mz, 61) - 0.5) * 0.9; // the swells all come from about the same side
-      s.x = X + (ihash(mx, mz, 62) - 0.5) * 200; s.z = Z + (ihash(mx, mz, 63) - 0.5) * 200; s.dx = sin(a); s.dz = -cos(a); s.ph = ihash(mx, mz, 64); s.on = true;
-      for (let k = -2; k <= 2 && s.on; k++) for (let q = -1; q <= 1 && s.on; q++) s.on = open(s.x + s.dx * k * RUN / 4 - s.dz * q * HALF * 0.8, s.z + s.dz * k * RUN / 4 + s.dx * q * HALF * 0.8, 3);
     }
   }
-  function roll() { // where each swell is now: it rises, travels, sinks
-    for (const s of swells) { let p = clock / LIFE + s.ph; p -= floor(p); s.a = (p - 0.5) * RUN; s.h = s.on ? SH * sstep(0, 0.14, p) * sstep(1, 0.86, p) : 0; }
+
+  // each wave as the tests ask for it: where the middle of its crest is now, its height there, the way it goes
+  const swells = waves.map((w) => ({ w, a: 0, dx: DX, dz: DZ, get x() { return ox + DX * (w.a + PACE * clock + wiggle(0, w.ph)) - DZ * w.l; }, get z() { return oz + DZ * (w.a + PACE * clock + wiggle(0, w.ph)) + DX * w.l; }, get h() { return w.h * w.k[NN >> 1]; }, get on() { return w.h > 0; }, set on(v) { if (!v) w.h = 0; } }));
+
+  // ---- the waves. Their own frame: a along the way they travel, less what they have travelled; l along the crests
+  // How much of a wave the place (x, z) allows: none over a shallow, nor near a thing that must stay in flat water
+  const away = (x, z, q, r0, r1) => sstep(r0, r1, hypot(deltaW(q.x - x), deltaW(q.z - z)));
+  function room(x, z) {
+    let k = sstep(3, 7, -terrain(x, z)); if (k <= 0) return 0;
+    for (let i = 0; i < clear.length; i++) if (i || P.mode !== 'boat') k *= away(x, z, clear[i], 45, 95); // (in the boat, its mooring is empty)
+    for (let i = 0; i < NS; i++) if (ramps[i].on) k *= away(x, z, ramps[i], 48, 100);
+    if (PIT) k *= away(x, z, PIT, 60, 110);
+    if (moored.on && P.mode !== 'boat') k *= away(x, z, moored, 45, 95);
+    return k;
   }
-  // the height of the swell at (x, z)
-  function swellAt(x, z) {
-    let h = 0;
-    for (const s of swells) {
-      if (s.h <= 0) continue;
-      const ex = x - s.x, ez = z - s.z, l = -ex * s.dz + ez * s.dx; if (abs(l) >= HALF) continue;
-      const a = ex * s.dx + ez * s.dz - s.a + l * l * BOW; if (a >= FRONT || a <= -BACK) continue;
-      const c = cos(PI / 2 * a / (a > 0 ? FRONT : BACK)), e = cos(PI / 2 * l / HALF); h = max(h, s.h * e * e * c * c);
+  // the same at the node n of a wave: there, half a node to each side, and where it will be in 3 seconds
+  function look(w, n) {
+    const l = w.l - HALF + n * SEG, a = w.a + PACE * clock + wiggle(l - w.l, w.ph), x = ox + DX * a - DZ * l, z = oz + DZ * a + DX * l, h = SEG / 2;
+    let k = room(x, z); if (k > 0) k = min(k, room(x + DX * 36, z + DZ * 36)); if (k > 0) k = min(k, room(x + DX * 12 - DZ * h, z + DZ * 12 + DX * h)); if (k > 0) k = min(k, room(x + DX * 12 + DZ * h, z + DZ * 12 - DX * h));
+    w.to[n] = k;
+  }
+  // each set stands in the copy of its cell nearest the player, as the ramps do, but on the grid that travels
+  function flow(px, pz) {
+    if (abs(px - lx) > HALFW) ox += WORLD * Math.round((px - lx) / WORLD); if (abs(pz - lz) > HALFW) oz += WORLD * Math.round((pz - lz) / WORLD); lx = px; lz = pz; // once round the world: the waves come along
+    const X = px - ox, Z = pz - oz, A = X * DX + Z * DZ - PACE * clock, B = -X * DZ + Z * DX;
+    for (const s of sets) {
+      const ba = (s.ca + 0.5) * LA, bl = (s.cl + 0.5) * LL, ka = Math.round((A - ba) / (NA * LA)), kl = Math.round((B - bl) / (NL * LL));
+      if (ka === s.ka && kl === s.kl) continue;
+      s.ka = ka; s.kl = kl; const ia = s.ca + ka * NA, il = s.cl + kl * NL;
+      s.a = ba + ka * NA * LA + (ihash(ia, il, 101) - 0.5) * 80; s.l = bl + kl * NL * LL + (ihash(ia, il, 102) - 0.5) * 120 + (ia & 1 ? LL / 2 : 0);
+      const H = SH * (0.78 + 0.22 * ihash(ia, il, 103)), two = ihash(ia, il, 104) < 0.3;
+      for (const w of s.w) { w.a = s.a + (1 - w.j) * GAP; w.l = s.l + (ihash(ia, il, 105 + w.j) - 0.5) * 50; w.h = two && w.j === 2 ? 0 : H * TALL[w.j]; w.ph = ihash(ia, il, 109 + w.j) * TAU; for (let n = 0; n < NN; n++) { look(w, n); w.k[n] = w.to[n]; } }
+    }
+  }
+  function settle(dt) { // a few nodes look at the sea floor each frame; every wave rises or sinks towards what they saw
+    const N = waves.length * NN; for (let i = 0; i < 20; i++) { nextNode = (nextNode + 1) % N; look(waves[floor(nextNode / NN)], nextNode % NN); }
+    const up = 0.5 * dt, down = 0.6 * dt; for (const w of waves) for (let n = 0; n < NN; n++) { const d = w.to[n] - w.k[n]; w.k[n] += clamp(d, -down, up); }
+  }
+  // the wave at (x, z), t seconds from now: its height; hit: metres ahead of its crest, and its height at the crest there
+  const hit = { a: 0, H: 0 };
+  function swellAt(x, z, t = 0) {
+    let h = 0; hit.a = 0; hit.H = 0; if (st.calm) return 0;
+    const X = x - ox, Z = z - oz, A = X * DX + Z * DZ - PACE * (clock + t), B = -X * DZ + Z * DX;
+    for (const s of sets) {
+      if (abs(A - s.a) > GAP + BACK + 7 || abs(B - s.l) > HALF + 26) continue;
+      for (const w of s.w) {
+        const l = B - w.l; if (w.h <= 0 || abs(l) >= HALF) continue;
+        const a = A - w.a - wiggle(l, w.ph); if (a >= FRONT || a <= -BACK) continue;
+        const q = (l + HALF) / SEG, n = min(NN - 2, floor(q)), f = q - n, c = cos(PI / 2 * a / (a > 0 ? FRONT : BACK));
+        const H = w.h * (w.k[n] + (w.k[n + 1] - w.k[n]) * f * f * (3 - 2 * f)) * (1 - sstep(0.5, 1, abs(l) / HALF)), y = H * c * c;
+        if (y > h) { h = y; hit.a = a; hit.H = H; }
+      }
     }
     return h;
   }
 
-  const st = { on: null, vy: 0, free: false, late: 0, pop: 0, push: 0, launches: 0, lastV: 0 };
+  const st = { on: null, vy: 0, free: false, late: 0, pop: 0, push: 0, launches: 0, lastV: 0, hold: 0, surf: 0, lost: 0, told: false, best: 0, calm: false };
+  function glide(dt, onWater) {
+    const pos = P.pos, vel = P.vel, w = swellAt(pos.x, pos.z, dt), v = hypot(vel.x, vel.z), out = P.fwd.x * DX + P.fwd.z * DZ, along = abs(-P.fwd.x * DZ + P.fwd.z * DX);
+    let k = 0;
+    if (onWater && !st.free && w > 0 && hit.a > -5 && hit.a < FRONT - 3) k = sstep(0.55, 0.8, along) * sstep(-0.45, -0.2, out) * sstep(0.8, 2, hit.H) * sstep(8, 16, v) * sstep(FRONT - 3, FRONT - 9, hit.a) * sstep(-5, -1, hit.a);
+    st.hold = k; P.surf = st.surf;
+    if (k > 0) {
+      const u = clamp(PACE + 1.8 * (SWEET - hit.a) - (vel.x * DX + vel.z * DZ), -24, 24) * k * dt; pos.x += DX * u; pos.z += DZ * u;
+      const s = 0.95 * k * sstep(1, 3.5, hit.H); if (P.surge < s) P.surge = min(s, P.surge + 2.5 * dt);
+    }
+    if (k > 0.3) { st.surf += dt + st.lost; st.lost = 0; if (!st.told && st.surf > 1.5) { st.told = true; on.surfStart?.(); } }
+    else if (st.surf > 0) { st.lost += dt; if (st.lost > 0.4) endSurf(); } // (a short miss is not the end of the ride)
+  }
+  function endSurf() { const t = st.surf; st.surf = st.lost = P.surf = 0; st.told = false; if (t > st.best) st.best = t; if (t >= 3) on.surf?.(t); }
+
   // Called by the boat's driving, after pos.x and pos.z have moved by vel * dt. onWater: the boat was riding the
   // surface when the frame began. Returns true when the boat's height is settled here (it rides a swell or a ramp).
   function ride(dt, onWater) {
-    const pos = P.pos, vel = P.vel, was = P.water; P.pop = 0;
+    const pos = P.pos, vel = P.vel, was = P.water, planks = st.on; P.pop = 0; P.heel = 0;
     if (P.size > 1.5) { P.water = P.swell = 0; st.on = null; return false; }
-    lay(pos.x, pos.z); roll();
+    lay(pos.x, pos.z); flow(pos.x, pos.z);
     if (vel.y > 0 && vel.y !== st.vy) st.free = true; else if (vel.y <= 0) st.free = false; // it has hopped: nothing here holds it down
+    glide(dt, onWater);
     let r = null, s = 0, l = 0, under = false; // the ramp near the boat, and the boat in its frame: s along, l across
     for (const q of ramps) if (q.on && abs(q.x - pos.x) < 24 && abs(q.z - pos.z) < 24) { r = q; break; }
     if (r) {
-      r.y = swellAt(r.x, r.z);
       const base = pos.y - FLOAT, x0 = pos.x - vel.x * dt, z0 = pos.z - vel.z * dt, n = max(1, Math.ceil(hypot(vel.x, vel.z) * dt / 0.8)), wasOn = st.on === r;
       const S = (x, z) => (x - r.x) * r.dx + (z - r.z) * r.dz, A = (x, z) => -(x - r.x) * r.dz + (z - r.z) * r.dx;
       const s0 = S(x0, z0), l0 = A(x0, z0), s1 = S(pos.x, pos.z), l1 = A(pos.x, pos.z);
       s = s1; l = l1;
       if (wasOn && s1 > L / 2 && s0 <= L / 2 && abs(l1) < W / 2) { // over the lip: it flies at the lip's own angle, whatever the frame rate
         const vs = vel.x * r.dx + vel.z * r.dz, vy = min(MAXV, vs * LIPV), t = min(dt, (s1 - L / 2) / max(vs, 1));
-        P.swell = P.water = swellAt(pos.x, pos.z); pos.y = FLOAT + r.y + LIP + KEEL - vy * (dt - t); vel.y = vy; st.vy = 0; st.free = true; st.on = null; st.late = 0;
+        P.swell = P.water = swellAt(pos.x, pos.z, dt); pos.y = FLOAT + r.y + LIP + KEEL - vy * (dt - t); vel.y = vy; st.vy = 0; st.free = true; st.on = null; st.late = 0;
         st.launches++; st.lastV = vy; P.cam.lag += min(0.5, vy * 0.025); on.ramp?.(vy); return false;
       }
       for (let i = 1; i <= n; i++) { // its walls: from the side and from behind the boat is turned along them, never through
@@ -234,46 +315,60 @@ export function createRamps({ scene, Q, P, clear = [], on = {} }) {
         under = true; break;
       }
     }
-    const w = swellAt(pos.x, pos.z); let surf = w, slopeV = 0, ramp = null;
+    const w = swellAt(pos.x, pos.z, dt), top = hit.H; let surf = w, slopeV = 0, ramp = null;
     if (r && !under && s > -L / 2 && s <= L / 2 && abs(l) < W / 2) {
       const u = s / L + 0.5, y = r.y + plank(u) + KEEL * sstep(0, 0.12, u);
       if (y >= w) { ramp = r; surf = y; slopeV = (vel.x * r.dx + vel.z * r.dz) * LIPV * pow(u, EXP - 1); }
     }
+    // the wave's slope across the boat: rise per metre towards its left
+    if (w > 0) { const e = hit.a > 0 ? FRONT : BACK; P.heel = top * PI / (2 * e) * sin(PI * hit.a / e) * (P.fwd.x * DZ - P.fwd.z * DX); }
     P.swell = w; P.water = surf; st.on = ramp && (onWater || pos.y <= FLOAT + surf + 0.3) && !st.free ? ramp : null;
-    st.late = max(0, st.late - dt);
-    const hop = P.boostHeld ? 10.5 : 8.5, crest = sstep(0.55, 0.92, w / SH) * 5, kick = hop + crest;
+    const hop = P.boostHeld ? 10.5 : 8.5, crest = top > 0.5 ? sstep(0.5, 0.88, w / top) * 1.6 * top : 0, kick = hop + crest;
     if (ramp && st.on) P.pop = min(MAXV, (vel.x * r.dx + vel.z * r.dz) * LIPV) + 1.5;   // a hop on the ramp is the ramp's launch, and a little more
-    else if (onWater && crest > 0) st.pop = P.pop = kick;                         // a hop on the crest: the wave throws the boat up
-    else if (st.late > 0) P.pop = st.pop;                                                // ... and just after it, when the crest has already left the keel
+    else if (onWater && crest > 0) P.pop = kick;                                  // a hop on the crest: the wave throws the boat up, the higher the wave the harder
     if (st.free || !onWater || (vel.y < 0 && vel.y !== st.vy)) { st.vy = 0; return false; }   // in the air, or about to land
     if (surf === 0 && was === 0) { if (vel.y === st.vy) vel.y = 0; st.vy = 0; return false; }  // flat water: the boat's own rules
-    if (was - surf > 0.5) { vel.y = clamp(vel.y, 0.01, 5); st.vy = 0; st.free = true; return false; } // off the side of a ramp: it falls
-    const v = ramp ? slopeV : clamp((surf - was) / dt, -14, 20), y1 = FLOAT + surf;
-    if (!ramp && vel.y > 0.5) { // the water falls away faster than the boat does: it leaves the crest by itself
-      const c = min(vel.y, 5); if (pos.y + (c - G24 * dt) * dt > y1 + 0.01) { vel.y = c; st.free = true; st.late = 0.22; st.vy = 0; st.pop = P.pop = kick; return false; }
-    }
+    if (planks && !ramp && was - surf > 0.5) { vel.y = clamp(vel.y, 0.01, 5); st.vy = 0; st.free = true; return false; } // off the side of a ramp: it falls
+    const v = ramp ? slopeV : clamp((surf - was) / dt, -30, 34), y1 = FLOAT + surf;
+    // (over a crest the boat stays on the water, however fast it goes: only a hop takes it into the air)
     pos.y = pos.y < y1 ? min(y1, pos.y + (max(v, 0) + 9) * dt) : max(y1, pos.y - (max(-v, 0) + 9) * dt);
     vel.y = st.vy = v; return true;
   }
 
-  const stats = { tris: gR.index.count / 3 * NS + gS.index.count / 3 * NS, calls: 2 };
-  // after the player: moves the swells on, and draws what is around the boat
+  const stats = { tris: 0, calls: 2, pieces: 0 };
+  // after the player: moves the waves on, and draws what is around the player
   function update(dt, camera, P_, env) {
-    const show = P.can.boat && P.size < 1.5 && P.pos.y < 400; group.visible = show; if (P.mode !== 'boat') { P.water = P.swell = P.pop = 0; st.on = null; st.free = false; st.late = 0; } if (!show) return;
-    clock += dt; lay(P.pos.x, P.pos.z); roll();
-    mS.visible = !(env && env.under);
+    const boating = P.mode === 'boat', seen = P.size < 1.5 && !(env && env.under), show = seen && P.pos.y < 700;
+    if (!boating) { P.water = P.swell = P.pop = P.heel = 0; st.on = null; st.free = false; if (st.surf > 0) endSurf(); }
+    if (boating) { moored.x = P.pos.x; moored.z = P.pos.z; moored.on = true; }
+    clock += dt; const ramped = P.can.boat && P.size < 1.5 && P.pos.y < 400; group.visible = show || ramped;
+    mS.visible = false; mR.visible = false; if (ramped) lay(P.pos.x, P.pos.z);
     let n = 0;
-    for (const r of ramps) {
+    if (ramped) for (const r of ramps) {
       if (!r.on) continue;
       const d = hypot(r.x - camera.position.x, r.z - camera.position.z), k = sstep(990, 850, d); if (k <= 0) continue;
-      r.y = swellAt(r.x, r.z); iR.setXYZW(n, r.x, r.y, r.z, k); iD.setXY(n++, r.dx, r.dz);
+      iR.setXYZW(n, r.x, r.y, r.z, k); iD.setXY(n++, r.dx, r.dz);
     }
-    gR.instanceCount = n; mR.visible = n > 0; iR.needsUpdate = iD.needsUpdate = true; n = 0;
-    for (const s of swells) { if (s.h <= 0) continue; iW.setXYZW(n, s.x + s.dx * s.a, s.z + s.dz * s.a, s.dx, s.dz); iH.setX(n++, s.h); }
-    gS.instanceCount = n; if (!n) mS.visible = false; iW.needsUpdate = iH.needsUpdate = true;
+    gR.instanceCount = n; mR.visible = n > 0; if (n) iR.needsUpdate = iD.needsUpdate = true; stats.tris = n * gR.index.count / 3;
+    if (!show || st.calm) return;
+    if (!ramped) lay(P.pos.x, P.pos.z); // (the waves lie down around the ramps, shown or not)
+    if (clock - seenAt > 1.5) for (const s of sets) s.ka = 1 << 30; // back after a while: look at the sea floor afresh
+    seenAt = clock; flow(P.pos.x, P.pos.z); settle(dt);
+    uLow.value = boating ? 0 : sstep(45, 20, P.pos.y);
+    // the pieces of crest that are high enough, near enough and not behind the camera
+    const cp = camera.position, e = camera.matrixWorld.elements, fl = hypot(e[8], e[10]) || 1, fx = -e[8] / fl, fz = -e[10] / fl, down = abs(e[9]) > 0.6; n = 0;
+    for (const w of waves) {
+      if (w.h <= 0) continue; const a = w.a + PACE * clock, x = ox + DX * a - DZ * w.l, z = oz + DZ * a + DX * w.l;
+      for (let i = 0; i < NN - 1; i++) {
+        if (w.k[i] + w.k[i + 1] < 0.02) continue;
+        const l0 = i * SEG - HALF, m = l0 + SEG / 2, ex = x - DZ * m - cp.x, ez = z + DX * m - cp.z; if (ex * ex + ez * ez > (FAR + 40) * (FAR + 40) || (!down && ex * fx + ez * fz < -60)) continue;
+        iW.setXYZW(n, x, z, l0, l0 + SEG); iH.setXYZW(n++, w.k[i], w.k[i + 1], w.h, w.ph);
+      }
+    }
+    gS.instanceCount = n; mS.visible = n > 0; stats.pieces = n; stats.tris += n * gS.index.count / 3; if (n) iW.needsUpdate = iH.needsUpdate = true;
   }
   // the ramp nearest a place (for what the game hangs over one): the slots are laid as if the boat were there; the
   // next frame lays them round the boat again
   function near(x, z) { lay(x, z); let best = null, bd = 1e30; for (const r of ramps) if (r.on) { const d = hypot(r.x - x, r.z - z); if (d < bd) { bd = d; best = r; } } return best ? { x: best.x, z: best.z, dx: best.dx, dz: best.dz, d: bd } : null; }
-  return { group, update, ride, swellAt, near, ramps, swells, st, stats: () => stats, SIZE: { L, W, LIP }, get clock() { return clock; } };
+  return { group, update, ride, swellAt, hit, near, ramps, swells, WAVE: { SH, FRONT, BACK, HALF, PACE, DX, DZ, WAY }, frame: () => ({ ox, oz }), st, stats: () => stats, SIZE: { L, W, LIP }, get clock() { return clock; } };
 }

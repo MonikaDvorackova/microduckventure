@@ -64,15 +64,15 @@ export function carve(a, q, r, out) {
   return out;
 }
 
-// ---------------------------------------------------------------- a volcano
-// A mound (the part of a ball that rises above the ground), a bowl in its top (the part of a smaller ball
-// centred above it) and a lake of lava in the bowl (a level surface round the world's centre). Three balls: the
-// picture traces them exactly (bodies.js) and the duck walks on them. o: h (the mound's height), foot (its
-// radius on the ground), bowl (the bowl's ball radius), bottom (the bowl's lowest point above the ground),
-// lake (the lava's depth). m: the unit direction of its axis from the world's centre.
 export function volcano(r, m, o) {
-  const Rm = (o.foot * o.foot + o.h * o.h) / (2 * o.h), Dm = r + o.h - Rm, Dc = r + o.bottom + o.bowl;
-  return { mx: m.x, my: m.y, mz: m.z, Dm, Rm, Dc, Rc: o.bowl, lake: r + o.bottom + o.lake, cmin: Math.cos(1.1 * o.foot / r), foot: o.foot };
+  const Dr = (2 * r * o.h + o.h * o.h) / (2 * (r + o.h - r * Math.cos(o.foot / r)));
+  const Rm = o.round ? r + o.h - Dr : (o.foot * o.foot + o.h * o.h) / (2 * o.h), Dm = r + o.h - Rm, Dc = r + o.bottom + o.bowl;
+  return { mx: m.x, my: m.y, mz: m.z, Dm, Rm, Dc, Rc: o.bowl, lake: r + o.bottom + o.lake, floor: r + o.bottom + o.lake - (o.sink || 0), cmin: Math.cos(1.1 * o.foot / r), foot: o.foot };
+}
+// the radius of its lake (metres): where the lake's level meets the bowl
+export function lakeRadius(V) {
+  const a = (V.lake * V.lake - V.Rc * V.Rc + V.Dc * V.Dc) / (2 * V.Dc);
+  return Math.sqrt(Math.max(V.lake * V.lake - a * a, 0));
 }
 // the volcano's surface along the unit direction (x, y, z), or 0 where it has none
 export function volcanoR(x, y, z, V) {
@@ -80,7 +80,7 @@ export function volcanoR(x, y, z, V) {
   const b = V.Dm * ca, h = b * b - V.Dm * V.Dm + V.Rm * V.Rm; if (h <= 0) return 0;
   let rho = b + Math.sqrt(h);
   const bc = V.Dc * ca, hc = bc * bc - V.Dc * V.Dc + V.Rc * V.Rc;
-  if (hc > 0) { const sq = Math.sqrt(hc); if (rho > bc - sq && rho < bc + sq) rho = Math.max(bc - sq, V.lake); }   // in the bowl: its wall, or the lake
+  if (hc > 0) { const sq = Math.sqrt(hc); if (rho > bc - sq && rho < bc + sq) rho = Math.max(bc - sq, V.floor); }   // in the bowl: its wall, or the lake
   return rho;
 }
 
@@ -139,7 +139,7 @@ export function createGround(wd, F, V3) {
             sq = Math.sqrt(hh);
             if (y > c.y - sq && y < c.y + sq) {
               y = c.y - sq; sx = ex / sq; sz = ez / sq;
-              const l2 = V.lake * V.lake - dx * dx - dz * dz, yl = cg.y + Math.sqrt(l2 > 1 ? l2 : 1);
+              const l2 = V.floor * V.floor - dx * dx - dz * dz, yl = cg.y + Math.sqrt(l2 > 1 ? l2 : 1);
               if (y < yl) { y = yl; sx = -dx / (yl - cg.y); sz = -dz / (yl - cg.y); }
             }
           }

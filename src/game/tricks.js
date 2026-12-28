@@ -2,23 +2,23 @@ import { FLOAT } from './player.js';
 
 // the drawing inside each round badge: lines on a 24 x 24 square (a trick added without one gets a star)
 const TURN = 'M19 12a7 7 0 1 1-2.2-5.1M19.5 3.5v4h-4', WAVE = 'M3 20c2-1.6 4-1.6 6 0s4 1.6 6 0 4-1.6 6 0';
-const STAR = 'M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.5L4 9.700l5.600-.7z';
+const STAR = 'M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.5L4 9.7l5.6-.7z';
 const LIST = [
-  { id: 'spin360', name: '360', how: 'Boat: hop, then hold left or right for one full turn before the splash', icon: TURN + 'M10.700 10.300 12.300 9v6' },
-  { id: 'spin720', name: '720', how: 'Boat: two full turns in one jump. Hop again in the air for more time', icon: TURN + 'M10.200 10.400a1.800 1.800 0 1 1 3.100 1.300L10.200 15h3.700' },
-  { id: 'spin1080', name: '1080', how: 'Boat: three full turns in one jump. Take a ramp, then hop in the air', icon: TURN + 'M10.200 9.100h3.500l-1.900 2.200a1.900 1.900 0 1 1-1.800 3' },
-  { id: 'ramp', name: 'Ramp jump', how: 'Boat: go up a red and cream ramp at full boost', icon: 'M3 19.500h13V9c-2.500 5-7 8.500-13 10.500zM16.500 7.500l4-4M20.500 7V3.500H17' },
-  { id: 'bigair', name: 'Big air', how: 'Boat: rise 10 m above the water, off a ramp at full boost', icon: 'M12 15.500V4M8 8l4-4 4 4' + WAVE },
-  { id: 'airtime', name: 'Hang time', how: 'Boat: stay 3 seconds in the air. Take a ramp, then hop twice before the splash', icon: 'M12 4a8 8 0 1 0 .01 0M12 7.500V12l3 2' },
-  { id: 'hop2', name: 'Double hop', how: 'Boat: hop, then hop once more in the air', icon: 'M3 17c1.500-7 6-7 7.500 0M10.500 11.500c1.500-7 6-7 7.500 0M3 20.500h18' },
-  { id: 'hop3', name: 'Triple hop', how: 'Boat: three hops without touching the water. It takes the Freedom gem', icon: 'M2.500 18c1.200-6 4.800-6 6 0M8.500 13.500c1.200-6 4.800-6 6 0M14.500 9c1.200-6 4.800-6 6 0M3 21h18' },
-  { id: 'swell', name: 'Wave rider', how: 'Boat: stay on a big wave for 2 seconds', icon: 'M2.500 19c6 0 6-11 12.500-11 4 0 6 3 5.500 5.500-1.500-2-5-1.700-5 1 0 2.500 3 4.500 6 4.500z' },
-  { id: 'leap', name: 'Dolphin leap', how: 'Webbed feet: swim up fast, jump out of the sea and dive back in', icon: 'M4 16.500c1-12 15-12 16 0M16.800 14l3.200 3 1.700-4M2.500 20.500h19' },
-  { id: 'skim', name: 'Wave skimmer', how: 'Wings: boost for 2 seconds less than 3 m above the sea', icon: 'M4 4.500l16 5-9 1.500-2.500 4z' + WAVE },
-  { id: 'dive', name: 'Sky dive', how: 'Wings: point down and hit the sea at more than 200 km/h', icon: 'M12 3v11.500M8 10.500l4 4 4-4' + WAVE },
-  { id: 'trail', name: 'Ring trail', how: 'Go through every ring of a trail, in the sea or in the sky', icon: 'M5 8a2 4 0 1 0 .01 0zM11.500 7a2.500 5 0 1 0 .01 0zM18.500 6a2.900 6 0 1 0 .01 0z' },
-  { id: 'mach1', name: 'Mach 1', how: 'Jetpack: boost past the speed of sound, 1,235 km/h, in the air', icon: 'M20.500 12 7 5M20.500 12 7 19M10 12H3M15 9.500c.9 1.600.9 3.400 0 5M11 7.500c1.600 2.900 1.600 6.100 0 9' },
-  { id: 'orbital', name: 'Orbital speed', how: 'Jetpack: reach 7.9 km/s on the way to space', icon: 'M12 8.500a3.500 3.500 0 1 0 .01 0zM4.200 16.800C1.500 14 6 8.500 11.500 5.800S21 4.400 19.800 8 14 16 9 18c-2 .8-4 .3-4.800-1.200z' },
+  { id: 'spin360', name: '360', how: 'Boat: hop, then hold left or right for one full turn before the splash', icon: TURN + 'M10.7 10.3 12.3 9v6' },
+  { id: 'spin720', name: '720', how: 'Boat: two full turns in one jump. Hop again in the air for more time', icon: TURN + 'M10.2 10.4a1.8 1.8 0 1 1 3.1 1.3L10.2 15h3.7' },
+  { id: 'spin1080', name: '1080', how: 'Boat: three full turns in one jump. Take a ramp, then hop in the air', icon: TURN + 'M10.2 9.1h3.5l-1.9 2.2a1.9 1.9 0 1 1-1.8 3' },
+  { id: 'ramp', name: 'Ramp jump', how: 'Boat: go up a red and cream ramp at full boost', icon: 'M3 19.5h13V9c-2.5 5-7 8.5-13 10.5zM16.5 7.5l4-4M20.5 7V3.5H17' },
+  { id: 'bigair', name: 'Big air', how: 'Boat: rise 10 m above the water, off a ramp at full boost or the top of a big wave', icon: 'M12 15.5V4M8 8l4-4 4 4' + WAVE },
+  { id: 'airtime', name: 'Hang time', how: 'Boat: stay 3 seconds in the air. Take a ramp, then hop twice before the splash', icon: 'M12 4a8 8 0 1 0 .01 0M12 7.5V12l3 2' },
+  { id: 'hop2', name: 'Double hop', how: 'Boat: hop, then hop once more in the air', icon: 'M3 17c1.5-7 6-7 7.5 0M10.5 11.5c1.5-7 6-7 7.5 0M3 20.5h18' },
+  { id: 'hop3', name: 'Triple hop', how: 'Boat: three hops without touching the water. It takes the Freedom gem', icon: 'M2.5 18c1.2-6 4.8-6 6 0M8.5 13.5c1.2-6 4.8-6 6 0M14.5 9c1.2-6 4.8-6 6 0M3 21h18' },
+  { id: 'swell', name: 'Wave rider', how: 'Boat: surf a big wave for 2 seconds: steer along its face', icon: 'M2.5 19c6 0 6-11 12.5-11 4 0 6 3 5.5 5.5-1.5-2-5-1.7-5 1 0 2.5 3 4.5 6 4.5z' },
+  { id: 'leap', name: 'Dolphin leap', how: 'Webbed feet: swim up fast, jump out of the sea and dive back in', icon: 'M4 16.5c1-12 15-12 16 0M16.8 14l3.2 3 1.7-4M2.5 20.5h19' },
+  { id: 'skim', name: 'Wave skimmer', how: 'Wings: boost for 2 seconds less than 3 m above the sea', icon: 'M4 4.5l16 5-9 1.5-2.5 4z' + WAVE },
+  { id: 'dive', name: 'Sky dive', how: 'Wings: point down and hit the sea at more than 200 km/h', icon: 'M12 3v11.5M8 10.5l4 4 4-4' + WAVE },
+  { id: 'trail', name: 'Ring trail', how: 'Go through every ring of a trail, in the sea or in the sky', icon: 'M5 8a2 4 0 1 0 .01 0zM11.5 7a2.5 5 0 1 0 .01 0zM18.5 6a2.9 6 0 1 0 .01 0z' },
+  { id: 'mach1', name: 'Mach 1', how: 'Jetpack: boost past the speed of sound, 1,235 km/h, in the air', icon: 'M20.5 12 7 5M20.5 12 7 19M10 12H3M15 9.5c.9 1.6.9 3.4 0 5M11 7.5c1.6 2.9 1.6 6.1 0 9' },
+  { id: 'orbital', name: 'Orbital speed', how: 'Jetpack: reach 7.9 km/s on the way to space', icon: 'M12 8.5a3.5 3.5 0 1 0 .01 0zM4.2 16.8C1.5 14 6 8.5 11.5 5.8S21 4.4 19.8 8 14 16 9 18c-2 .8-4 .3-4.8-1.2z' },
 ];
 
 export function createTricks({ P, save, store, on = {} }) {
@@ -56,7 +56,9 @@ export function createTricks({ P, save, store, on = {} }) {
         if (P.hops >= 2) hit('hop2');
         if (P.hops >= 3) hit('hop3');
       }
-      swellT = wave > 0 ? swellT + dt : 0; if (swellT >= 2) hit('swell');
+      // (a real ride: P.surf counts the seconds the wave has held the boat as it steers along the face. Any time on a
+      // wave used to count, and a boat at rest earned it)
+      if ((P.surf || 0) >= 2) hit('swell');
     } else { air.ok = false; swellT = 0; }
     // a leap: a swimmer in the air, then back under water still swimming
     if (m !== 'swim' || dry) leap = false; else if (y > 0.8) leap = true; else if (y < 0 && leap) { leap = false; hit('leap'); }
@@ -71,7 +73,7 @@ export function createTricks({ P, save, store, on = {} }) {
   }
 
   // the list as badges, for the menu's panel
-  const TICK = '<b><svg viewBox="0 0 24 24"><path d="M5.500 12.500l4.500 4.500 8.500-10"/></svg></b>';
+  const TICK = '<b><svg viewBox="0 0 24 24"><path d="M5.5 12.5l4.5 4.5 8.5-10"/></svg></b>';
   const html = () => list.map((t) => `<div class="trick${done(t.id) ? ' on' : ''}"><i><svg viewBox="0 0 24 24"><path d="${t.icon || STAR}"/></svg>${done(t.id) ? TICK : ''}</i><span><strong>${t.name}</strong><small>${t.how}</small></span></div>`).join('');
   return { list, done, hit, add, spin, update, html, get count() { return count(); }, get total() { return list.length; } };
 }
