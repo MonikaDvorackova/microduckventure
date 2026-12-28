@@ -47,6 +47,7 @@ vec3 skyCol(vec3 rd) {
   float ci = cirrus(rd);
   c = mix(c, (vec3(.95, .97, 1.) * 2.5 + SUN_WARM * pow(mu, 8.) * 2.) * (1. - uSpace), ci);
   c += SUN_WARM * (pow(mu, 400.) * .9 + pow(mu, 3000.) * 36.) * (1. - uSpace) * (1. - ci * .6);
+  c = mix(c, vec3(dot(c, vec3(.3, .5, .2))) * vec3(.30, .33, .38), uGloom * (1. - uSpace)); // FROM LAB: the storm's grey sky
   return c;
 }
 // the air between the camera and a lit point wp: c is the point's colour, rd the view ray, da the length of
@@ -63,6 +64,7 @@ vec3 airHaze(vec3 c, vec3 wp, vec3 rd, float da) {
   // what the air itself sends back: the horizon's colour towards that side, a little deeper than the sky
   vec3 hd = normalize(vec3(rd.x, .045, rd.z));
   vec3 air = skyAirB(hd, bw) * (vec3(.80, .90, 1.02) * (1. - bw.w) + vec3(.98, .90, .78) * bw.w);
+  air = mix(air, vec3(dot(air, vec3(.3, .5, .2))) * vec3(.36, .39, .44), uGloom); // FROM LAB: grey distance in the storm
   float keep = 1. - uSpace;
   return mix(c, c * T + air * hz, keep);
 }

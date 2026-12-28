@@ -80,13 +80,14 @@ export function createStormFx({ scene, P, storm, spout, audio, flash, G }) {
       const d = hypot(camera.position.x - c.x, camera.position.z - c.z), y = camera.position.y; st.d = d;
       let want = st.off || away || y < -0.5 ? 0 : clamp((R_FADE - d) / (R_FADE - R_FULL), 0, 1) * clamp((TOP + 300 - y) / 300, 0, 1);
       want = want * want * (3 - 2 * want);
-      st.k = damp(st.k, want, 1.2, dt); const k = st.k < 0.002 ? 0 : st.k;
+      st.k = damp(st.k, want, 1.2, dt); if (st.k < 0.01 && want === 0) st.k = 0; const k = st.k;
       // lightning: each new strike of the cloud lights the scene (twice, as the cloud's own glow flickers)
       if (storm.strikes !== st.strikes) { st.strikes = storm.strikes; if (k > 0.02) { st.lit = 0.6 + 0.4 * k; st.again = 0.11; st.flashes++; flash.v = max(flash.v, 0.2 + 0.3 * k); } thunder(Math.hypot(d, y - storm.home.y)); }
       if (st.again > 0) { st.again -= dt; if (st.again <= 0) st.lit = max(st.lit, 0.55 * k + 0.2); }
       st.lit = max(0, st.lit - dt * 5);
       // the rain, the gusts on the sea, the pale waterspout
       if (spout) { spout.rainK = k > 0 ? min(1, k * 1.25) : -1; spout.mood?.(k); }
+      if (GU.uGloom) GU.uGloom.value = k; // the sky, the far haze and the clouds turn storm-grey (core/shaderlib.js, world/sky)
       disc.visible = k > 0.01; U.uK.value = k; U.uT.value = G.uTime.value; U.uLit.value = st.lit;
       // the wind rises (Background sounds on); nothing at all far away
       if (k > 0 || (snd && snd.wg.gain.value > 0.001)) { const s = sound(); if (s) { const t = s.ac.currentTime; s.wg.gain.setTargetAtTime(audio.ambienceOn ? 0.32 * k : 0, t, 0.6); s.wf.frequency.setTargetAtTime(380 + 160 * k + 120 * Math.sin(t * 0.37) * k, t, 0.5); } }
@@ -97,7 +98,7 @@ export function createStormFx({ scene, P, storm, spout, audio, flash, G }) {
       const k = st.k; if (k <= 0.002 && st.lit <= 0) { if (fx.sat) fx.sat.value = 0.93; fx.tint.set(1, 1, 1); fx.vignette = st.v0; return; }
       fx.exposure *= (1 - 0.58 * k) * (1 + 2.4 * st.lit);
       fx.tint.set(1 - 0.2 * k, 1 - 0.13 * k, 1 - 0.03 * k);           // a cold grey-blue
-      if (fx.sat) fx.sat.value = 0.93 - 0.72 * k;                       // the colours drain away
+      if (fx.sat) fx.sat.value = 0.93 - 0.72 * k;                      // the colours drain away
       fx.vignette = st.v0 + 0.38 * k; fx.bloom = fx.bloom * (1 - 0.3 * k);
     },
   };

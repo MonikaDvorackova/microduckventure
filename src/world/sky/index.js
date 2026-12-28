@@ -56,6 +56,7 @@ void main() {
   // light coming through the thin edge when the sun is behind the cloud
   float mu = max(dot(-V, uSun), 0.);
   c += vec3(1., .86, .62) * pow(mu, 9.) * (1. - body) * 3.5 + vec3(1., .9, .75) * pow(mu, 3.) * .25;
+  c = mix(c, vec3(dot(c, vec3(.3, .5, .2))) * vec3(.2, .22, .26), uGloom); // FROM LAB: storm-dark clouds
   c = applyMedium(c, vWp);
   fragColor = vec4(min(c, vec3(40.)) * a, a);
 }`;

@@ -106,7 +106,7 @@ void main() {
   vec3 col = applyMedium(vec3(.32, .36, .44), vW);
   fragColor = vec4(col * al, al);
 }`;
-const NRAIN = 700;
+const NRAIN = 1600;
 const V_RAIN = /* glsl */`
 precision highp float;
 uniform vec3 uCamP; uniform float uT; uniform float uOn;
@@ -115,7 +115,7 @@ void main() {
   // a 70 m box of streaks round the camera, falling at 34 m/s, wrapped so that it never ends
   vec3 o = iR.xyz * 70.; o.y = mod(o.y - uT * 34. - uCamP.y, 70.) + uCamP.y - 35.;
   o.x = mod(o.x - uCamP.x, 70.) + uCamP.x - 35.; o.z = mod(o.z - uCamP.z, 70.) + uCamP.z - 35.;
-  vec3 a = o, b = o + vec3(0., -1.7, 0.), q = position.y > .5 ? b : a;
+  vec3 a = o, b = o + vec3(0., -1.7 - 1.1 * uOn, 0.), q = position.y > .5 ? b : a;
   vec3 side = normalize(cross(vec3(0., 1., 0.), cameraPosition - q)) * .022 * (position.x * 2. - 1.);
   gl_Position = projectionMatrix * viewMatrix * vec4(q + side, 1.);
   vA = uOn * (.25 + .5 * iR.w) * smoothstep(2., 8., length(q - cameraPosition)) * (q.y > 0. ? 1. : 0.); vU = position.x;
@@ -281,7 +281,7 @@ export function createSpout({ scene, P, home }) {
     // the rain follows the cloud (in the copy of the world nearest the duck) and falls round the camera under it
     cloudC.set(home.x, home.y, home.z); cloudC.x += WORLD * Math.round((P.pos.x - cloudC.x) / WORLD); cloudC.z += WORLD * Math.round((P.pos.z - cloudC.z) / WORLD);
     const cx = (camera.position.x - cloudC.x) / 230, cz = (camera.position.z - cloudC.z) / 172, inside = clamp(1.4 - Math.hypot(cx, cz), 0, 1) * (camera.position.y < 380 && camera.position.y > -0.5 ? 1 : 0);
-    RU.uRainOn.value = damp(RU.uRainOn.value, api.rainK >= 0 ? api.rainK : inside, 2, dt); rain.visible = RU.uRainOn.value > 0.01; RU.uCamP.value.copy(camera.position);
+    RU.uRainOn.value = damp(RU.uRainOn.value, api.rainK >= 0 ? api.rainK : inside, 2, dt); rain.visible = RU.uRainOn.value > 0.01; rain.geometry.instanceCount = Math.round(NRAIN * (0.3 + 0.7 * RU.uRainOn.value)); // (heavier in the storm) RU.uCamP.value.copy(camera.position);
     sound(dt);
   };
   const sstep01 = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };

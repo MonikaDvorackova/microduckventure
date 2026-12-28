@@ -21,7 +21,8 @@ export const G = {
   uFar: { value: 230 },         // how far things are drawn under water
   uDet: { value: 1 },           // draw distance scale from the adaptive quality (1 = full)
   uRes: { value: new THREE.Vector4(1, 1, 1, 1) }, // w, h, 1/w, 1/h of the scene target
-  uSpace: { value: 0 },         // 0 at sea level .. 1 once the air is left behind
+  uSpace: { value: 0 },
+  uGloom: { value: 0 },         // FROM LAB: the storm's grey near the storm cloud (game/stormfx.js)         // 0 at sea level .. 1 once the air is left behind
   uCurve: { value: 0 },         // bends the world down with distance: y -= d * d * uCurve (the planet's curve, seen from high up)
   uWorldFx: { value: 1 },       // 1 in the adventure; 0 where patched duck materials must show plain (the petting room)
 };
@@ -48,6 +49,7 @@ uniform float uDet;
 uniform vec4 uRes;
 uniform float uWorldFx;
 uniform float uSpace;
+uniform float uGloom; // FROM LAB
 uniform float uCurve;
 const float TAU = 6.2831853;
 float sat(float x) { return clamp(x, 0., 1.); }
