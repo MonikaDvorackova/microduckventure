@@ -10,10 +10,10 @@ out vec2 vUv; flat out vec4 vC;
 void main() {
   vec2 q = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2. - 1.;
   vec3 d = qrot(uFQ, iA.xyz); float mag = iA.w;          // the sky is fixed to the universe, not to the game's axes
-  // hidden by the ball under the camera, dimmed by the air along its edge
-  float R = uBall.x, H = uBall.y + R;
-  float m = H * sqrt(max(1. - d.y * d.y, 0.)) - R;
-  float vis = d.y >= 0. ? 1. : ss(0., 16., m);
+  // hidden by the Earth, dimmed by the air along its edge (dy: how far the star stands above the Earth's side of the sky)
+  float R = uBall.x, H = uBall.y + R, dy = -dot(d, uEarth.xyz);
+  float m = H * sqrt(max(1. - dy * dy, 0.)) - R;
+  float vis = dy >= 0. ? 1. : ss(0., 16., m);
   float come = ss(mag * .8, mag * .8 + .2, uSp.z);
   float tw = 1. + (1. - uSpace) * .6 * sin(uTime * (3. + iB.w * 6.) + iB.w * 90.);
   float I = vis * come * tw;

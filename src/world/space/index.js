@@ -61,12 +61,9 @@ export function createSpace(ctx) {
     // home, as seen from the camera. The game's Earth repeats every EARTH_W metres: the nearest home is the one,
     // and it fades out before the next one would take over (the game's arrow still points to it).
     if (env.home) {
-      let dx = env.home.x - camera.position.x, dz = env.home.z - camera.position.z, w = 1;
-      if (Math.abs(camera.position.x) <= EARTH_W * 0.5 + 1 && Math.abs(camera.position.z) <= EARTH_W * 0.5 + 1) {
-        dx -= EARTH_W * Math.round(dx / EARTH_W); dz -= EARTH_W * Math.round(dz / EARTH_W);
-        w = 1 - sstep(26000, 31500, Math.max(Math.abs(dx), Math.abs(dz)));
-      }
-      U.uHome.value.set(dx, 0, dz, w);
+      let dx = env.home.x - camera.position.x, dz = env.home.z - camera.position.z;
+      dx -= EARTH_W * Math.round(dx / EARTH_W); dz -= EARTH_W * Math.round(dz / EARTH_W);
+      U.uHome.value.set(dx, 0, dz, 1 - sstep(26000, 31500, Math.max(Math.abs(dx), Math.abs(dz))));
     }
     // seen from the camera, worked out here in double precision
     F.dirToGame(v.copy(L.moon.c).sub(camU)); U.uMoon.value.set(v.x, v.y, v.z, L.moon.r);
