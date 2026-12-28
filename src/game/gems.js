@@ -32,7 +32,7 @@ void main() {
 }`;
 // the beam: a tall column of the gem's colour; uZone: from how far it shows
 const F_BEAM = /* glsl */`
-precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn; uniform float uH; uniform float uZone; uniform float uAxis;
+precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn; uniform float uH; uniform float uZone; uniform float uAxis; uniform float uSolid;
 layout(location = 0) out highp vec4 fragColor;
 void main() {
   float h = clamp(vP.y, 0., 1.), a = atan(vP.z, vP.x); // (the column is 1 high, stretched to uH metres)
@@ -40,7 +40,10 @@ void main() {
   float d = length(vW - uCam);
   float fade = (1. - h * h) * smoothstep(0., .015, h) * (1. - smoothstep(uZone * .75, uZone, d)) * (1. + 1.2 * exp(-d * .02));
   // bright enough to read against a daytime sky (the picture is in HDR: the sky is about 2.5 there), with a pale core
-  fragColor = vec4(mix(uCol, vec3(1.), .25) * streak * fade * uOn * 4.2 * uAxis, 0.); // (uAxis: dim when the eye is in the column, looking along it)
+  // (uAxis: dim when the eye is in the column, looking along it. uSolid: from far in daylight the column also hides
+  // the sky behind it, so that its own colour shows instead of white)
+  float I = streak * fade * uOn * uAxis;
+  fragColor = vec4(mix(mix(uCol, vec3(1.), .25) * 4.2, uCol * 3.4, uSolid) * I, uSolid * clamp(I * 1.4, 0., .9));
 }`;
 const F_HALO = /* glsl */`
 precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn; uniform float uZone;
@@ -57,11 +60,11 @@ export function createGems({ scene, on = {} }) {
   const group = new THREE.Group(); scene.add(group);
   const items = GEMS.map((def) => {
     const g = new THREE.Group(); g.visible = false; group.add(g);
-    const u = { uTime: G.uTime, uCam: G.uCam, uCol: { value: new THREE.Vector3(...def.color) }, uOn: { value: 0 }, uH: { value: 160 }, uZone: { value: 1500 }, uAxis: { value: 1 } };
+    const u = { uTime: G.uTime, uCam: G.uCam, uCol: { value: new THREE.Vector3(...def.color) }, uOn: { value: 0 }, uH: { value: 160 }, uZone: { value: 1500 }, uAxis: { value: 1 }, uSolid: { value: 0 } };
     const mat = (frag, extra) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: V, fragmentShader: frag, uniforms: u, ...extra });
     const crystal = new THREE.Mesh(geo, mat(F_GEM, { transparent: true })); // (in the see-through pass, after the storm's puffs: it shows inside its cloud)
     const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat(F_HALO, addBlend));
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 1, 1, 16, 6, true).translate(0, 0.5, 0), mat(F_BEAM, addBlend));
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 1, 1, 16, 6, true).translate(0, 0.5, 0), mat(F_BEAM, { ...addBlend, blendDst: THREE.OneMinusSrcAlphaFactor })); // (alpha 0 = light added)
     crystal.frustumCulled = halo.frustumCulled = beam.frustumCulled = false; crystal.renderOrder = 29; beam.renderOrder = 30; halo.renderOrder = 31;
     g.add(beam, halo, crystal);
     return { def, id: def.id, group: g, crystal, halo, beam, u, pos: g.position, home: new THREE.Vector3(), placed: false, got: false, earth: true, live: null, upv: null, aim: null, need: null, r: 3.4, mag: 16, zone: 1500, beamH: 160, lift: 0, pulled: false, pullT: 0, saidT: 0, seen: false };
@@ -117,6 +120,8 @@ export function createGems({ scene, on = {} }) {
         // how far the eye is from the column's axis
         tmp.copy(camera.position).sub(o.pos); const along = upv ? tmp.dot(upv) : tmp.y, side = Math.sqrt(max(0, tmp.lengthSq() - along * along));
         o.u.uAxis.value = 0.06 + 0.94 * min(1, max(0, (side - 3.5 * w) / (22 * w)));
+        // in the Earth's daylight only: under the sea and in space the added light is what shows
+        { const t = min(1, max(0, (dc - 200) / 500)); o.u.uSolid.value = !away && camera.position.y > 0 && camera.position.y < 9000 ? t * t * (3 - 2 * t) : 0; }
       }
       if (!o.seen && dc < o.zone * 0.8 && (!o.earth || (o.pos.y < 0) === (camera.position.y < 0))) {
         tmp.copy(o.pos).project(camera); if (tmp.z < 1 && Math.abs(tmp.x) < 0.8 && Math.abs(tmp.y) < 0.8) { o.seen = true; on.seen?.(o.def, d); }

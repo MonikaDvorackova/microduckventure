@@ -11,7 +11,7 @@ const V_BEAM = /* glsl */`
 out vec3 vP; out vec3 vW;
 void main() { vP = position; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
 const F_BEAM = /* glsl */`
-precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn; uniform float uK;
+precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn; uniform float uK; uniform float uFloor; uniform float uSolid;
 layout(location = 0) out highp vec4 fragColor;
 void main() {
   float h = clamp(vP.y / 90., 0., 1.);
@@ -19,23 +19,26 @@ void main() {
   float streak = .55 + .45 * sin(a * 7. + uTime * 1.3 + vP.y * .12) * sin(a * 3. - uTime * .7);
   float pulse = .75 + .25 * sin(uTime * 2.2 - vP.y * .25);
   float d = length(vW - uCam) / uK;
-  float fade = (1. - h) * (1. - h) * smoothstep(0., .03, h) * exp(-d * .012) * (.6 + 3.2 * exp(-d * .03));
-  fragColor = vec4(uCol * streak * pulse * fade * uOn * 1.6, 0.);
+  float fade = (1. - h) * (1. - h) * smoothstep(0., .03, h) * max(exp(-d * .012) * (.6 + 3.2 * exp(-d * .03)), uFloor);
+  // from far, light added to a daytime sky (about 2.5 in this HDR picture) only gives white: there the column also
+  // hides the sky behind it (uSolid), so that its own colour shows
+  float I = streak * pulse * fade * uOn;
+  fragColor = vec4(mix(uCol * 1.6, uCol * uCol * 2.6, uSolid) * I, uSolid * clamp(I * 1.3, 0., .9));
 }`;
 const F_HALO = /* glsl */`
-precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn; uniform float uK;
+precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn; uniform float uK; uniform float uFloor;
 layout(location = 0) out highp vec4 fragColor;
 void main() {
   float r = length(vP.xy); float ring = exp(-pow((r - .72 - .08 * sin(uTime * 3.)) * 9., 2.)) + exp(-r * r * 6.) * .35;
   float d = length(vW - uCam) / uK;
-  fragColor = vec4(uCol * ring * uOn * (.5 + .9 * exp(-d * .03)) * exp(-d * .01), 0.);
+  fragColor = vec4(uCol * ring * uOn * max((.5 + .9 * exp(-d * .03)) * exp(-d * .01), uFloor * .3), 0.);
 }`;
 
 export const PARTS = [
   { id: 'palms', label: 'webbed feet', can: 'swim', color: [1.0, 0.62, 0.12], hint: 'Something glows on the sea floor', got: 'Webbed feet! Now you can swim', how: ['Thumb to steer · hold BOOST to go fast', 'Arrows steer, up climbs · Shift goes fast · Space stops'] },
   { id: 'boat', label: 'boat', can: 'boat', color: [1.0, 0.8, 0.45], hint: 'A chain hangs down from the surface', got: 'A boat! All aboard', how: ['Hold BOOST to sail fast · HOP to jump', 'Shift sails fast · Space hops'], r: 3.8 },
-  { id: 'wings', label: 'wings', can: 'fly', color: [0.55, 0.95, 1.0], hint: 'Something glows above the waves', got: 'Wings! Up you go', how: ['Push up to climb · hold BOOST to fly fast', 'Up climbs · Shift flies fast'], r: 4.2, mag: 26 },
-  { id: 'jet', label: 'jetpack', can: 'jet', color: [1.0, 0.35, 0.3], hint: 'Something waits on the island peak', got: 'Jetpack! The sky is not the limit', how: ['Hold BOOST in the air to rocket up', 'Hold Shift in the air to rocket up'], r: 9, mag: 60 },
+  { id: 'wings', label: 'wings', can: 'fly', beacon: true, color: [0.55, 0.95, 1.0], hint: 'Something glows above the waves', got: 'Wings! Up you go', how: ['Push up to climb · hold BOOST to fly fast', 'Up climbs · Shift flies fast'], r: 4.2, mag: 26 },
+  { id: 'jet', label: 'jetpack', can: 'jet', beacon: true, color: [1.0, 0.35, 0.3], hint: 'Something waits on the island peak', got: 'Jetpack! The sky is not the limit', how: ['Hold BOOST in the air to rocket up', 'Hold Shift in the air to rocket up'], r: 9, mag: 60 },
   { id: 'giant', label: 'star', can: 'giant', color: [1.0, 0.85, 0.3], hint: 'A star hums far above the sky', got: 'The star! You are a GIANT', how: ['Dive home and walk on the islands', 'Dive home and walk on the islands'], r: 1500, mag: 14000, far: true },
   { id: 'home', label: 'home', can: 'home', color: [0.6, 1.0, 0.5], hint: 'Dive home and walk on the islands', got: 'A giant among tiny houses', how: ['Tap the arrows to be tiny again', 'Press G to be tiny again'], r: 340, bare: true },
   { id: 'reactor', label: 'reactor', can: 'reactor', color: [0.45, 0.75, 1.0], hint: 'A reactor hums on the Ring Moon', got: 'The reactor! Two more gears', how: ['In space, tap BOOST again and again: up to gear 5', 'In space, tap Shift again and again: up to gear 5'], r: 30, mag: 120, far: true },
@@ -103,15 +106,15 @@ export function createQuest({ scene, duck, makeIcon, extra = {} }) {
   for (const p of PARTS) {
     const s = spots[p.id], g = new THREE.Group(); g.position.set(s.x, s.y, s.z);
     if (p.bare) { g.visible = false; scene.add(g); items.push({ ...p, group: g, icon: g, halo: g, u: { uOn: { value: 0 }, uK: { value: 1 } }, got: false, pos: g.position }); continue; }
-    const u = { uTime: G.uTime, uCam: G.uCam, uCol: { value: new THREE.Vector3(...p.color) }, uOn: { value: 0 }, uK: { value: 1 } };
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 0.9, 90, 20, 8, true).translate(0, 45, 0), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: V_BEAM, fragmentShader: F_BEAM, uniforms: u, ...addBlend }));
+    const u = { uTime: G.uTime, uCam: G.uCam, uCol: { value: new THREE.Vector3(...p.color) }, uOn: { value: 0 }, uK: { value: 1 }, uFloor: { value: p.beacon ? 1.4 : 0 }, uSolid: { value: 0 } };
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 0.9, 90, 20, 8, true).translate(0, 45, 0), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: V_BEAM, fragmentShader: F_BEAM, uniforms: u, ...addBlend, blendDst: THREE.OneMinusSrcAlphaFactor })); // (alpha 0 = light added, as before)
     const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: V_BEAM, fragmentShader: F_HALO, uniforms: u, ...addBlend }));
     halo.scale.setScalar(3.2);
     const icon = p.id === 'giant' ? makeStar() : makeIcon(p.id === 'reactor' ? 'jet' : p.id); icon.scale.setScalar(p.id === 'reactor' ? 14 : 9);
     beam.frustumCulled = halo.frustumCulled = false; beam.renderOrder = 30; halo.renderOrder = 31;
     if (p.far) { halo.material.depthTest = false; halo.renderOrder = 60; } // the star's glow shows through the rocks, the dust and the duck
     g.add(beam, halo, icon); scene.add(g);
-    items.push({ ...p, group: g, icon, halo, u, got: false, pos: g.position });
+    items.push({ ...p, group: g, icon, halo, beam, u, got: false, pos: g.position });
   }
   let current = 0, hasLast = false;
   const state = { goal: null, dist: 0, justGot: null };
@@ -126,7 +129,8 @@ export function createQuest({ scene, duck, makeIcon, extra = {} }) {
       if (o.got || o.bare) continue;
       o.u.uOn.value = damp(o.u.uOn.value, i === current ? 1 : 0, 2, dt);
       o.group.visible = o.u.uOn.value > 0.01 && (o.far || !api.away);
-      if (o.far) { const k = max(1, o.pos.distanceTo(camera.position) / 105); o.group.scale.setScalar(k); o.u.uK.value = k; } // seen from very far: a bright point, 3 degrees wide
+      if (o.far) { const k = max(1, o.pos.distanceTo(camera.position) / 105); o.group.scale.setScalar(k); o.u.uK.value = k; }
+      else if (o.beacon) { const dc = o.pos.distanceTo(camera.position), k = min(max(1, dc / 400), 8), t = min(1, max(0, (dc - 160) / 340)); o.group.scale.setScalar(k); o.u.uK.value = k; o.u.uSolid.value = camera.position.y > 0 ? t * t * (3 - 2 * t) : 0; const w = 1 + 1.4 * o.u.uSolid.value; o.beam.scale.set(w, 1, w); } // (from far: 2.4 times as wide)
       o.icon.rotation.y += dt * 1.6; o.icon.position.y = 0.25 * sin(G.uTime.value * 1.7);
       o.halo.quaternion.copy(camera.quaternion);
     }

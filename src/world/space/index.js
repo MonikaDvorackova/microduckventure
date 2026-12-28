@@ -10,6 +10,7 @@ import { createGlow } from './glow.js';
 import { createGround, radiusAt, hollowAt } from './surface.js';
 import { createVehicles } from './vehicles.js';
 import { createHole } from './hole.js';
+import { createWake } from './wake.js';
 
 const sstep = (a, b, x) => { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
 const wrapE = (v) => v - EARTH_W * Math.floor((v + EARTH_W * 0.5) / EARTH_W);   // into one period of the Earth, around 0
@@ -36,7 +37,8 @@ export function createSpace(ctx) {
   const dust = createDust(ctx, U);
   const glow = createGlow(ctx, U, L);
   const hole = createHole(ctx, U, L, F);
-  group.add(backdrop.mesh, stars.mesh, ...big.meshes, hole.mesh, ...rocks.meshes, dust.mesh, glow.mesh);
+  const wake = createWake(F);
+  group.add(backdrop.mesh, stars.mesh, ...big.meshes, hole.mesh, ...rocks.meshes, dust.mesh, glow.mesh, wake.mesh);
   scene.add(hole.veil);   // not in the group: its white still fades once the duck is back low over the Earth
 
   const goal = L.goal.clone();   // where the star waits, in the game's coordinates (this object is moved in place)
@@ -292,6 +294,8 @@ export function createSpace(ctx) {
     heat += (hot - heat) * Math.min(1, dt * 3);
     gearK += ((F.turned ? 0 : Math.max(0, (P.gear || 1) - 1)) - gearK) * Math.min(1, dt * 4);
     dust.update(camU, U.uVel.value.length(), sstep(7, 12, ak) * (1 + 0.55 * gearK), heat, 0.03 * (1 + 0.6 * gearK));
+    // the boat that sails among the stars (the game's P.sky) leaves a wake of star dust
+    wake.update(dt, P, (P.sky ? 1 : 0) * sstep(7, 12, ak));
     glow.update(time, F, camU, camU.y, beacon, cover);
     veh.update(dt, camera, cur, vehE);
     if (dbg.frame) dbg.frame(dt);
