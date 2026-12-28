@@ -91,7 +91,7 @@ export function createRocks({ Q }, U, L, bodies) {
       ig.setAttribute('iA', new THREE.InterleavedBufferAttribute(buf, 4, 0)); ig.setAttribute('iB', new THREE.InterleavedBufferAttribute(buf, 4, 4)); ig.setAttribute('iC', new THREE.InterleavedBufferAttribute(buf, 4, 8));
       ig.instanceCount = 0; ig.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
       const m = new THREE.Mesh(ig, mat); m.frustumCulled = false; m.visible = false; meshes.push(m);
-      return { buf, a: buf.array, mesh: m, ig, n: 0, cap: CAP[l], tris: g.attributes.position.count / 3 };
+      return { buf, a: buf.array, mesh: m, ig, n: 0, cap: CAP[l], tris: g.attributes.position.count / 3, range: { start: 0, count: 0 } };
     }));
   }
   let seed = 777;
@@ -204,7 +204,8 @@ export function createRocks({ Q }, U, L, bodies) {
     shown = 0; tris = 0;
     for (const Lv of lists) for (const T of Lv) {
       T.ig.instanceCount = T.n; T.mesh.visible = T.n > 0; shown += T.n; tris += T.n * T.tris;
-      if (T.n) { T.buf.clearUpdateRanges(); T.buf.addUpdateRange(0, T.n * 12); T.buf.needsUpdate = true; }
+      // only the part in use is sent; the one range object is put back each frame (nothing is allocated)
+      if (T.n) { const ur = T.buf.updateRanges; T.range.start = 0; T.range.count = T.n * 12; ur.length = 0; ur.push(T.range); T.buf.needsUpdate = true; }
     }
     return ang;
   }
