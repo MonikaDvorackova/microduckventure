@@ -1,0 +1,118 @@
+import * as THREE from 'three';
+import { G } from '../core/shaderlib.js';
+import { WORLD } from '../world/terrain.js';
+import { sin, max, min, damp } from '../core/math.js';
+
+// color: what the crystal and its beam glow with; css: the same for the screen's row and card
+export const GEMS = [
+  { id: 'pressure', name: 'Pressure', unit: 'pascal', css: '#2f62ff', color: [0.12, 0.3, 1.0], where: 'In a pit under the sea, near where you started', power: 'You swim half as fast again' },
+  { id: 'freedom', name: 'Freedom', unit: '', css: '#7fe8d8', color: [0.42, 0.95, 0.82], where: 'High above a jump ramp, out at sea: take the boat', power: 'A third hop for the boat' },
+  { id: 'current', name: 'Current', unit: 'ampere', css: '#ffe23a', color: [1.0, 0.86, 0.16], where: 'Inside a storm cloud', power: 'Rings pull you in from further' },
+  { id: 'temperature', name: 'Temperature', unit: 'kelvin', css: '#e9fbff', color: [0.8, 0.96, 1.0], where: 'On the highest snowy summit', power: 'Hot feet: you run half as fast again' },
+  { id: 'distance', name: 'Distance', unit: 'metre', css: '#2fc46b', color: [0.16, 0.9, 0.4], where: 'On the far side of the Earth', power: 'A compass to the nearest gem' },
+  { id: 'time', name: 'Time', unit: 'second', css: '#a45cf0', color: [0.62, 0.34, 1.0], where: 'One full lap on the Cheese Moon’s train', power: 'A ring’s speed surge lasts twice as long' },
+  { id: 'energy', name: 'Energy', unit: 'joule', css: '#ff6a1f', color: [1.0, 0.4, 0.08], where: 'At the bottom of a volcano on Ember', power: 'A dash: each press of the boost gives a burst' },
+  { id: 'mass', name: 'Mass', unit: 'kilogram', css: '#8a5cff', color: [0.45, 0.28, 1.0], where: 'Inside the black hole', power: 'A stomp: the giant’s landing shakes the ground' },
+];
+
+const V = /* glsl */`
+out vec3 vP; out vec3 vW;
+void main() { vP = position; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+// the crystal: flat facets that catch the light as it turns, a bright edge, lit from inside
+const F_GEM = /* glsl */`
+precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn;
+layout(location = 0) out highp vec4 fragColor;
+void main() {
+  vec3 n = normalize(cross(dFdx(vW), dFdy(vW))), v = normalize(uCam - vW);
+  if (dot(n, v) < 0.) n = -n;
+  vec3 l = normalize(vec3(.4, .8, .45));
+  float fr = pow(1. - max(dot(n, v), 0.), 2.5), sp = pow(max(dot(reflect(-l, n), v), 0.), 24.), fac = .5 + .5 * dot(n, l);
+  vec3 c = uCol * (.6 + 1.6 * fac * fac) + vec3(1.) * (fr * .8 + sp * 2.2);
+  fragColor = vec4(c * (1.25 + .25 * sin(uTime * 2.4)) * uOn, 1.);
+}`;
+// the beam: a tall column of the gem's colour; uZone: from how far it shows
+const F_BEAM = /* glsl */`
+precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn; uniform float uH; uniform float uZone;
+layout(location = 0) out highp vec4 fragColor;
+void main() {
+  float h = clamp(vP.y / uH, 0., 1.), a = atan(vP.z, vP.x);
+  float streak = .6 + .4 * sin(a * 5. + uTime * 1.1 + vP.y * .07) * sin(a * 2. - uTime * .6);
+  float d = length(vW - uCam);
+  float fade = (1. - h) * smoothstep(0., .015, h) * (1. - smoothstep(uZone * .6, uZone, d)) * (.5 + 1.7 * exp(-d * .02));
+  fragColor = vec4(uCol * streak * fade * uOn * 1.25, 0.);
+}`;
+const F_HALO = /* glsl */`
+precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn; uniform float uZone;
+layout(location = 0) out highp vec4 fragColor;
+void main() {
+  float r = length(vP.xy), d = length(vW - uCam);
+  float g = exp(-r * r * 5.) * .9 + exp(-pow((r - .7 - .06 * sin(uTime * 2.6)) * 8., 2.)) * .5;
+  fragColor = vec4(uCol * g * uOn * (1. - smoothstep(uZone * .7, uZone * 1.1, d)) * (.5 + .7 * exp(-d * .02)), 0.);
+}`;
+
+export function createGems({ scene, on = {} }) {
+  const addBlend = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, side: THREE.DoubleSide };
+  const geo = new THREE.OctahedronGeometry(1, 0); { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) * 1.45); }
+  const group = new THREE.Group(); scene.add(group);
+  const items = GEMS.map((def) => {
+    const g = new THREE.Group(); g.visible = false; group.add(g);
+    const u = { uTime: G.uTime, uCam: G.uCam, uCol: { value: new THREE.Vector3(...def.color) }, uOn: { value: 0 }, uH: { value: 160 }, uZone: { value: 1500 } };
+    const mat = (frag, extra) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: V, fragmentShader: frag, uniforms: u, ...extra });
+    const crystal = new THREE.Mesh(geo, mat(F_GEM, {}));
+    const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat(F_HALO, addBlend));
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 1, 1, 16, 6, true).translate(0, 0.5, 0), mat(F_BEAM, addBlend));
+    crystal.frustumCulled = halo.frustumCulled = beam.frustumCulled = false; crystal.renderOrder = 29; beam.renderOrder = 30; halo.renderOrder = 31;
+    g.add(beam, halo, crystal);
+    return { def, id: def.id, group: g, crystal, halo, beam, u, pos: g.position, home: new THREE.Vector3(), placed: false, got: false, earth: true, live: null, need: null, r: 3.4, mag: 16, zone: 1500, beamH: 160, lift: 0, pulled: false, pullT: 0, saidT: 0, seen: false };
+  });
+  const by = (id) => items.find((o) => o.id === id);
+
+  // put(id, { x, y, z, ... }): a gem on the Earth (its nearest image is the one met).
+  // track(id, () => Vector3 | null, { ... }): a gem whose place is given every frame, in the game's coordinates
+  // (the worlds' spots move with the frame); up: () => true when a beam straight up makes sense there.
+  // need: the only way of moving that can take it ('boat'); r: touched within r metres; mag: it flies to the duck
+  // from mag metres; zone: its beam shows from that far.
+  function put(id, { x, y, z, ...opt }) { const o = by(id); Object.assign(o, { placed: true, earth: true, live: null }, opt); o.home.set(x, y, z); o.pos.copy(o.home); o.pulled = false; }
+  function track(id, live, opt = {}) { const o = by(id); Object.assign(o, { placed: true, earth: false, live }, opt); o.pulled = false; }
+  function load(got = {}) { for (const o of items) { o.got = !!got[o.id]; if (o.got) o.group.visible = false; o.pulled = false; if (o.earth && o.placed) o.pos.copy(o.home); } }
+  const count = () => items.reduce((n, o) => n + (o.got ? 1 : 0), 0);
+  function give(id) { const o = by(id); if (!o || o.got) return false; o.got = true; o.group.visible = false; on.got?.(o.def, count()); return true; }
+  // the nearest gem not taken yet that has a place and can be pointed at now (for the Distance gem's compass)
+  function nearest(P, away) {
+    let best = null, bd = 1e30;
+    for (const o of items) { if (o.got || !o.placed || !o.here || (o.earth && away)) continue; const d = o.pos.distanceTo(P.pos); if (d < bd) { bd = d; best = o; } }
+    return best ? { item: best, dist: bd } : null;
+  }
+
+  function update(dt, camera, P, away) {
+    for (const o of items) {
+      let here = o.placed && !o.got;
+      if (here && o.live) { const p = o.live(); if (p) { if (!o.pulled) { o.pos.copy(p); o.pos.y += o.lift; } } else here = false; }
+      if (here && o.earth) {
+        if (away) here = false;
+        else if (!o.pulled) { o.pos.copy(o.home); o.pos.x += WORLD * Math.round((P.pos.x - o.pos.x) / WORLD); o.pos.z += WORLD * Math.round((P.pos.z - o.pos.z) / WORLD); }
+      }
+      o.here = here;
+      if (!here) { o.group.visible = false; o.u.uOn.value = 0; continue; }
+      const d = o.pos.distanceTo(P.pos), dc = o.pos.distanceTo(camera.position);
+      o.group.visible = true; o.u.uOn.value = damp(o.u.uOn.value, 1, 2.5, dt); o.u.uZone.value = o.zone; o.u.uH.value = o.beamH;
+      // from far it stays a bright point a few pixels wide; close, it is the size of the duck
+      const k = min(max(1, dc / 55), 40) * (0.8 + 0.25 * max(1, P.size * 0.3));
+      o.crystal.scale.setScalar(k); o.crystal.rotation.y += dt * 1.5; o.crystal.position.y = 0.35 * k * sin(G.uTime.value * 1.6 + o.pos.x);
+      o.halo.scale.setScalar(3.4 * k); o.halo.quaternion.copy(camera.quaternion); o.halo.position.copy(o.crystal.position);
+      const up = o.up ? !!o.up() : true;
+      o.beam.visible = up && o.beamH > 0; if (o.beam.visible) { const w = min(max(1, dc / 240), 7); o.beam.scale.set(w, o.beamH, w); }
+      if (!o.seen && dc < o.zone * 0.8) { o.seen = true; on.seen?.(o.def, d); }
+      // touched, or close enough for it to come to the duck by itself
+      const size = max(1, P.size * 0.5), can = !o.need || P.mode === o.need;
+      if (can && !o.pulled && d < o.mag * size) { o.pulled = true; o.pullT = 0; }
+      if (o.pulled) { o.pullT += dt; o.pos.lerp(P.pos, 1 - Math.exp(-dt * (2 + 9 * o.pullT))); }
+      if (can && o.pos.distanceTo(P.pos) < o.r * size) { give(o.id); continue; }
+      if (!can && d < o.mag * size) { o.saidT -= dt; if (o.saidT <= 0) { o.saidT = 6; on.refused?.(o.def, o.need); } }
+    }
+  }
+  // the game's coordinates turned and moved (a world's frame): the Earth's gems keep their own; the pulled ones follow
+  const api = { group, items, put, track, load, give, count, nearest, update, by, total: GEMS.length,
+    warped(q, t) { for (const o of items) if (o.pulled) o.pos.applyQuaternion(q).add(t); } };
+  return api;
+}
