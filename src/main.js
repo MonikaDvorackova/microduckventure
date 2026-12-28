@@ -9,6 +9,7 @@ import { createAudio } from './core/audio.js';
 import { makeNoiseTextures, chooseOrigin, terrain, O as TO, HALFW, wrapW, deltaW, setGround, pitDark, PIT } from './world/terrain.js';
 import { createGems, GEMS } from './game/gems.js';
 import { createPostcard } from './game/postcard.js';
+import { createTricks } from './game/tricks.js';
 import { createStorm } from './game/storm.js';
 import { createDucklings } from './game/ducklings.js';
 import { createSea } from './world/sea.js';
@@ -94,7 +95,7 @@ async function boot() {
     onStep(s, landing) { audio.step(s); if (landing && player.P.size > 1.5) stomp(player.P.pos.x, player.P.pos.z, player.P.pow.stomp ? 36 : 14); }, // (the Mass gem: a wider stomp)
     onDash() { audio.boostKick(); },
     onHop() { audio.step(0.5); },
-    onTrick(turns) { audio.trail(); buzz([10, 30, 10]); flash.v = Math.max(flash.v, 0.3); toast(turns * 360 + '!', 'Speed surge', 1500); save.tricks = (save.tricks | 0) + turns; },
+    onTrick(turns) { audio.trail(); buzz([10, 30, 10]); flash.v = Math.max(flash.v, 0.3); toast(turns * 360 + '!', 'Speed surge', 1500); save.tricks = (save.tricks | 0) + turns; tricks.spin(turns); },
     onSkim() { toast('Skimming the ground', touchUI() ? 'To land: STOP, close to the ground' : 'To land: Space, close to the ground', 2600); },
     onDeep() { toast('Too deep to land here', 'Land on an island', 2600); },
     onShore() { toast('The shore', touchUI() ? 'Change vehicle to step out' : 'Key 1 (on foot) or 2 to step out', 2600); },
@@ -279,6 +280,12 @@ async function boot() {
   const takeCard = () => { if (menu || inRoom) return; audio.chirp(); postcard.take(); };
   $('shot').onclick = () => { $('shot').blur(); takeCard(); };
   addEventListener('keydown', (e) => { if (e.code === 'KeyC' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) takeCard(); });
+  const showTricks = () => { const n = `${tricks.count} of ${tricks.total}`; $('tricksBtn').textContent = 'Tricks · ' + n; $('tricksN').textContent = n; $('tricksList').innerHTML = tricks.html(); };
+  const tricks = createTricks({ P, save, store, on: { change: () => showTricks(), first(t, n, total) { toastLater('New trick: ' + t.name, n + ' of ' + total + ' · the list is in the menu', 3000); } } });
+  if (params.get('tricks') === 'all') for (const t of tricks.list) tricks.hit(t.id, true); // (tests: every badge, without its words)
+  showTricks();
+  $('tricksBtn').onclick = () => { $('tricks').classList.add('on'); $('tricks').scrollTop = 0; }; $('tricksClose').onclick = () => $('tricks').classList.remove('on');
+  addEventListener('keydown', (e) => { if (e.code === 'Escape') $('tricks').classList.remove('on'); });
   const tv = new THREE.Vector3(), tw = new THREE.Vector3(), KM = 1000;
   let goWait = null; // a step that waits for the game's coordinates to be the right ones (the Earth's again, or a world's)
   const unlock = (n) => { ['palms', 'boat', 'wings', 'jet'].slice(0, n).forEach((id) => { save.got[id] = 1; }); delete save.ride; save.sky = 0; store(save); applyParts(); quest.load(save.got); moorBoat(); modeWas = null; sailWas = false; };
@@ -724,6 +731,7 @@ async function boot() {
       const cover = space.U && space.U.uSp && !low ? space.U.uSp.value.x : 0, seen = cover < 0.999 && !away; sea.group.visible = seen; land.group.visible = seen; }
     const qs = quest.update(dt, P, camera, (it) => give(it.id));
     ducklings.update(dt, P, env, camera, away);
+    tricks.update(dt, { dry: away, terrain });
     gems.update(dt, camera, P, away); storm.update(dt, camera, P, away); miles(dt); if (!menu) save.secs = (save.secs || 0) + dt;
     // the Time gem: one full lap on the Cheese Moon's train (it goes faster and faster while the boost is held)
     if (P.mode === 'drive' && P.veh && P.veh.rail) {
@@ -906,7 +914,7 @@ async function boot() {
   slots.render();
   if (saves.hasProgress(save)) $('go').textContent = 'Resume';
   // debug and test hooks
-  window.DV = { P, player, gl, Q, camera, scene, duck, quest, rings, spray, boat, ramps, gems, ducklings, lap, storm, pitLift, PIT, go, summonCar, toggleSize, TO, get wraps() { return wraps; }, get warps() { return warps; }, sea, life, sky, land, space, env, audio, auto, perf, give, save, slots, snap, renderer, enterRoom, exitRoom, ui, G, terrain, saves,
+  window.DV = { P, player, gl, Q, camera, scene, duck, quest, rings, spray, boat, ramps, gems, tricks, ducklings, lap, storm, pitLift, PIT, go, summonCar, toggleSize, TO, get wraps() { return wraps; }, get warps() { return warps; }, sea, life, sky, land, space, env, audio, auto, perf, give, save, slots, snap, renderer, enterRoom, exitRoom, ui, G, terrain, saves,
     reset() { store({}); location.reload(); }, start, pilot: params.has('pilot'),
     pause(v) { paused = v; }, step(dt) { window.__fixedDt = dt; frame(performance.now()); }, input,
     perfReset() { perf.n = 0; perf.sum = 0; perf.max = 0; },
