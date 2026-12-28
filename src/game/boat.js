@@ -80,6 +80,7 @@ void main() {
     alb *= .62 + .72 * g; gloss = .4;
   } else if (k == 2) { // canvas: a fine weave, the sun shining through it
     float wv = texture(uDetailTex, vL.xy * 1.7).b; alb *= .88 + .22 * wv; gloss = .04; thru = .62;
+    // out of the air it is a solar sail: the canvas turns to gold foil, creased, bright from both sides
     float crease = texture(uDetailTex, vL.xy * .55 + vL.z * .3).a;
     alb = mix(alb, vec3(1., .6, .13) * (.5 + .75 * crease), uSpace); gloss = mix(gloss, .95, uSpace); thru = mix(thru, .3, uSpace);
   } else if (k == 3) gloss = 1.;
