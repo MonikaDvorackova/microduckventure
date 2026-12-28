@@ -80,9 +80,12 @@ void main() {
     alb *= .62 + .72 * g; gloss = .4;
   } else if (k == 2) { // canvas: a fine weave, the sun shining through it
     float wv = texture(uDetailTex, vL.xy * 1.7).b; alb *= .88 + .22 * wv; gloss = .04; thru = .62;
+    float crease = texture(uDetailTex, vL.xy * .55 + vL.z * .3).a;
+    alb = mix(alb, vec3(1., .6, .13) * (.5 + .75 * crease), uSpace); gloss = mix(gloss, .95, uSpace); thru = mix(thru, .3, uSpace);
   } else if (k == 3) gloss = 1.;
   else if (k == 5) { gloss = .3; thru = .5; }                  // the sail's spars: bright from both sides
   vec3 c = lit(alb, n, vWp, vC.a, gloss, thru);
+  if (k == 2) c += alb * uSpace * (.1 + .55 * pow(1. - abs(dot(n, V)), 3.)); // (the foil glows a little by itself, more at its edges)
   if (k == 4) c = alb * 4.;
   c += alb * .42 * ss(.02, -.1, vWp.y);                         // the painted bottom keeps its colour in the blue, as the corals do
   fragColor = fin(applyMedium(c, vWp));

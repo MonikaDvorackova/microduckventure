@@ -116,7 +116,7 @@ void main() {
   vec3 o = iR.xyz * 70.; o.y = mod(o.y - uT * 34. - uCamP.y, 70.) + uCamP.y - 35.;
   o.x = mod(o.x - uCamP.x, 70.) + uCamP.x - 35.; o.z = mod(o.z - uCamP.z, 70.) + uCamP.z - 35.;
   vec3 a = o, b = o + vec3(0., -1.7 - 1.1 * uOn, 0.), q = position.y > .5 ? b : a;
-  vec3 side = normalize(cross(vec3(0., 1., 0.), cameraPosition - q)) * .022 * (position.x * 2. - 1.);
+  vec3 side = normalize(cross(vec3(0., 1., 0.), cameraPosition - q)) * (.022 + .02 * uOn) * (position.x * 2. - 1.);
   gl_Position = projectionMatrix * viewMatrix * vec4(q + side, 1.);
   vA = uOn * (.25 + .5 * iR.w) * smoothstep(2., 8., length(q - cameraPosition)) * (q.y > 0. ? 1. : 0.); vU = position.x;
 }`;

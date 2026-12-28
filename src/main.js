@@ -369,7 +369,8 @@ async function boot() {
       return 'The boat ramp';
     },
     storm() { const s = storm.home; unlock(4); onEarth(s.x - 420, s.y, s.z, () => { player.place(s.x - 420, s.z, s.y); hold('fly', PI / 2); }); return 'The storm cloud'; },
-    summit() { const o = gems.by('temperature'); if (!o.placed) return ''; unlock(4); onEarth(o.home.x - 260, o.home.y + 50, o.home.z, () => { player.place(o.home.x - 260, o.home.z, o.home.y + 50); hold('fly', PI / 2); }); return 'The snowy summit'; },
+    summit() { let o = gems.by('temperature'); if (!o.placed && !space.world) { findSummit(); o = gems.by('temperature'); }
+      if (!o.placed) { if (!space.world) return ''; onEarth(0, 300, 0, () => go('summit')); return 'The snowy summit'; } unlock(4); onEarth(o.home.x - 260, o.home.y + 50, o.home.z, () => { player.place(o.home.x - 260, o.home.z, o.home.y + 50); hold('fly', PI / 2); }); return 'The snowy summit'; },
     far() { const o = gems.by('distance'); unlock(4); onEarth(o.home.x - 400, o.home.y + 60, o.home.z, () => { player.place(o.home.x - 400, o.home.z, o.home.y + 60); hold('fly', PI / 2); }); return 'The far side'; },
     space() { const h = quest.spots.home; unlock(4); tp(tw.set(h.x, 60000, h.z)); P.pitch = 0.5; return 'Space'; },
     volcano() { return overWorld(space.volcanoWorld || 'ember', () => overSpot(space.spots.volcano, space.volcanoWorld || 'ember', 160)) ? 'The volcano' : ''; },
@@ -384,6 +385,7 @@ async function boot() {
   };
   function go(id) {
     let name = '';
+    if (P.veh) { try { stepOut(); } catch (e) { console.warn('goto', id, e); } }
     try {
       const v = (space.vehicles || []).find((c) => c.id === id), w = (space.places || []).find((p) => p.id === id && p.id !== 'home' && p.id !== 'hole');
       if (GO[id]) name = GO[id]();
