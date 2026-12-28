@@ -50,8 +50,13 @@ export class Petting {
    * turn the cushion. A finger gets a wide margin (about a sixth of the screen's short side), a mouse a small one.
    */
   near(x, y, type) {
-    const r = this.canvas.getBoundingClientRect(), m = type === 'mouse' ? 22 : Math.max(46, Math.min(84, 0.16 * Math.min(r.width, r.height)));
-    for (const k of [1, 0.5]) for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + (k < 1 ? 0.39 : 0); if (this.picker.cast(this.rayAt(x + Math.cos(a) * m * k, y + Math.sin(a) * m * k))) return true; }
+    const r = this.canvas.getBoundingClientRect();
+    // The picker only knows the shell, and the coat as drawn stands beyond its outline (a long, puffed coat by a
+    // third of the head at computer size): the margin is never less than the coat's length on screen.
+    const coat = this.fur && this.fur.kind !== 'none' && this.fur.shared
+      ? this.fur.shared.uLength.value * 1.3 * r.height * this.camera.projectionMatrix.elements[5] / (2 * Math.max(0.05, this.camera.position.distanceTo(this.stage.target))) + 6 : 0;
+    const m = Math.max(coat, type === 'mouse' ? 22 : Math.max(46, Math.min(84, 0.16 * Math.min(r.width, r.height))));
+    for (const [k, n, a0] of [[1, 12, 0], [0.62, 8, 0.39], [0.3, 6, 0.2]]) for (let i = 0; i < n; i++) { const a = a0 + i * 2 * Math.PI / n; if (this.picker.cast(this.rayAt(x + Math.cos(a) * m * k, y + Math.sin(a) * m * k))) return true; }
     return false;
   }
 
