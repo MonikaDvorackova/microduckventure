@@ -487,7 +487,7 @@ async function boot() {
         // side: the arrow then slides across instead of leaping); on the goal itself it sticks to it
         const ak = goalAim.has ? 1 - Math.exp(-dt * (on ? 60 : 12)) : 1; goalAim.x = (goalAim.x || 0) + (tx - (goalAim.x || 0)) * ak; goalAim.y = (goalAim.y || 0) + (ty - (goalAim.y || 0)) * ak; goalAim.has = true;
         const px = goalAim.x, py = goalAim.y;
-        const tb = toast.box, dim = tb && px > tb[0] && px < tb[2] && py > tb[1] && py < tb[3] ? 0.22 : 0.95;
+        const tb = toast.box, dim = tb && px > tb[0] && px < tb[2] && py > tb[1] && py < tb[3] ? 0.5 : 0.95;
         arrow.style.opacity = dim;
         arrow.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) rotate(${(on ? PI : atan2(nx, ny)).toFixed(3)}rad)`;
         // how far, beside the arrow (above it when it sits on the goal, else towards the middle of the screen)
