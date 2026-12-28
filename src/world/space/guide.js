@@ -95,8 +95,11 @@ export function createGuide(U, F, places, radius = {}, balls = []) {
 
   // ---- the target
   // state: what the game reads (space.guide): the target's id (null: none), name, place (live, the game's
-  // coordinates), how far its ground is from the duck (m)
-  const state = { id: null, name: '', pos: new THREE.Vector3(), dist: 0 };
+  // coordinates), how far its ground is from the duck (m); and the trail of star dust as it is drawn this frame:
+  // trail.on 0..1 (how much of it shows; 0: none), trail.dir (its way from the duck, a unit vector of the game's
+  // axes, straight to trail.id's middle), trail.len (m, from the duck to that world's ground). The trail lags the
+  // target by a moment when the target changes (it fades out, then in again).
+  const state = { id: null, name: '', pos: new THREE.Vector3(), dist: 0, trail: { on: 0, id: null, dir: new THREE.Vector3(0, 0, -1), len: 0 } };
   const point = { id: 'point', name: '', kind: 'point', u: new THREE.Vector3(), r: 0, found: false };
   const v = new THREE.Vector3(), w = new THREE.Vector3();
   const seen = new Float32Array(NL).fill(1);   // how much of each light shows (it fades when a world comes in front)
@@ -148,9 +151,10 @@ export function createGuide(U, F, places, radius = {}, balls = []) {
     }
     amount += (want - amount) * Math.min(1, dt * (want > amount ? 1.6 : 4));
     if (shown !== target && amount < 0.02) { shown = target; amount = 0; }
-    uGC.value.w = amount;
+    uGC.value.w = amount; state.trail.on = shown ? amount : 0; state.trail.id = shown ? shown.id : null;
     if (shown && amount > 0.004) {
       F.dirToGame(v.copy(shown.u).sub(pU)); const D = v.length(); v.multiplyScalar(1 / (D || 1));
+      state.trail.dir.copy(v); state.trail.len = Math.max(D - shown.r, 1);
       w.copy(P.pos).sub(camera.position);
       const c = shown === point ? [0.9, 0.95, 1] : colOf(shown);
       uGA.value.set(w.x, w.y, w.z, Math.max(D - shown.r, 1));

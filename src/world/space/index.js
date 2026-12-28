@@ -32,7 +32,8 @@ export function createSpace(ctx) {
   // nearest ring rocks (rocks.js)
   const balls = [...L.worlds, L.giant];
   const bodies = balls.map((B) => ({ x: B.c.x, y: B.c.y, z: B.c.z, r: B.r }));
-  const backdrop = createBackdrop(ctx, U, terrainTile(Q.tier > 1 ? 1 : 4));
+  const camUni = { uCR: { value: new THREE.Vector3() }, uCU: { value: new THREE.Vector3() }, uCF: { value: new THREE.Vector3() } };
+  const backdrop = createBackdrop({ Q, camU: camUni }, U, terrainTile(Q.tier > 1 ? 1 : 4));
   const stars = createStars(ctx, U, L);
   const big = createBodies(ctx, U, L);
   const rocks = createRocks(ctx, U, L, bodies, F);
@@ -183,6 +184,8 @@ export function createSpace(ctx) {
     // nearest world not visited yet. guide: what it leads to now, for the game's HUD: { id (null: nothing), name,
     // pos (live, the game's coordinates), dist (metres from the duck to its ground) }. Each of space.places also has
     // `hidden`: true while a world stands between the camera and it.
+    // guide.trail: the trail as drawn this frame: { on 0..1, id (where it leads now), dir (unit, the game's axes,
+    // from the duck), len (m, to that world's ground) }: for rings or anything else laid along it.
     guideTo: undefined, guide: guide.state,
     gravity: 1,   // how strongly a moon or a planet draws a flying duck that is near it (0: not at all)
     setFound(ids) { for (const p of places) if (ids && ids.includes(p.id)) p.found = true; },
@@ -282,6 +285,8 @@ export function createSpace(ctx) {
     // still where it was, a whole number of periods away from its own place (P.cam.pos, which the game did move).
     // Space is seen from where the camera belongs (what is drawn here only takes the camera's turn from its
     // matrix); without this every wrap flashed the moons and the giant 65 km out of place for one frame.
+    { const me = camera.matrixWorld.elements, th = Math.tan(camera.fov * Math.PI / 360);   // (the game has just updated the camera's matrix)
+      camUni.uCR.value.set(me[0], me[1], me[2]).multiplyScalar(th * camera.aspect); camUni.uCU.value.set(me[4], me[5], me[6]).multiplyScalar(th); camUni.uCF.value.set(-me[8], -me[9], -me[10]); }
     camU.copy(camera.position);
     if (P.cam && P.cam.pos) {
       const ex = P.cam.pos.x - camU.x, ez = P.cam.pos.z - camU.z, kx = Math.round(ex / EARTH_W), kz = Math.round(ez / EARTH_W);

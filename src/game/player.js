@@ -162,6 +162,10 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     P.boost = damp(P.boost, I.boost ? 1 : 0, I.boost ? 9 : 4, dt);
     P.rev = I.boost ? min(1, (P.rev || 0) + dt * P.pow.surge / 2.2) : max(0, (P.rev || 0) - dt / 0.6); // (the Time gem: the boost builds up twice as fast)
     const revK = P.rev * P.rev * (3 - 2 * P.rev);
+    // The rocket too builds up, over about 5 s, under the edge of space (0 to 4,700 km/h in 4 s near the ground felt
+    // like a jump cut); above 12 km the gears take over.
+    P.revJ = I.boost && P.mode === 'jet' ? min(1, (P.revJ || 0) + dt * P.pow.surge / 5) : max(0, (P.revJ || 0) - dt / 0.8);
+    const revJK = P.revJ * P.revJ * (3 - 2 * P.revJ);
     const C = P.cam;
 
     // The player chooses the vehicle (the game sets P.can from it): a mode that is no longer allowed ends here.
@@ -363,7 +367,8 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       if (!high) P.gear = 1;
       const gearK = P.gear > 1 ? max(1, min(pow(3, P.gear - 1), P.vmax / (sp[1] * gain))) : 1;
       const pw = P.mode === 'swim' ? P.pow.swim : 1; // (the Pressure gem)
-      const target = (boost ? (P.mode === 'swim' ? sp[0] + (sp[1] - sp[0]) * revK : sp[1] * gearK) : go ? sp[0] : flying && !P.hover ? sp[0] * 0.5 : 0) * gain * pw * (1 + 0.38 * min(P.surge, 1.5));
+      const jk = P.mode === 'jet' && !high ? 0.3 + 0.7 * revJK : 1;
+      const target = (boost ? (P.mode === 'swim' ? sp[0] + (sp[1] - sp[0]) * revK : sp[1] * gearK * jk) : go ? sp[0] : flying && !P.hover ? sp[0] * 0.5 : 0) * gain * pw * (1 + 0.38 * min(P.surge, 1.5));
       P.top = sp[1] * gain * gearK * pw;
       const capped = P.mode === 'jet' && (P.dry || high) && target > max(P.vmax, 120 * Sf);
       if (free) {
@@ -376,7 +381,7 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
         const k = brake ? 4.5 : capped ? 4 : boost ? 3.2 : go ? 2.6 : P.hover ? 3 : flying ? 0.9 : 1.5;
         vel.x = damp(vel.x, want.x, k, dt); vel.y = damp(vel.y, want.y, k, dt); vel.z = damp(vel.z, want.z, k, dt);
         // the kick: a boost answers at once, and the camera is left behind for a moment
-        if (boostStart && !brake) { const soft = P.mode === 'swim'; vel.addScaledVector(P.fwd, sp[1] * gain * (soft ? 0.04 : 0.3)); events.onBoost?.(); C.shake = soft ? 0.35 : 1; C.lag += soft ? 0.4 : 1.5; }
+        if (boostStart && !brake) { const soft = P.mode === 'swim'; vel.addScaledVector(P.fwd, sp[1] * gain * (soft ? 0.04 : P.mode === 'jet' && !high ? 0.08 : 0.3)); events.onBoost?.(); C.shake = soft ? 0.35 : 1; C.lag += soft ? 0.4 : 1.5; }
       }
       const y0 = pos.y; prev.copy(pos);
       pos.addScaledVector(vel, dt);

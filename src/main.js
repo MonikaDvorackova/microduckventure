@@ -130,6 +130,22 @@ async function boot() {
   }
   const goalAim = { s: 0 }, topAim = { s: 0 }, topV = new THREE.Vector3();
   const placeEls = new Map();
+  const HUD_IDS = ['toast', 'goal', 'gems', 'snd', 'menuBtn', 'shot', 'nest', 'sizeBtn', 'ride', 'look', 'jump', 'boost', 'gearTip', 'spd', 'stick'];
+  const hudBox = { t: -1, r: [] };
+  const hudRects = () => {
+    if (Math.abs(time - hudBox.t) < 0.5) return hudBox.r;
+    hudBox.t = time; hudBox.r.length = 0;
+    for (const id of HUD_IDS) {
+      const e = $(id); if (!e || !e.offsetParent) continue;
+      const b = e.getBoundingClientRect(); if (b.width < 2 || b.height < 2 || +getComputedStyle(e).opacity < 0.1) continue;
+      hudBox.r.push([b.left - 6, b.top - 6, b.right + 6, b.bottom + 6]);
+    }
+    return hudBox.r;
+  };
+  // a name's box (the arrow at px, py; the words to its right, or to its left with .l) against the HUD: the box it
+  // meets, or null
+  const onHud = (px, py, n, left) => { const x0 = left ? px - 16 - n * 6.6 : px - 9, x1 = left ? px + 9 : px + 16 + n * 6.6;
+    for (const b of hudRects()) if (x1 > b[0] && x0 < b[2] && py + 9 > b[1] && py - 10 < b[3]) return b; return null; };
   const placeEl = (p) => { let e = placeEls.get(p.id); if (!e) { e = document.createElement('div'); e.className = 'pl'; e.innerHTML = '<i></i><span></span>'; $('hud').appendChild(e); placeEls.set(p.id, e); } return e; };
   const onName = (n) => (/^the /i.test(n) ? n : /moon|giant|planet/i.test(n) ? 'the ' + n : n); // "the Ring Moon", "Snowball"
   const starItem = quest.items.find((q) => q.id === 'giant'), boatItem = quest.items.find((q) => q.id === 'boat'), reactorItem = quest.items.find((q) => q.id === 'reactor');
@@ -258,7 +274,12 @@ async function boot() {
     if (nest.here) {
       nestSay.owed = false; // (they are in front of the player)
       if (!nestSay.told && !menu && !$('toast').classList.contains('on')) { nestSay.told = true; toast('The Nest', (n === 1 ? '1 duckling lives here' : n + ' ducklings live here') + ' · one more for each thing you do', 4200); }
-    } else if (nestSay.owed && !menu && time - nestSay.last > 20) { nestSay.owed = false; nestSay.last = time; toastLater('A duckling hatched', 'On the Nest · ' + n + ' live there now', 3200); }
+    } else if (nestSay.owed && !menu && time - nestSay.last > 20) {
+      nestSay.owed = false; nestSay.last = time;
+      // the first time, say what the Nest is (a player who has never been to space does not know it)
+      const first = !save.nestTold && !(save.places || []).includes('nest'); if (first) save.nestTold = 1;
+      toastLater('A duckling hatched', first ? 'They live on the Nest, a small world in space · one more for each new thing you do' : 'On the Nest · ' + n + ' live there now', first ? 4800 : 3200);
+    }
   }
   // the test shortcut: on foot, 12 m from the middle of them, facing it
   function goNest() {
@@ -298,7 +319,19 @@ async function boot() {
   space.onSwallowed = () => { gems.give('mass'); };
   space.onTunnelEnd = () => { const h = quest.spots.home; player.place(h.x, h.z, 3000); player.setMode(P.can.jet ? 'jet' : 'fly'); P.vel.set(0, -40, 0); P.yaw = P.cam.yaw = 0; P.pitch = -0.5; P.cam.pitch = -0.5; P.gear = 1; P.hover = false; flash.v = 1.2; }; // (player.place puts the camera at z + 5: with yaw 0 that is behind the duck)
   // ---- postcards (src/game/postcard.js): the camera button, or C
-  const cardAt = new THREE.Vector3();
+  const cardAt = new THREE.Vector3(); let cardBeasts = [];
+  // the album: each creature well in the picture gets its small square photo on its row of the creatures' list
+  function album(canvas) {
+    const list = creatures.inView(camera, canvas.width, canvas.height), news = [];
+    for (const b of list) {
+      const side = clamp(b.ph * 1.7, 96, Math.min(canvas.width, canvas.height)), t = document.createElement('canvas'); t.width = t.height = 160;
+      const sx = clamp(b.px - side / 2, 0, canvas.width - side), sy = clamp(b.py - side / 2, 0, canvas.height - side);
+      t.getContext('2d').drawImage(canvas, sx, sy, side, side, 0, 0, 160, 160);
+      if (creatures.photo(b.c.id, t.toDataURL('image/jpeg', 0.72))) news.push(b.c);
+    }
+    if (news.length) setTimeout(() => toastLater(news.length > 1 ? news.length + ' new photos in your album' : news[0].name + ': a photo for your album', 'Menu · Creatures · ' + creatures.photos + ' of ' + creatures.total + ' photographed', 2800), 600);
+    return list.map((b) => b.c).filter((c, i, a) => a.indexOf(c) === i);
+  }
   const postcard = createPostcard({ touch: touchUI,
     // one more frame, sharp (the game may be running at fewer pixels) and without a flash, then the player's own again
     getPicture() {
@@ -307,6 +340,7 @@ async function boot() {
       try {
         st.pix = max(pix, 1.4e6); gl.resize(); gl.fx.flash = 0; gl.frame(scene, camera);
         c.width = st.W; c.height = st.H; c.getContext('2d').drawImage(renderer.domElement, 0, 0);
+        cardBeasts = album(c);
       } finally { st.pix = pix; gl.resize(); gl.fx.flash = flashWas; gl.frame(scene, camera); }
       return { canvas: c, x: clamp(cardAt.x * 0.5 + 0.5, 0, 1), y: clamp(0.5 - cardAt.y * 0.5, 0, 1) };
     },
@@ -317,7 +351,7 @@ async function boot() {
         : near(quest.spots.home, 250) && y < 400 ? 'the home island' : P.mode === 'boat' ? 'the open sea' : terrain(x, z) > 0 ? (P.mode === 'walk' ? 'the islands' : 'above the islands') : 'above the sea';
       const ride = P.mode === 'drive' ? (P.veh && P.veh.name) || 'Vehicle' : RIDES[{ walk: 0, swim: 1, boat: 2, fly: max(rideNow(), 3), jet: 4 }[P.mode] ?? 0].name; // (in the air: what the chooser says)
       const speed = P.speed > 2778 ? `${(P.speed / 1000).toFixed(P.speed < 99500 ? 1 : 0)} km/s` : `${round(P.speed * 3.6)} km/h`; // (as on the speed line)
-      return { place, lines: [ride, P.speed * 3.6 < 0.5 ? '' : speed, `${gems.count()} of ${GEMS.length} gems`, rings.total ? n(rings.total, 'ring') : '', featherN ? n(featherN, 'feather') : ''].filter(Boolean) };
+      return { place, lines: [ride, cardBeasts.length ? 'With ' + cardBeasts.map((c) => (/^[aeiou]/i.test(c.name) ? 'an ' : 'a ') + c.name.toLowerCase()).slice(0, 2).join(' and ') : '', P.speed * 3.6 < 0.5 ? '' : speed, `${gems.count()} of ${GEMS.length} gems`, rings.total ? n(rings.total, 'ring') : '', featherN ? n(featherN, 'feather') : ''].filter(Boolean) };
     } });
   const takeCard = () => { if (menu || inRoom) return; audio.chirp(); postcard.take(); };
   $('shot').onclick = () => { $('shot').blur(); takeCard(); };
@@ -328,7 +362,7 @@ async function boot() {
   showTricks();
   $('tricksBtn').onclick = () => { $('tricks').classList.add('on'); $('tricks').scrollTop = 0; }; $('tricksClose').onclick = () => $('tricks').classList.remove('on');
   addEventListener('keydown', (e) => { if (e.code === 'Escape') $('tricks').classList.remove('on'); });
-  const showCreatures = () => { const n = `${creatures.count} of ${creatures.total}`; $('creaturesBtn').textContent = 'Creatures · ' + n; $('creaturesBtn').style.display = creatures.count ? '' : 'none'; $('creaturesN').textContent = n; $('creaturesList').innerHTML = creatures.html(); };
+  const showCreatures = () => { const n = `${creatures.count} of ${creatures.total}`; $('creaturesBtn').textContent = 'Creatures · ' + n; $('creaturesBtn').style.display = creatures.count ? '' : 'none'; $('creaturesN').textContent = n + (creatures.photos ? ' · ' + creatures.photos + ' in your album' : ''); $('creaturesList').innerHTML = creatures.html(); };
   const creatures = createCreatures({ scene, P, save, store, on: { change: () => showCreatures(), first(c, n, total) { toastLater('New creature: ' + c.name, n + ' of ' + total + ' · ' + c.rarity + ' · the list is in the menu', 3000); } } });
   if (params.get('creatures') === 'all') for (const c of creatures.list) creatures.hit(c.id, true); // (tests: all of them seen, without the words)
   showCreatures();
@@ -854,7 +888,7 @@ async function boot() {
       if (!save.gems.time) { if (done >= 1) gems.give('time'); else if (done > 0.5 && !lap.said) { lap.said = 1; toast('Half a lap', 'Keep going: something waits at the end', 2600); } }
     } else if (lap.car) { lap.car = null; lap.pct = -1; }
     if (!homeSet && perf.n > 3) settleHome();
-    if (!away) { rings.update(dt, P, camera, qs.goal); spray.update(dt, P); ramps.update(dt, camera, P, env); }
+    if (!away) { rings.update(dt, P, camera, qs.goal, space.guide); spray.update(dt, P); ramps.update(dt, camera, P, env); }
     if (!away || P.sky) boat.update(dt, P, env, time); else boat.group.visible = false; // (the boat sails among the stars too)
     labRides.update(dt, camera, away); // FROM LAB (after the boat: the comet surf leans the boat the game has just placed)
 
@@ -929,21 +963,36 @@ async function boot() {
     if (space.places) {
       const showPl = !menu && (env.alt > 9000 || away);
       const gid = space.guide && space.guide.id, lab = [];
-      for (const p of space.places) {
+      if (goalAim.has && arrow.style.opacity !== '0') lab.push([goalAim.x, goalAim.y - 30], [goalAim.x, goalAim.y], [goalAim.x, goalAim.y + 30]);
+      const near = (px, py) => lab.some((q) => Math.abs(q[0] - px) < 150 && Math.abs(q[1] - py) < 18);
+      for (let pass = 0; pass < 2; pass++) for (const p of space.places) {
+        if ((p.id === gid) !== (pass === 0)) continue;
         const e = placeEl(p), nw = !p.found; // nw: not visited yet
         if (!showPl || (away && space.world.id === p.id) || (p.id === 'home' && qs.goal && qs.goal.id === 'home')) { if (e.on) { e.style.opacity = 0; e.on = false; } continue; }
         const behind = aim(p.pos, e), nx = aimX, ny = aimY;
         const on = !behind && Math.abs(nx) < 0.86 && Math.abs(ny) < 0.8, m = max(Math.abs(nx) / 0.86, Math.abs(ny) / 0.7, 1e-3), ex = on ? nx : nx / m, ey = on ? ny : ny / m;
-        const px = (ex * 0.5 + 0.5) * innerWidth, py = (-ey * 0.5 + 0.5) * innerHeight, d = max(0, p.pos.distanceTo(P.pos) - p.r);
+        const px = (ex * 0.5 + 0.5) * innerWidth, d = max(0, p.pos.distanceTo(P.pos) - p.r); let py = (-ey * 0.5 + 0.5) * innerHeight;
         // a world not visited yet shows its name on itself only: no arrow at the screen's edge, nothing when a world hides it
         // or when another name already stands there; the one the guide leads to always shows, with the arrow
-        if (nw && p.id !== gid && (!on || p.hidden || lab.some((q) => Math.abs(q[0] - px) < 150 && Math.abs(q[1] - py) < 18))) { if (e.on) { e.style.opacity = 0; e.on = false; } continue; }
+        if (p.id !== gid && ((nw && (!on || p.hidden)) || near(px, py))) { if (e.on) { e.style.opacity = 0; e.on = false; } continue; }
+        const crowd = p.id === gid && near(px, py);
         // nor on the duck itself (in the middle of the screen, a bit low): only the guide's target may stand there
         if (on && p.id !== gid && Math.abs(px - innerWidth / 2) < 150 && py > innerHeight * 0.3 && py < innerHeight * 0.9) { if (e.on) { e.style.opacity = 0; e.on = false; } continue; }
-        lab.push([px, py]);
         if (e.nw !== nw) { e.nw = nw; e.classList.toggle('nw', nw); }
+        const left = px > innerWidth * 0.6;
+        const base = `${p.name} · ${d < 1e6 ? round(d / 1000) + ' km' : (round(d / 1e5) * 100).toLocaleString('en-US') + ' km'}`;
+        const txt = base + (nw && p.id === gid && p.hint && !crowd ? ' · ' + p.hint : ''); // (the guide's target says what waits there)
+        { // on a HUD box: moved to the nearest free height (towards the middle of the screen, a few steps); none free,
+          // left out for now (a toast or the quest's arrow is there; it comes back when they go)
+          const b = onHud(px, py, txt.length, left);
+          if (b) {
+            const dir = py < innerHeight / 2 ? 1 : -1, y0 = dir > 0 ? b[3] + 12 : b[1] - 12; let ok = false;
+            for (let k = 0; k < 6; k++) { const y = y0 + dir * 26 * k; if (y > 10 && y < innerHeight - 10 && !onHud(px, y, txt.length, left) && !near(px, y)) { py = y; ok = true; break; } }
+            if (!ok) { if (e.on) { e.style.opacity = 0; e.on = false; } continue; } // (the star dust still shows the way)
+          }
+        }
+        lab.push([px, py]);
         e.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px)`; e.firstChild.style.transform = `rotate(${(on ? PI : atan2(nx, ny)).toFixed(3)}rad)`;
-        const txt = `${p.name} · ${d < 1e6 ? round(d / 1000) + ' km' : (round(d / 1e5) * 100).toLocaleString('en-US') + ' km'}${nw && p.id === gid && p.hint ? ' · ' + p.hint : ''}`, left = px > innerWidth * 0.6; // (the guide's target says what waits there)
         if (e.txt !== txt) { e.txt = txt; e.lastChild.textContent = txt; }
         if (e.left !== left) { e.left = left; e.classList.toggle('l', left); }
         if (!e.on) { e.style.opacity = 1; e.on = true; }

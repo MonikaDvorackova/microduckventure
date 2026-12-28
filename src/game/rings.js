@@ -48,7 +48,12 @@ void main() {
   float reach = vS.z > 1.5 ? .34 : vS.z > .5 ? exp(-d * .00035) : exp(-d * .014);
   // a ring grazed at its rim passes right in front of the lens: it fades there instead of flashing the screen white
   float lens = ss(.15, .8, d / vRad);
-  fragColor = vec4(col * glow * reach * vS.w * lens * (vS.z > .5 ? 2.2 : 3.2), 0.);
+  // fewer rings at once: the far trails fade (the next ring of each keeps most of its light, it is the invitation),
+  // and a ring behind the buttons at the top corners is dimmed (one sat right over Customize)
+  float fade = vS.z > 1.5 ? 1. : mix(ss(vRad * 150., vRad * 60., d), 1., vS.y * .7);
+  vec2 sc = gl_FragCoord.xy * uRes.zw;
+  float hud = 1. - .7 * ss(.83, .9, sc.y) * max(ss(.3, .22, sc.x), ss(.66, .74, sc.x));
+  fragColor = vec4(col * glow * reach * vS.w * lens * fade * hud * (vS.z > .5 ? 2.2 : 3.2), 0.);
 }`;
 
 const PENTA = [0, 2, 4, 7, 9];
@@ -65,7 +70,10 @@ export function createRings({ scene, Q, on = {} }) {
   ];
   let canBoat = false, wasBoat = false;
   const STAR = { n: 20, rad: 520, sky: 2, fixed: true, step: 6000 }; // the trail to the star, built once the star is known
-  const NT = FAM.reduce((a, f) => a + f.side * f.side, 0) + 1, MAXR = 20, CAP = NT * MAXR;
+  // the trail along the space guide's star dust, to the nearest world not visited: rings to thread on the way if you
+  // like, an invitation only (nothing pulls or turns the duck: a ring's surge pushes along the duck's own nose)
+  const GUIDE = { n: 12, rad: 460, sky: 2, fixed: true, step: 6000 };
+  const NT = FAM.reduce((a, f) => a + f.side * f.side, 0) + 2, MAXR = 20, CAP = NT * MAXR;
   const geo = new THREE.InstancedBufferGeometry(), torus = new THREE.TorusGeometry(1, 0.062, tier > 1 ? 5 : 8, tier > 1 ? 24 : 40);
   geo.index = torus.index; geo.setAttribute('position', torus.attributes.position); geo.setAttribute('normal', torus.attributes.normal);
   const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(CAP * 12), 12); buf.setUsage(THREE.DynamicDrawUsage);
@@ -84,6 +92,8 @@ export function createRings({ scene, Q, on = {} }) {
   }
   const star = { f: STAR, i: base++, on: false, left: 0, cx: 0, cy: 0, cz: 0, got: new Uint8Array(MAXR), fixed: true, built: false, armed: true };
   trails.push(star);
+  const gtr = { f: GUIDE, i: base++, on: false, left: 0, cx: 0, cy: 0, cz: 0, got: new Uint8Array(MAXR), fixed: true, built: false, armed: true, id: null };
+  trails.push(gtr);
   let dirty = false, combo = 0, comboT = 0, total = 0;
   const last = new THREE.Vector3(); let hasLast = false;
 
@@ -128,10 +138,38 @@ export function createRings({ scene, Q, on = {} }) {
     t.cx = x0 + dx * 0.5; t.cy = y0 + dy * 0.5; t.cz = z0 + dz * 0.5; t.on = true; t.left = f.n; t.got.fill(0); t.built = true; dirty = true;
   }
   function hideStar() { if (!star.built) return; for (let i = 0; i < STAR.n; i++) a[(star.i * MAXR + i) * 12 + 11] = 0; star.on = false; star.built = false; dirty = true; }
+  // the guide's trail: from a few km ahead of the duck, on the line to the target world, stopping short of its
+  // ground (r: the world's radius, m). Rings spaced evenly, bigger towards the world.
+  const gv = new THREE.Vector3();
+  function buildGuide(from, to, r, id) {
+    const t = gtr, f = GUIDE, dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z, L = hypot(dx, dy, dz);
+    const s0 = min(4000, 0.1 * L), s1 = L - r - max(3000, 0.06 * L);
+    if (!(L > 1) || s1 - s0 < 20000) { hideGuide(); return; }
+    const n = min(f.n, max(4, floor((s1 - s0) / 12000)));
+    for (let i = 0; i < MAXR; i++) a[(t.i * MAXR + i) * 12 + 11] = 0;
+    for (let i = 0; i < n; i++) {
+      const k = (s0 + (s1 - s0) * (n > 1 ? i / (n - 1) : 0)) / L, o = (t.i * MAXR + i) * 12;
+      a[o] = from.x + dx * k; a[o + 1] = from.y + dy * k; a[o + 2] = from.z + dz * k; a[o + 3] = f.rad * (0.8 + 0.5 * i / max(n - 1, 1));
+      a[o + 4] = dx / L; a[o + 5] = dy / L; a[o + 6] = dz / L; a[o + 7] = 0; a[o + 8] = i / max(n - 1, 1); a[o + 9] = 0; a[o + 10] = 2; a[o + 11] = 1;
+    }
+    f.n = n; f.step = (s1 - s0) / max(n - 1, 1);
+    const o0 = t.i * MAXR * 12, o1 = (t.i * MAXR + n - 1) * 12;
+    on.starTrail?.(a[o0], a[o0 + 1], a[o0 + 2], a[o1], a[o1 + 1], a[o1 + 2], f.rad * 3);
+    t.cx = (a[o0] + a[o1]) / 2; t.cy = (a[o0 + 1] + a[o1 + 1]) / 2; t.cz = (a[o0 + 2] + a[o1 + 2]) / 2;
+    t.on = true; t.left = n; t.got.fill(0); t.built = true; t.id = id; dirty = true;
+  }
+  function hideGuide() { if (!gtr.built) return; for (let i = 0; i < MAXR; i++) a[(gtr.i * MAXR + i) * 12 + 11] = 0; gtr.on = false; gtr.built = false; gtr.id = null; dirty = true; }
 
-  // goal: the quest's current item ({ id, pos }) or null
-  function update(dt, P, camera, goalItem) {
+  // goal: the quest's current item ({ id, pos }) or null; guide: the space guide's target ({ id, pos, dist }, the
+  // game's coordinates) or null
+  function update(dt, P, camera, goalItem, guide) {
     const goal = goalItem ? goalItem.pos : null;
+    const tr = guide && guide.trail, gid = tr ? (tr.on > 0.5 && tr.id !== 'point' ? tr.id : null) : guide && guide.id !== 'point' ? guide.id : null;
+    if (!(guide && guide.id) || star.built || P.pos.y < 17000) { hideGuide(); gtr.armed = true; }
+    else if (gid && ((gtr.armed && P.pos.y > 18000) || (gtr.built && gtr.id !== gid))) {
+      const r = max(gv.copy(guide.pos).sub(P.pos).length() - (guide.dist || 0), 0);
+      buildGuide(P.pos, guide.pos, r, gid); gtr.armed = false;
+    }
     const show = P.size < 1.5 && (P.can.swim || P.can.fly);
     // the star trail is laid once, from where the duck leaves the air (18 km up), along the line to the star;
     // it is laid again each time the duck comes back up from below 17 km
@@ -201,11 +239,16 @@ export function createRings({ scene, Q, on = {} }) {
       for (let i = 0; i < STAR.n; i++) { const o = (star.i * MAXR + i) * 12; wv.set(a[o], a[o + 1], a[o + 2]).applyQuaternion(q).add(t); a[o] = wv.x; a[o + 1] = wv.y; a[o + 2] = wv.z; wv.set(a[o + 4], a[o + 5], a[o + 6]).applyQuaternion(q); a[o + 4] = wv.x; a[o + 5] = wv.y; a[o + 6] = wv.z; }
       wv.set(star.cx, star.cy, star.cz).applyQuaternion(q).add(t); star.cx = wv.x; star.cy = wv.y; star.cz = wv.z; dirty = true;
     }
+    if (gtr.built) {
+      for (let i = 0; i < GUIDE.n; i++) { const o = (gtr.i * MAXR + i) * 12; wv.set(a[o], a[o + 1], a[o + 2]).applyQuaternion(q).add(t); a[o] = wv.x; a[o + 1] = wv.y; a[o + 2] = wv.z; wv.set(a[o + 4], a[o + 5], a[o + 6]).applyQuaternion(q); a[o + 4] = wv.x; a[o + 5] = wv.y; a[o + 6] = wv.z; }
+      wv.set(gtr.cx, gtr.cy, gtr.cz).applyQuaternion(q).add(t); gtr.cx = wv.x; gtr.cy = wv.y; gtr.cz = wv.z; dirty = true;
+    }
     last.applyQuaternion(q).add(t);
     for (const tr of trails) if (!tr.fixed) { tr.kx = 1 << 30; if (tr.on) { tr.on = false; for (let i = 0; i < MAXR; i++) a[(tr.i * MAXR + i) * 12 + 11] = 0; dirty = true; } } // the sea's and the sky's trails are laid again where they belong
   }
   function shift(dx, dz) {
     if (star.built) { for (let i = 0; i < STAR.n; i++) { const o = (star.i * MAXR + i) * 12; a[o] += dx; a[o + 2] += dz; } star.cx += dx; star.cz += dz; dirty = true; }
+    if (gtr.built) { for (let i = 0; i < GUIDE.n; i++) { const o = (gtr.i * MAXR + i) * 12; a[o] += dx; a[o + 2] += dz; } gtr.cx += dx; gtr.cz += dz; dirty = true; }
     last.x += dx; last.z += dz;
   }
   return { mesh, update, shift, warped, trails, nearestAhead, note: (i) => 523.25 * Math.pow(2, (PENTA[(i - 1) % 5] + 12 * floor((i - 1) / 5)) / 12), get total() { return total; }, set total(v) { total = v; } };

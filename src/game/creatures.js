@@ -280,7 +280,41 @@ export function createCreatures({ scene, P, save, store, on = {} }) {
     got[id] = 1; store(save); on.change?.(); if (!quiet) on.first?.(c, count(), N); return true;
   }
   const TICK = '<b><svg viewBox="0 0 24 24"><path d="M5.5 12.5l4.5 4.5 8.5-10"/></svg></b>';
-  const html = () => CREATURES.map((c) => `<div class="trick${done(c.id) ? ' on' : ''}"><i><svg viewBox="0 0 24 24"><path d="${c.icon}"/></svg>${done(c.id) ? TICK : ''}</i><span><strong>${c.name} <em class="${c.rarity}">${c.rarity}</em></strong><small>${c.how}</small></span></div>`).join('');
+
+  save.album ||= {};
+  const ALBUM = 'duckventure-album'; let thumbs = {};
+  try { thumbs = JSON.parse(localStorage.getItem(ALBUM) || '{}') || {}; } catch { thumbs = {}; }
+  const pic = (id) => (save.album[id] && thumbs[id]) || '';
+  function photo(id, url) {
+    const c = CREATURES.find((e) => e.id === id); if (!c) return false;
+    const first = !save.album[id]; save.album[id] = 1; hit(id, true); if (url) thumbs[id] = url;
+    try { localStorage.setItem(ALBUM, JSON.stringify(thumbs)); } catch { /* full: the flag is kept, the picture is not */ }
+    store(save); on.change?.(); return first;
+  }
+  // the creatures standing well in a picture: in front, inside the frame, at least 6 % of its height tall, and not
+  // behind the ground (five points along the line of sight)
+  const TALL = { rabbit: 1, sheep: 1.2, crab: 0.6, stag: 3, penguin: 1.4, walrus: 1.6, yeti: 3.4, camel: 2.6, lizard: 0.4, fennec: 1.2 };
+  const pa = new THREE.Vector3(), pb = new THREE.Vector3();
+  function inView(camera, W, H) {
+    const out = [], cp = camera.position;
+    for (const o of pool) {
+      if (!o.on || !group.visible) continue;
+      const tall = (TALL[o.c.id] || 1) * o.c.size, dx = deltaW(o.x - cp.x), dz = deltaW(o.z - cp.z), x = cp.x + dx, z = cp.z + dz;
+      if (hypot(dx, dz) > 140) continue;
+      pa.set(x, o.y, z).project(camera); pb.set(x, o.y + tall, z).project(camera);
+      if (pa.z > 1 || pb.z > 1 || pa.z < -1) continue;
+      const px = (pa.x * 0.5 + 0.5) * W, py0 = (0.5 - pa.y * 0.5) * H, py1 = (0.5 - pb.y * 0.5) * H, ph = py0 - py1;
+      if (ph < H * 0.06 || px < W * 0.03 || px > W * 0.97 || py1 < 0 || py0 > H * 1.02) continue;
+      let hid = false; const my = o.y + tall * 0.6;
+      for (let k = 1; k <= 5 && !hid; k++) { const f = k / 6, sx = cp.x + dx * f, sz = cp.z + dz * f, sy = cp.y + (my - cp.y) * f; if (terrain(sx, sz) > sy + 0.2) hid = true; }
+      if (!hid) out.push({ c: o.c, px, py: (py0 + py1) / 2, ph });
+    }
+    return out;
+  }
+  const html = () => CREATURES.map((c) => { const p = pic(c.id), seen = done(c.id);
+    const icon = p ? `<i class="ph${c.rarity === 'rare' ? ' gold' : ''}" style="background-image:url(${p})">${TICK}</i>` : `<i><svg viewBox="0 0 24 24"><path d="${c.icon}"/></svg>${seen ? TICK : ''}</i>`;
+    const how = p ? 'In your album · ' + c.how : seen ? c.how + ' · Its photo: the camera button while it is in sight' : c.how;
+    return `<div class="trick${seen ? ' on' : ''}">${icon}<span><strong>${c.name} <em class="${c.rarity}">${c.rarity}</em></strong><small>${how}</small></span></div>`; }).join('');
 
   // ---- the cells around the duck, and the pool
   const cells = Array.from({ length: GRID * GRID }, () => ({ k: -1, x: 0, z: 0, n: 0, cx: 1e9, cz: 1e9, live: 0 }));
@@ -393,5 +427,5 @@ export function createCreatures({ scene, P, save, store, on = {} }) {
     }
     return best;
   }
-  return { list: CREATURES, done, hit, html, update, nearest, group, mesh, pool, tris: src.map((a) => a.length / FL / 3), uniforms, get live() { return live; }, get count() { return count(); }, get total() { return N; } };
+  return { list: CREATURES, done, hit, html, photo, inView, get photos() { return CREATURES.reduce((n, c) => n + (save.album[c.id] ? 1 : 0), 0); }, update, nearest, group, mesh, pool, tris: src.map((a) => a.length / FL / 3), uniforms, get live() { return live; }, get count() { return count(); }, get total() { return N; } };
 }

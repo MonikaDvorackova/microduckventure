@@ -8,7 +8,7 @@ ${GLSL_COMMON}${SPACE_GLSL}
 in vec4 iA;   // start as seen from the camera, half width there (kind 2: a direction in the universe's sky)
 in vec4 iB;   // end, half width there
 in vec4 iC;   // colour, kind (0 comet, 1 pillar, 2 a line among the stars) + a random number
-out vec2 vUv; flat out vec4 vC; flat out vec3 vK;
+out vec2 vUv; flat out vec4 vC; flat out vec3 vK; out vec3 vD;
 void main() {
   vec2 q = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
   vec3 a = iA.xyz, b = iB.xyz; float wa = iA.w, wb = iB.w, k = 1.;
@@ -20,13 +20,14 @@ void main() {
   vec3 p = mix(a, b, q.y), ax = b - a;
   vec3 wp = p + normalize(cross(ax, p) + vec3(1e-6)) * ((q.x * 2. - 1.) * mix(wa, wb, q.y));
   vec4 c = projectionMatrix * vec4(mat3(viewMatrix) * (wp * k), 1.);
-  c.z = min(c.z, c.w * .999999);
-  gl_Position = c;
+  // (the lines among the stars lie on the sky itself, like the stars: behind every world, however far)
+  c.z = iC.w >= 2. ? c.w : min(c.z, c.w * .999999);
+  gl_Position = c; vD = wp;
   vUv = q; vC = iC; vK = vec3(length(ax) / max(wa, 1.) * 2., wb / max(wa, 1.) * 2., fract(iC.w));
 }`;
 const FRAG = /* glsl */`
 ${GLSL_COMMON}${SPACE_GLSL}${OUT}
-in vec2 vUv; flat in vec4 vC; flat in vec3 vK;
+in vec2 vUv; flat in vec4 vC; flat in vec3 vK; in vec3 vD;
 void main() {
   float u = clamp(vUv.x, 0., 1.) * 2. - 1., v = clamp(vUv.y, 0., 1.), I = 0.; vec3 col = vC.rgb;
   if (vC.w < 1.) {
@@ -44,7 +45,12 @@ void main() {
     // pillar: brightest at its foot, with light running up it
     I = exp(-u * u * 7.) * pow(max(1. - v, 0.), 1.6) * (.65 + .35 * sin(v * 36. - uTime * 3.)) * ss(0., .01, v);
     I += exp(-u * u * 90.) * (1. - v) * 2.5;
-  } else I = (1. - u * u) * ss(0., .08, v) * ss(1., .92, v) * ss(.6, 1., uSp.z);
+  } else {
+    // hidden by the Earth, as the stars are (stars.js): the Earth's ball has no place in the depth buffer
+    float R = uBall.x, H = uBall.y + R, dy = -dot(normalize(vD), uEarth.xyz);
+    float vis = dy >= 0. ? 1. : ss(0., 16., H * sqrt(max(1. - dy * dy, 0.)) - R);
+    I = (1. - u * u) * ss(0., .08, v) * ss(1., .92, v) * ss(.6, 1., uSp.z) * vis;
+  }
   fragColor = vec4(min(col * I * uSp.w, vec3(30.)), 0.);
 }`;
 

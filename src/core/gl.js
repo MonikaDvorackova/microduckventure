@@ -235,7 +235,7 @@ export function createGL(canvas, Q) {
   // Computer: High 2560 x 1440, Medium 1920 x 1080, Low 1280 x 720; phone: 1600 x 900, 1600 x 900, 960 x 540.
   const TI = min(max(Q.tier | 0, 0), 2), PIXMAX = Q.mob ? [1600 * 900, 1600 * 900, 960 * 540][TI] : [2560 * 1440, 1920 * 1080, 1280 * 720][TI], PIXMIN = Q.mob ? 22e4 : 4e5, DETMIN = 0.45;
   const st = { W: 0, H: 0, DW: 0, DH: 0, pix: min(PIXMAX, +Q.saved[1] || (Q.tier > 1 ? 41e4 : Q.mob ? 1280 * 720 : PIXMAX)), det: +Q.saved[2] || 1, fixed: false };
-  let dynN = 0, dynT = 0, dynBad = 0, dynOk = 0, dynWait = 3, dynLong = 0, dynCool = 0, dynMiss = 0;
+  let dynN = 0, dynT = 0, dynBad = 0, dynOk = 0, dynWait = 3, dynLong = 0, dynCool = 0, dynMiss = 0, dynFast = null;
   let sceneRT = null, raysRT = null, bloom = [];
   const NB = Q.tier > 1 ? 4 : 5;
   const mRays = mat(F_RAYS(Q.RAYN), { ...G, tDepth: { value: null }, uCR: { value: new THREE.Vector3() }, uCU: { value: new THREE.Vector3() }, uCF: { value: new THREE.Vector3() }, uNF: { value: new THREE.Vector2(0.2, 500) }, uRays: { value: 0.54 } });
@@ -272,6 +272,7 @@ export function createGL(canvas, Q) {
   // 0.9 ms under the 17.6 ms line, and a busy computer's jitter around it took the picture down to its floor.
   function adapt(dtr, fast, step = 0) {
     if (st.fixed || dtr >= 1e3) return;
+    if (fast !== dynFast) { dynFast = fast; dynN = dynMiss = dynBad = 0; dynT = -1500; dynLong = 0; }
     if (dynCool > 0) { dynCool -= dtr; return; }
     if (dtr > 60 && ++dynLong < 4) return;
     if (step && dtr > step * 1.4 && dynT >= 0) dynMiss++;

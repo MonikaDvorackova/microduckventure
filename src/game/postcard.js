@@ -126,7 +126,7 @@ export function createPostcard({ getPicture, getFacts, touch, link = GAME_LINK }
   async function take() {
     if (isOpen()) return;
     let file, facts;
-    try { facts = getFacts(); file = fileOf(compose(getPicture(), facts, link)); } catch (e) { console.warn('no postcard', e); return; }
+    try { const pic = getPicture(); facts = getFacts(); file = fileOf(compose(pic, facts, link)); } catch (e) { console.warn('no postcard', e); return; } // (the picture first: the facts name what is in it)
     try {
       if (touch() && navigator.canShare && navigator.canShare({ files: [file] })) {
         const text = `Greetings from ${facts.place}! Come and play Duckventure:`, all = { files: [file], text, url: link };
