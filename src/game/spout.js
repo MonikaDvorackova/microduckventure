@@ -47,7 +47,8 @@ void main() {
   // streaks that twist up the column and turn with it
   float u = a / 6.2831853 * 9. + h * .035 - uT * 1.9;
   float s = vn(vec2(u, h * .045 - uT * .8)) * .65 + vn(vec2(u * 2.7, h * .12 - uT * 2.3)) * .35;
-  float edge = clamp(1. - abs(dot(normalize(vN), rd)), 0., 1.);
+  float edge = clamp(1. - abs(dot(normalize(vN), rd)), 0., 1.);          // thicker at the silhouette: it reads as a tube
+  // (clamped: the dot of two unit vectors can round past 1, and pow() of a negative is NaN on Metal)
   float al = (.42 + .55 * pow(edge, 1.3) * (1. - uIn)) * (.55 + .75 * s);
   if (uSkirt > .5) { // spray: puffs that boil up and out, not a sheet
     float q = vn(vec2(a / 6.2831853 * 14. - uT * .9, h * .16 - uT * 1.7)) * .6 + vn(vec2(a / 6.2831853 * 31. + uT * .5, h * .4 - uT * 2.9)) * .4;
