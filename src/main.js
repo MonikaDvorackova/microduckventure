@@ -542,8 +542,9 @@ async function boot() {
     P.frozen = 0.5; if (saves.mine()) slots.tick();
   }
 
-  // ---- input
-  const input = createInput(canvas, { onGesture: () => { if (soundOn) audio.start(); }, onKey: (c) => { if (c === 'KeyM') toggleSound(); if (c === 'KeyH') hudStats = !hudStats; if (c === 'Escape') ui(true); if (c === 'KeyN') enterRoom(); if (c === 'KeyG') toggleSize(); if (c === 'KeyI') toggleInv(true); if (c === 'KeyF') fullScreen(); if (c === 'KeyT') { ui(true); panel('tests', true); } if (c === 'Digit6') summonCar(); if (c.length === 6 && c.startsWith('Digit') && +c[5] >= 1 && +c[5] <= 5) setRide(0, +c[5] - 1);
+  let escPanel = false;
+  addEventListener('keydown', (e) => { if (e.code === 'Escape') escPanel = !!document.querySelector('.panel.on, #tricks.on'); }, true);
+  const input = createInput(canvas, { onGesture: () => { if (soundOn) audio.start(); }, onKey: (c) => { if (c === 'KeyM') toggleSound(); if (c === 'KeyH') hudStats = !hudStats; if (c === 'Escape') { if (menu && played && !escPanel && !inRoom) $('go').click(); else ui(true); } if (c === 'KeyN') enterRoom(); if (c === 'KeyG') toggleSize(); if (c === 'KeyI') toggleInv(true); if (c === 'KeyF') fullScreen(); if (c === 'KeyT') { ui(true); panel('tests', true); } if (c === 'Digit6') summonCar(); if (c.length === 6 && c.startsWith('Digit') && +c[5] >= 1 && +c[5] <= 5) setRide(0, +c[5] - 1);
     if (c === 'KeyQ') setRide(-1); if (c === 'KeyE') setRide(1); } });
   const lookBtn = $('look'), eye = { key: false, keyT: 0, moved: false, home: false, id: -1, x: 0, y: 0, far: 0, t0: 0, told: false };
   const eyeOff = () => Math.abs(P.cam.fx.yaw) > 0.02 || Math.abs(P.cam.fx.pitch) > 0.02;
