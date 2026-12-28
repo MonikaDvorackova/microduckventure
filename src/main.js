@@ -1037,7 +1037,9 @@ async function boot() {
   tricks.add({ id: 'spout', name: 'Waterspout', how: 'Boat: sail into the waterspout under the storm cloud' });
   tricks.add({ id: 'comet', name: 'Comet surf', how: 'Space: with the boat found, fly into a comet\'s tail' });
   tricks.add({ id: 'meteor', name: 'Falling star', how: 'Boat: take it in space, come down to 12 km and let it fall to the sea' });
-  { const a = labRides.spout.on.lift, b = labRides.surf.on.start; labRides.spout.on.lift = () => { a(); tricks.hit('spout'); }; labRides.surf.on.start = () => { b(); tricks.hit('comet'); }; }
+  tricks.add({ id: 'stormshot', name: 'Storm shot', how: 'Boat: at the top of the waterspout, push up and hop: it shoots you into the storm cloud' });
+  { const a = labRides.spout.on.lift, b = labRides.surf.on.start, c = labRides.spout.on.cloud; labRides.spout.on.lift = () => { a(); tricks.hit('spout'); }; labRides.surf.on.start = () => { b(); tricks.hit('comet'); };
+    labRides.spout.on.cloud = () => { c && c(); tricks.hit('stormshot'); }; }
   window.DV = { labRides, P, player, gl, Q, camera, scene, duck, quest, rings, spray, boat, ramps, gems, tricks, creatures, ducklings, nest, lap, storm, pitLift, PIT, go, summonCar, toggleSize, TO, get wraps() { return wraps; }, get warps() { return warps; }, sea, life, sky, land, space, env, audio, auto, perf, give, save, slots, snap, renderer, enterRoom, exitRoom, ui, G, terrain, saves,
     reset() { store({}); location.reload(); }, start, pilot: params.has('pilot'),
     pause(v) { paused = v; }, step(dt) { window.__fixedDt = dt; frame(performance.now()); }, input,

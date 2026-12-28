@@ -99,7 +99,9 @@ uniform sampler2D t; uniform vec2 e;
 // a NaN or Inf texel (one bad pixel of any scene shader) would be smeared by the chain into a black square: dropped
 // here with a bit test (an all-ones exponent), which no fast-math compiler can fold away as it may isnan()
 bool bad(vec3 c) { return any(equal(floatBitsToUint(c) & uvec3(0x7f800000u), uvec3(0x7f800000u))); }
-vec4 kar(vec3 c) { if (bad(c)) return vec4(0.); c = min(c, vec3(24.)); float w = 1. / (1. + max(c.r, max(c.g, c.b))); return vec4(c * w, w); }
+// and a negative colour (alpha over 1 under premultiplied blending makes one) is clamped to 0: with its largest
+// channel at -1 or below, 1 / (1 + max) is infinite or negative and the chain made a NaN square from finite pixels
+vec4 kar(vec3 c) { if (bad(c)) return vec4(0.); c = clamp(c, vec3(0.), vec3(24.)); float w = 1. / (1. + max(c.r, max(c.g, c.b))); return vec4(c * w, w); }
 void main() {
   vec4 m = kar(texture(t, vUv + e * vec2(-1., -1.)).rgb) + kar(texture(t, vUv + e * vec2(1., -1.)).rgb)
          + kar(texture(t, vUv + e * vec2(-1., 1.)).rgb) + kar(texture(t, vUv + e * vec2(1., 1.)).rgb);
