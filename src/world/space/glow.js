@@ -91,8 +91,9 @@ export function createGlow(ctx, U, L) {
     const o = 36, h = U.uHome.value, R = 0.5 / G.uCurve.value, dx = h.x, dz = h.z, d2 = dx * dx + dz * dz;
     const k = camY > 0 && d2 < R * R * 0.9 ? beacon * cover * h.w : 0, drop = k ? R - Math.sqrt(R * R - d2) : 0, len = 26 * KM;
     const nx = dx / R, nz = dz / R, ny = (R - drop) / R, y0 = -drop - camY;
-    a[o] = dx; a[o + 1] = y0; a[o + 2] = dz; a[o + 3] = 0.9 * KM;
-    a[o + 4] = dx + nx * len; a[o + 5] = y0 + ny * len; a[o + 6] = dz + nz * len; a[o + 7] = 0.25 * KM;
+    F.dirToGame(p.set(dx, y0, dz)); F.dirToGame(d.set(dx + nx * len, y0 + ny * len, dz + nz * len));
+    a[o] = p.x; a[o + 1] = p.y; a[o + 2] = p.z; a[o + 3] = 0.9 * KM;
+    a[o + 4] = d.x; a[o + 5] = d.y; a[o + 6] = d.z; a[o + 7] = 0.25 * KM;
     a[o + 8] = 0.5 * k; a[o + 9] = 1.0 * k; a[o + 10] = 0.42 * k; a[o + 11] = 1.5;
     buf.needsUpdate = true;
   }
