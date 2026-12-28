@@ -165,6 +165,7 @@ export function createRocks({ Q }, U, L, bodies, F) {
   const gsolid = []; for (let i = 0; i < NG; i++) { const b = { x: 0, y: -1e9, z: 0, r: 0 }; gsolid.push(b); bodies.push(b); }
   const gD = new Float32Array(NG), QP4 = Math.PI / 4;
   // one size of stones: cell (metres), how many cells hold one (of 256), within `reach` metres of (lx, ly, lz), a place counted from the world's centre
+  const BOULDER = (a, b) => (b > 0.985 ? 14 + 16 * a : 2.4 + 9 * a * a * a);
   function scatter(wd, lx, ly, lz, level, cell, dens, reach, size) {
     const r = wd.r, K = Math.max(2, Math.round(1.5708 * r / cell)), cw = 2 / K, h = 0.2775 * r * cw, R = Math.ceil(reach / h), seen = ST.seen;
     const il = 1 / Math.sqrt(lx * lx + ly * ly + lz * lz), nx = lx * il, ny = ly * il, nz = lz * il;
@@ -185,6 +186,8 @@ export function createRocks({ Q }, U, L, bodies, F) {
       let mx, my, mz; if (f < 2) { mx = f ? -1 : 1; my = tu; mz = tv; } else if (f < 4) { mx = tu; my = f === 3 ? -1 : 1; mz = tv; } else { mx = tu; my = tv; mz = f === 5 ? -1 : 1; }
       l = 1 / Math.sqrt(mx * mx + my * my + mz * mz); mx *= l; my *= l; mz *= l;
       const rad = size(a3, a1);
+      // none on a rail (wd.railN: the plane of a rail that goes round the world, index.js)
+      if (wd.railN && Math.abs(mx * wd.railN.x + my * wd.railN.y + mz * wd.railN.z) * r < rad + 3.5) continue;
       // not in a hollow, nor on its lip
       let free = true;
       for (let q = 0; q < 2 && free; q++) { const H = hollowAt(mx, my, mz, r, wd.lat, q); if (H && Math.hypot(mx - H.mx, my - H.my, mz - H.mz) * r < H.a * 1.12 + rad) free = false; }
@@ -204,7 +207,16 @@ export function createRocks({ Q }, U, L, bodies, F) {
     if (ST.wd === wd && Math.hypot(lx - ST.ax, ly - ST.ay, lz - ST.az) < 12) return;
     ST.wd = wd; ST.ax = lx; ST.ay = ly; ST.az = lz; ST.n = 0; ST.seen.clear();
     scatter(wd, lx, ly, lz, 1, 6, 150, 60, (a, b) => 0.12 + 0.36 * a * a);                                  // pebbles, round the duck
-    scatter(wd, lx, ly, lz, 0, 46, 105, 560, (a, b) => (b > 0.985 ? 14 + 16 * a : 2.4 + 9 * a * a * a));    // boulders
+    scatter(wd, lx, ly, lz, 0, 46, 105, 560, BOULDER);    // boulders
+  }
+  // the boulders within `reach` metres of a place on wd's ground (lx.. counted from its centre), as [x, y, z,
+  // radius] counted from the world's centre. For placing things: call it before the first frame only.
+  function bouldersNear(wd, lx, ly, lz, reach) {
+    ST.n = 0; ST.seen.clear();
+    scatter(wd, lx, ly, lz, 0, 46, 105, reach, BOULDER);
+    const out = [], c = wd.c; for (let i = 0; i < ST.n; i++) out.push([ST.pos[i * 4] - c.x, ST.pos[i * 4 + 1] - c.y, ST.pos[i * 4 + 2] - c.z, ST.pos[i * 4 + 3]]);
+    ST.n = 0; ST.wd = null; ST.ax = 1e30; ST.seen.clear();
+    return out;
   }
 
   let cx = 0, cy = 0, cz = 0, fx = 0, fy = 0, fz = 0, cosH = 0, px = 0, py = 0, pz = 0, shown = 0, tris = 0, rev = 0;
@@ -300,5 +312,5 @@ export function createRocks({ Q }, U, L, bodies, F) {
     for (let j = 0; j < NK; j++) { const b = near[j]; if (b.r > 0) { tv.set(b.x, b.y, b.z).applyQuaternion(dq).add(dt); b.x = tv.x; b.y = tv.y; b.z = tv.z; } }
     for (let j = 0; j < NG; j++) { const b = gsolid[j]; if (b.r > 0) { tv.set(b.x, b.y, b.z).applyQuaternion(dq).add(dt); b.x = tv.x; b.y = tv.y; b.z = tv.z; } }
   }
-  return { meshes, update, warm, warped, clearLane, stats: () => ({ shown, tris }), calls: NV * NL };
+  return { meshes, update, warm, warped, clearLane, bouldersNear, stats: () => ({ shown, tris }), calls: NV * NL };
 }

@@ -82,6 +82,9 @@ uniform vec4 uGlow;     // rgb, strength: cracks and the floor of hollows shine 
 uniform vec4 uAir;      // rgb, strength: a thin shell of air
 uniform vec4 uLook;     // x = stripes along the latitudes, y = how many, z = gloss, w = painted craters
 uniform vec4 uFloor;    // rgb = what the floor of a hollow does to the ground's colour
+uniform vec4 uCars[4];  // vehicles standing on the ground (vehicles.js): centre in the game's coordinates, radius of the shadow
+uniform vec4 uLamp;     // the nearest vehicle's headlamps: where, how strong
+uniform vec3 uLampDir;
 void main() {
   vec3 rd = normalize(vRay), oc = -uBody.xyz;
   float b = dot(oc, rd), r = uBody.w, dc = length(oc);
@@ -168,11 +171,21 @@ void main() {
     vec3 dk = uDuck.xyz - uCam - rd * t; float da = dot(dk, uSun);
     if (da > 0. && da < 400. * uDuck.w) { float dd = length(dk - uSun * da), rs = uDuck.w * (.75 + .04 * da / uDuck.w); sh *= 1. - .62 * ss(rs, rs * .35, dd) / (1. + .02 * da / uDuck.w); }
     float under = 1. - .42 * ss(2.2 * uDuck.w, .5 * uDuck.w, length(dk));
+    for (int i = 0; i < 4; i++) {
+      if (uCars[i].w <= 0.) continue;
+      vec3 ck = uCars[i].xyz - uCam - rd * t; float ca = dot(ck, uSun), cr = uCars[i].w;
+      if (ca > -cr && ca < 40. * cr) sh *= 1. - .8 * ss(cr * 1.05, cr * .5, length(ck - uSun * ca));
+      under *= 1. - .5 * ss(1.5 * cr, .45 * cr, length(ck));
+    }
     float dn = .5 - .5 * N.y;     // the Earth is always straight down, in the universe's axes
     vec3 E = SUNC * 2.4;
-    col = alb * (E * max(dot(N, sunU), 0.) * sh + SHINE * (1.5 * uShineK * uShineK * dn * sqrt(dn)) + vec3(.016, .019, .028) + uGlow.rgb * (uGlow.w * .05)) * under;
+    col = alb * (E * max(dot(N, sunU), 0.) * sh + SHINE * (1.5 * uShineK * uShineK * dn * sqrt(dn)) + vec3(.016, .019, .028) + NIGHT * (1. - uShineK * uShineK) + uGlow.rgb * (uGlow.w * .05)) * under;
     col += E * uLook.z * sh * pow(max(dot(N, normalize(sunU - rdu)), 0.), 48.) + em;
     col += uAir.rgb * (uAir.w * .8 * pow(1. - max(dot(n, -rdu), 0.), 3.) * ss(-.2, .5, dot(n0, sunU)));
+    if (uLamp.w > 0.) {   // a pool of light on the ground ahead of a vehicle
+      vec3 lp = uCam + rd * t - uLamp.xyz; float al = dot(lp, uLampDir);
+      if (al > 0. && al < 120.) { float sd = length(lp - uLampDir * al) / (1.1 + .38 * al); col += alb * vec3(1., .92, .72) * (uLamp.w * 1.7 * exp(-sd * sd * 2.2) * ss(0., 2.5, al) / (1. + al * al * .0011)); }
+    }
   }
   vec4 o = vec4(col, 1.) * al;
   if (!inside && b < 0.) {
@@ -266,7 +279,7 @@ void main() {
 // up what it meets, so the ring is a band of fine ringlets from afar, a bright thread seen edge-on, and a haze
 // with depth from inside. The big moon in the way is cut out by hand (this pass does not test depth).
 const F_SLAB = /* glsl */`
-${GLSL_COMMON}${SPACE_GLSL}${RING_GLSL}${OUT}
+${GLSL_COMMON}${SPACE_GLSL}${DEPTH_GLSL}${RING_GLSL}${OUT}
 in vec3 vRay;
 uniform vec3 uRingU, uRingV, uRingN;
 uniform vec2 uTurn;     // the ring turns: cos, sin of its angle
@@ -311,6 +324,9 @@ void main() {
   vec4 s1 = texture(uMap, M2 * g * 1.7 + .11), s2 = texture(uMap, M1 * g * 4.3);
   c += E * pow(s1.a * s2.b * 2.2, 7.) * 1.2 * ss(4., 16., tc);
   fragColor = vec4(min(throughAir(c, rd), vec3(40.)), 1.) * a;
+  // behind whatever solid stands nearer than where the ray enters the ring (the wall of a hollow the camera is down in:
+  // the test against the moon's ball above knows nothing of the hollows)
+  gl_FragDepth = depthAt(rd * squeeze(t0 * 1000.));
 }`;
 
 export function createBodies({ Q }, U, L) {
@@ -343,7 +359,7 @@ export function createBodies({ Q }, U, L) {
   // the ring sheet
   const R = L.ring, M = L.moon, rU = new THREE.Vector3(), rV = new THREE.Vector3(), rN = new THREE.Vector3(), slabAxes = new THREE.Matrix3();
   const ringU = { uRingU: { value: rU }, uRingV: { value: rV }, uRingN: { value: rN }, uRing: { value: new THREE.Vector4(R.r0 / KM, R.r1 / KM, R.lane / KM, R.laneW / KM) }, uTurn: { value: new THREE.Vector2(1, 0) } };
-  add(box, worldMaterial({ vert: VERT, frag: F_SLAB, side: THREE.BackSide, ...over, depthTest: false, depthWrite: false, uniforms: { ...U, ...ringU,
+  add(box, worldMaterial({ vert: VERT, frag: F_SLAB, side: THREE.BackSide, ...over, depthTest: true, depthWrite: false, uniforms: { ...U, ...ringU,
     uBody: seen(M.c, M.r), uAxes: { value: slabAxes }, uCut: items.find((it) => it.c === L.worlds[2].c).u } }), -19);
 
   const v = new THREE.Vector3(), ax = new THREE.Vector3(), az = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);

@@ -133,6 +133,10 @@ export function makeUniforms(L) {
     uBall: { value: new THREE.Vector4(600, 0, 0, 0) },  // the ball under the camera: its radius and the camera's height above it (km)
     uNear: { value: new THREE.Vector4(0, -1e9, 0, 1) }, // the world nearest the camera: its centre from the camera, its radius
     uStone: { value: new THREE.Vector4(0.4, 0.4, 0.4, 0) }, // the colour of the stones on that world's ground
+    uLamp: { value: new THREE.Vector4() },  // the headlamps of the vehicle nearest the camera: where (the game's coordinates), how strong (0 = none)
+    uLampDir: { value: new THREE.Vector3(0, 0, -1) },   // and which way they shine
+    uNight: { value: 0 },                   // how much of the night light the things on the nearest world's ground get (index.js)
+    uCars: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, // vehicles near the camera, in the game's coordinates: centre, radius of the shadow (0 = none)
   };
 }
 
@@ -152,14 +156,16 @@ uniform vec3 uFine;
 uniform vec4 uBall;
 uniform vec4 uNear;
 uniform vec4 uStone;
+uniform float uNight;   // on a world far from the Earth's shine: a soft light from all round, so that its night side can be walked on
 const vec3 SHINE = vec3(.24, .52, .90);       // the light the planet throws back up
 // the planet as the game bends it: radius in km (worked out in index.js, so that it holds in any frame)
 float planetR() { return uBall.x; }
 // Light on something floating in space: the sun (sh = 1 where nothing shades it), the Earth's blue-green shine
 // from its side of the sky (weaker the further out), and a little starlight so that nothing is ever a black hole.
+const vec3 NIGHT = vec3(.20, .21, .25);
 vec3 spaceLight(vec3 n, float sh) {
   float dn = .5 + .5 * dot(n, uEarth.xyz);
-  return SUNC * 2.4 * max(dot(n, uSun), 0.) * sh + SHINE * (1.5 * uEarth.w * uEarth.w * dn * sqrt(dn)) + vec3(.016, .019, .028);
+  return SUNC * 2.4 * max(dot(n, uSun), 0.) * sh + SHINE * (1.5 * uEarth.w * uEarth.w * dn * sqrt(dn)) + vec3(.016, .019, .028) + NIGHT * uNight;
 }
 // the big moon's shadow at p, a place counted from the camera (1 = in the sun)
 float moonShade(vec3 p) {

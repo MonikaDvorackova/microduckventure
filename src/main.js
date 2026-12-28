@@ -108,6 +108,7 @@ async function boot() {
   const goalAim = { s: 0 };
   const placeEls = new Map();
   const placeEl = (p) => { let e = placeEls.get(p.id); if (!e) { e = document.createElement('div'); e.className = 'pl'; e.innerHTML = '<i></i><span></span>'; $('hud').appendChild(e); placeEls.set(p.id, e); } return e; };
+  const onName = (n) => (/^the /i.test(n) ? n : /moon|giant|planet/i.test(n) ? 'the ' + n : n); // "the Ring Moon", "Snowball"
   const starItem = quest.items.find((q) => q.id === 'giant'), boatItem = quest.items.find((q) => q.id === 'boat'), reactorItem = quest.items.find((q) => q.id === 'reactor');
   let modeWas = null;
   function settleHome() {
@@ -184,7 +185,7 @@ async function boot() {
     else if (P.grounded) audio.step(0.25 + 0.25 * P.moving);
   }
   function toggleSize() {
-    if (!save.got.home || menu || inRoom) return;
+    if (!save.got.home || menu || inRoom || P.veh) return;
     save.small = save.small ? 0 : 1; store(save); applyParts();
     if (save.small) { audio.chirp(); toast('Tiny again', 'Thread the rings', 2200); }
     else { audio.pickup(aState.medium === 'water' ? 0 : -2); flash.v = max(flash.v, 0.6); P.cam.shake = 1; toast('GIANT', 'Mind the houses', 2200); }
@@ -193,13 +194,35 @@ async function boot() {
   // the vehicle chip: the name of the vehicle, an arrow each side for the one before and the one after
   function showRide() {
     const el = $('ride'); if (!el) return; const m = rideMax(), r = rideNow();
-    el.style.display = m > 0 ? '' : 'none'; $('rideName').textContent = RIDES[r].name;
+    el.style.display = m > 0 ? '' : 'none'; $('rideName').textContent = P.veh ? P.veh.name || 'Vehicle' : RIDES[r].name;
+    if (P.veh) { $('rideL').disabled = $('rideR').disabled = false; return; }
     let lo = r - 1; while (lo > 0 && !save.got[RIDES[lo].part]) lo--; let hi = r + 1; while (hi <= m && !save.got[RIDES[hi].part]) hi++;
     $('rideL').disabled = r <= 0; $('rideR').disabled = hi > m;
   }
+  let nearCar = null, saidCar = null;
+  function stepOut() {
+    const at = player.alight(); if (!at) return;
+    try { space.park && space.park(at.car.id, at.pos, -at.yaw); } catch (e) { console.warn('park', e); }
+    showRide(); audio.chirp(); toast('On foot', touchUI() ? 'JUMP beside it to drive again' : 'Space beside it to drive again', 1800);
+  }
+  function carsNear(I) {
+    nearCar = null;
+    if (!space.vehicles || !space.world || P.mode !== 'walk' || P.size > 1.5 || menu) { saidCar = null; return; }
+    let best = 1e9;
+    for (const c of space.vehicles) { if (c.world !== space.world.id || c.ridden) continue; const d = c.pos.distanceTo(P.pos) - ((c.size && c.size.length) || 3) * 0.5; if (d < best) { best = d; nearCar = c; } }
+    if (best > 3.2) { nearCar = null; if (best > 8) saidCar = null; return; }
+    if (saidCar !== nearCar) { saidCar = nearCar; toast(nearCar.name || 'A vehicle', touchUI() ? 'JUMP to drive it' : 'Space to drive it', 2600); }
+    if (I.jump) {
+      I.jump = 0; const c = nearCar; player.drive(c); showRide(); audio.pickup(-2); buzz([15, 40, 15]);
+      toast(c.name || 'Vehicle', c.rail ? (touchUI() ? 'Thumb goes · BOOST goes fast · the arrows top left step out' : 'Up goes · Shift goes fast · down backs up · keys 1 to 5 step out') : (touchUI() ? 'Thumb steers · BOOST drives fast · the small button hops · the arrows top left step out' : 'Arrows steer · Shift drives fast · Space hops · keys 1 to 5 step out'), 5200);
+      if (!(save.drove || []).includes(c.id)) { save.drove = [...(save.drove || []), c.id]; store(save); setTimeout(() => { toast('A feather', 'First drive: ' + (c.name || c.id), 2400); feathers(true); }, 5400); }
+    }
+  }
   // d: one step down or up the list (the chip's arrows); to: that vehicle itself (the keys 1 to 5)
   function setRide(d, to = -1) {
-    if (menu || inRoom) return; const m = rideMax(); let r = to >= 0 ? to : rideNow() + d;
+    if (menu || inRoom) return;
+    if (P.veh) { stepOut(); return; } // at the wheel: any choice steps out
+    const m = rideMax(); let r = to >= 0 ? to : rideNow() + d;
     if (to >= 0 && (to > m || (to > 0 && !save.got[RIDES[to].part]))) { toast(RIDES[to].name + '?', 'Not found yet', 1400); return; }
     if (to >= 0 && P.dry && to > 0 && to < 3) { toast(RIDES[to].name + '?', 'No sea here', 1400); return; }
     if (to === rideNow()) { showRide(); return; }
@@ -312,7 +335,7 @@ async function boot() {
   function feathers(say) {
     if (!lookShop || !lookShop.setFound) return;
     try {
-      const n = (save.trails | 0) + (save.places ? save.places.length : 0), news = lookShop.setFound(n, { total: 40, noun: ['feather', 'feathers'] }); featherN = n;
+      const n = (save.trails | 0) + (save.places ? save.places.length : 0) + (save.drove ? save.drove.length : 0), news = lookShop.setFound(n, { total: 40, noun: ['feather', 'feathers'] }); featherN = n;
       if (say && news && news.length) setTimeout(() => { toast('Unlocked: ' + news.map((u) => u.label).join(', '), 'In the room · ' + n + (n > 1 ? ' feathers' : ' feather'), 4200); audio.pickup(aState.medium === 'water' ? 0 : -2); }, 2400);
     } catch (e) { console.warn('feathers', e); }
   }
@@ -370,15 +393,16 @@ async function boot() {
     space.travel(P, WARP);
     const away = !!space.world;
     if (away !== wasAway) { wasAway = away; setGround(away ? space.world.ground : null); P.dry = away; P.grav = away ? space.world.g : 1; quest.away = away; rings.mesh.visible = !away; boat.group.visible = ramps.group.visible = false; life.group.visible = !away; spray.mesh.visible = !away; }
+    carsNear(I);
     player.update(dt, I);
     if (!away && (Math.abs(P.pos.x) >= HALFW || Math.abs(P.pos.z) >= HALFW) && (space.shift || P.pos.y < 9000)) {
       const dx = wrapW(P.pos.x) - P.pos.x, dz = wrapW(P.pos.z) - P.pos.z;
       player.shift(dx, dz); if (space.shift) { space.shift(dx, dz); rings.shift(dx, dz); } wraps++;
     }
     if (starItem && !starItem.got && !starItem.pulled && space.goal) starItem.pos.copy(space.goal); // the star lives in space: it moves when space is shifted
-    if (reactorItem && !reactorItem.named && space.places) { const w = space.places.find((p) => p.id === (space.reactorWorld || 'moon')); if (w) { reactorItem.hint = 'A reactor hums on the ' + w.name.replace(/^the /i, ''); reactorItem.named = true; } }
+    if (reactorItem && !reactorItem.named && space.places) { const w = space.places.find((p) => p.id === (space.reactorWorld || 'moon')); if (w) { reactorItem.hint = 'A reactor hums on ' + onName(w.name); reactorItem.named = true; } }
     if (reactorItem && !reactorItem.got && !reactorItem.pulled && space.spots && space.spots.reactor) { reactorItem.pos.copy(space.spots.reactor); if (away) reactorItem.pos.y += 5; }
-    if (starItem && space.goalWorld && !starItem.onWorld) { starItem.onWorld = true; starItem.r = 25; starItem.mag = 90; const w = (space.places || []).find((p) => p.id === space.goalWorld); starItem.hint = 'A star waits on ' + (w ? 'the ' + w.name.replace(/^the /i, '') : 'another world'); }
+    if (starItem && space.goalWorld && !starItem.onWorld) { starItem.onWorld = true; starItem.r = 25; starItem.mag = 90; const w = (space.places || []).find((p) => p.id === space.goalWorld); starItem.hint = 'A star waits on ' + (w ? onName(w.name) : 'another world'); }
     const sail = P.mode === 'boat';
     if (P.mode !== modeWas) { // the boat is the duck's while it rides; left, it stays moored where it was
       if (sail) boat.ride(true); else if (modeWas === 'boat') { boat.ride(false); boat.moor(P.pos.x, P.pos.z); }
@@ -437,9 +461,10 @@ async function boot() {
     if (hudT > 0.1) {
       hudT = 0;
       const g = qs.goal;
-      const tip = g && g.id === 'giant' && P.mode !== 'jet' && P.pos.y < 12000 && !away ? (touchUI() ? ' · hold BOOST and climb' : ' · hold Shift and climb')
+      const tip = g && g.far && P.mode !== 'jet' && P.mode !== 'drive' && P.pos.y < 12000 && !away ? (touchUI() ? ' · hold BOOST and climb' : ' · hold Shift and climb')
+        : g && g.far && P.mode === 'jet' && P.pos.y > 30000 && qs.dist > 60000 && P.gear < P.gearMax ? (touchUI() ? ' · tap BOOST again: gear ' : ' · tap Shift again: gear ') + (P.gear + 1)
         : g && g.id === 'home' && (P.mode === 'fly' || P.mode === 'jet') && qs.dist < 4000 ? (touchUI() ? ' · STOP close to the ground to land' : ' · Space close to the ground to land') : '';
-      const t = g ? `${g.hint}${tip} · <b>${qs.dist < 1000 ? round(qs.dist) + ' m' : (qs.dist / 1000).toFixed(1) + ' km'}</b>` : P.size > 1.5 ? 'You found everything · <b>giant</b>' : 'You found everything · <b>tiny</b>';
+      const t = g ? `${g.hint}${tip} · <b>${qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000).toLocaleString('en-US') + ' km'}</b>` : P.size > 1.5 ? 'You found everything · <b>giant</b>' : 'You found everything · <b>tiny</b>';
       if (t !== goalText) { goalText = t; goal.innerHTML = t; }
       spd.innerHTML = (P.speed > 2778 ? `<b>${(P.speed / 1000).toFixed(P.speed < 99500 ? 1 : 0)}</b> km/s` : `<b>${round(P.speed * 3.6)}</b> km/h`) + (P.gear > 1 ? ` &nbsp;gear <b>${P.gear}</b>` : '') + (rings.total ? ` &nbsp;<b>${rings.total}</b> ring${rings.total > 1 ? 's' : ''}` : '') + (featherN ? ` &nbsp;<b>${featherN}</b> feather${featherN > 1 ? 's' : ''}` : '');
       if (hudStats) fpsEl.textContent = `${(1000 / (perf.sum / max(perf.n, 1))).toFixed(0)} fps  worst ${perf.max.toFixed(0)} ms\n${gl.st.W}x${gl.st.H} det ${gl.st.det.toFixed(2)}  ${renderer.info.render.calls} calls ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris\n${P.mode} ${P.pos.x.toFixed(0)},${P.pos.y.toFixed(0)},${P.pos.z.toFixed(0)}`;
@@ -448,7 +473,7 @@ async function boot() {
     if (qs.goal && !menu) {
       const behind = aim(qs.goal.pos, goalAim), nx = aimX, ny = aimY;
       const on = !behind && Math.abs(nx) < 0.82 && Math.abs(ny) < 0.8;
-      if (on && qs.dist < (under ? 14 : 140)) { arrow.style.opacity = 0; goalAim.has = false; }
+      if (on && qs.dist < (under || P.mode === 'swim' || P.mode === 'climb' || (P.pos.y < 0 && !away) ? 14 : 140)) { arrow.style.opacity = 0; goalAim.has = false; }
       else {
         const m = max(Math.abs(nx) / 0.82, Math.abs(ny) / 0.76, 1e-3), ex = on ? nx : nx / m, ey = on ? ny : ny / m;
         const W = innerWidth, H = innerHeight, tx = (ex * 0.5 + 0.5) * W; let ty = (-ey * 0.5 + 0.5) * H;
@@ -461,7 +486,7 @@ async function boot() {
         arrow.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) rotate(${(on ? PI : atan2(nx, ny)).toFixed(3)}rad)`;
         // how far, beside the arrow (above it when it sits on the goal, else towards the middle of the screen)
         const cx = W / 2 - px, cy = H / 2 - py, cl = hypot(cx, cy) || 1, ox = on ? 0 : cx / cl * 34, oy = on ? -36 : cy / cl * 30;
-        const dTxt = qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000) + ' km';
+        const dTxt = qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000).toLocaleString('en-US') + ' km';
         if (arrowD.textContent !== dTxt) arrowD.textContent = dTxt;
         arrowD.style.opacity = 0.95; arrowD.style.transform = `translate(${(px + ox).toFixed(1)}px,${(py + oy).toFixed(1)}px)`;
       }

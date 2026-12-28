@@ -24,7 +24,7 @@ const hex = (c) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : nul
 function card(g, saveText, lookText, pic) {
   const s = parse(saveText) || {}, l = parse(lookText) || {}, c = l.coat || {};
   return { id: g.id, made: g.made, played: g.played, got: g.got || {}, rings: g.rings | 0, noPaint: !!g.noPaint, pic: isPic(pic) ? pic : null,
-    feathers: (s.trails | 0) + (Array.isArray(s.places) ? s.places.length : 0),
+    feathers: (s.trails | 0) + (Array.isArray(s.places) ? s.places.length : 0) + (Array.isArray(s.drove) ? s.drove.length : 0),
     coat: [(c.kind === 'none' ? hex(l.colors && l.colors.shell) || '#ffffff' : hex(c.color)) || '#f2c230', c.pattern && c.pattern !== 'none' ? hex(c.color2) : null] };
 }
 

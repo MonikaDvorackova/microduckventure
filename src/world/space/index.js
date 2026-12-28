@@ -8,6 +8,7 @@ import { createRocks } from './rocks.js';
 import { createDust } from './dust.js';
 import { createGlow } from './glow.js';
 import { createGround, radiusAt, hollowAt } from './surface.js';
+import { createVehicles } from './vehicles.js';
 
 const sstep = (a, b, x) => { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
 const wrapE = (v) => v - EARTH_W * Math.floor((v + EARTH_W * 0.5) / EARTH_W);   // into one period of the Earth, around 0
@@ -60,10 +61,7 @@ export function createSpace(ctx) {
   const places = [place('home', 'Home', 'home', null, 3000), ...L.worlds.map((B) => place(B.id, B.name, B.r >= 100000 ? 'planet' : 'moon', B.c, B.r)),
     place('giant', 'Ringed Giant', 'giant', L.giant.c, L.giant.r)];
   places[0].found = true;
-  // the reactor's spot: on the ringed moon's ground, on its side that faces home
-  const reactorU = L.moon.c.clone().multiplyScalar(-1).normalize().addScaledVector(L.ring.n, 0.4).normalize();
-  reactorU.multiplyScalar(radiusAt(reactorU.x, reactorU.y, reactorU.z, L.moon.r, L.worlds[0].lat) + 1.5).add(L.moon.c);   // on the ground, be it the floor of a hollow
-  const spots = { reactor: reactorU.clone() };
+  const reactorU = new THREE.Vector3(), spots = { reactor: new THREE.Vector3() };
   // the star (what makes the duck a giant) waits on the Ring Moon too, 6 m above the floor of the big hollow
   // nearest the point that faces home: to take it the duck has to come down on another world
   const starU = new THREE.Vector3();
@@ -78,8 +76,46 @@ export function createSpace(ctx) {
     if (bd > 1e29) starU.copy(n);
     starU.multiplyScalar(radiusAt(starU.x, starU.y, starU.z, wd.r, wd.lat) + 6).add(wd.c); }
 
+  // ---- vehicles the duck finds on the worlds (vehicles.js): what is seen and where they stand; the game drives
+  const veh = createVehicles(U, F, worlds, bodies);
+  // a place to stand one: near the direction n (from wd's centre), on flat ground, clear of hollows and boulders
+  function freeSpot(wd, n, clear) {
+    const e1 = new THREE.Vector3(n.z, 0, -n.x).normalize(), e2 = new THREE.Vector3().crossVectors(n, e1), p = new THREE.Vector3(), q = new THREE.Vector3();
+    const B = rocks.bouldersNear(wd, n.x * wd.r, n.y * wd.r, n.z * wd.r, 260);
+    for (let ring = 0; ring < 12; ring++) for (let k = 0; k < Math.max(1, ring * 6); k++) {
+      const a = k / Math.max(1, ring * 6) * Math.PI * 2, d = ring * 14;
+      p.copy(n).multiplyScalar(wd.r).addScaledVector(e1, Math.cos(a) * d).addScaledVector(e2, Math.sin(a) * d).normalize();
+      let ok = true;
+      for (let j = 0; j < 9 && ok; j++) {
+        q.copy(p).multiplyScalar(wd.r); if (j) q.addScaledVector(e1, Math.cos(j * 0.785) * clear).addScaledVector(e2, Math.sin(j * 0.785) * clear);
+        q.normalize(); if (radiusAt(q.x, q.y, q.z, wd.r, wd.lat) < wd.r - 0.01) ok = false;
+      }
+      for (const b of B) if (ok && Math.hypot(p.x * wd.r - b[0], p.y * wd.r - b[1], p.z * wd.r - b[2]) < b[3] + clear) ok = false;
+      if (ok) return p.clone();
+    }
+    return n.clone();
+  }
+  { const wd = worlds.find((w) => w.id === 'snow'), at = freeSpot(wd, wd.c.clone().multiplyScalar(-1).normalize(), 10);
+    reactorU.copy(at).multiplyScalar(radiusAt(at.x, at.y, at.z, wd.r, wd.lat) + 1.5).add(wd.c); }
+  { // the rover: on the Ring Moon, where the duck comes down from home, its nose towards the star's hollow
+    const wd = worlds[0], n = L.moon.c.clone().multiplyScalar(-1).normalize(), at = freeSpot(wd, n, 7);
+    veh.make('rover', 'rover', wd, at, starU.clone().sub(wd.c).normalize().sub(at)); }
+  // a car on the Red Moon and a scooter on Pebble, where the duck comes down from home
+  for (const [id, kind, wid] of [['car', 'car', 'moon2'], ['scooter', 'scooter', 'pebble']]) {
+    const wd = worlds.find((w) => w.id === wid), n = wd.c.clone().multiplyScalar(-1).normalize(), at = freeSpot(wd, n, 6);
+    veh.make(id, kind, wd, at, new THREE.Vector3(n.z, 0, -n.x));
+  }
+  // a semi-trailer on Bonbon, and a train on the Cheese Moon whose rail goes all the way round it
+  for (const [id, kind, wid] of [['truck', 'truck', 'bonbon'], ['train', 'train', 'cheese']]) {
+    const wd = worlds.find((w) => w.id === wid), n = wd.c.clone().multiplyScalar(-1).normalize(), at = kind === 'train' ? n : freeSpot(wd, n, 12);
+    const v = veh.make(id, kind, wd, at, new THREE.Vector3(n.z, 0, -n.x));
+    if (v.rail) wd.railN = new THREE.Vector3().crossVectors(v.rail.n0, v.rail.e1);   // no stones on the rail (rocks.js)
+  }
+  group.add(...veh.groups);
+
   const api = {
     group, update, goal, goalWorld: 'moon', bodies, warped, travel, world: null, earthAlt: 0, clearance: 1e9, places, spots, worlds,
+    vehicles: veh.list, park: veh.park, drive: veh.drive, reactorWorld: 'snow',
     onFound: null,
     setFound(ids) { for (const p of places) if (ids && ids.includes(p.id)) p.found = true; },
     // the game wrapped the duck round its periodic Earth: everything here moves with it
@@ -108,6 +144,7 @@ export function createSpace(ctx) {
   function warped(q, t) {
     F.warped(q, t);
     rocks.warped(q, t);
+    veh.warped(q, t);
     handOver();
     U.uFQ.value.set(F.q.x, F.q.y, F.q.z, F.q.w);
   }
@@ -163,6 +200,10 @@ export function createSpace(ctx) {
       if ((kx || kz) && Math.abs(ex - kx * EARTH_W) < 4 && Math.abs(ez - kz * EARTH_W) < 4) { camU.x += kx * EARTH_W; camU.z += kz * EARTH_W; }
     }
     F.toUniverse(camU);
+    // home, in the universe: read every frame, low down too (the game settles its home on the nearest village
+    // when the duck first comes within 1.3 km of it: the Home place followed the old spot, 82 m away, until the
+    // duck was back above 6 km)
+    if (env && env.home && !F.turned) F.toUniverse(homeU.copy(env.home));
     const ak = camU.y / 1000;     // the camera's height above the Earth's ground, km
     // The very first frame (drawn behind the loading screen) draws everything once, whatever the altitude: the
     // GPU builds a shader's pipeline at its first draw, and that must not happen in the middle of the climb.
@@ -177,7 +218,6 @@ export function createSpace(ctx) {
     U.uSp2.value.set(dbg.small >= 0 ? dbg.small : 1 - sstep(180, 420, ak), beacon, 0, 0);
     // home, as seen from the camera. The game's Earth repeats every EARTH_W metres: the nearest home is the one,
     // and it fades out before the next one would take over (the game's arrow still points to it).
-    if (env.home && !F.turned) F.toUniverse(homeU.copy(env.home));
     { const dx = wrapE(homeU.x - camU.x), dz = wrapE(homeU.z - camU.z);
       U.uHome.value.set(dx, 0, dz, 1 - sstep(26000, 31500, Math.max(Math.abs(dx), Math.abs(dz)))); }
     // seen from the camera, worked out here in double precision
@@ -198,6 +238,7 @@ export function createSpace(ctx) {
     for (const wd of worlds) { const d = camU.distanceTo(wd.c) - wd.r; if (d < nd) { nd = d; nw = wd; } }
     F.dirToGame(v.copy(nw.c).sub(camU)); U.uNear.value.set(v.x, v.y, v.z, nw.r);
     { const k = nw.look.stoneTint || nw.look.tint; U.uStone.value.set(k[0] * 0.92, k[1] * 0.92, k[2] * 0.92, 0); }
+    { const sk = EARTH_R / (EARTH_R + Math.max(nw.c.y, 0)); U.uNight.value = nd < 5000 ? 1 - sk * sk : 0; }   // as bodies.js lights that world's ground
     const ang = rocks.update(camera, P, time, camU, nd < 2000 ? nw : null);
     big.ringU.uTurn.value.set(Math.cos(ang), Math.sin(ang));
     // the dive home through the top of the air heats the dust into sparks
@@ -206,6 +247,8 @@ export function createSpace(ctx) {
     heat += (hot - heat) * Math.min(1, dt * 3);
     dust.update(camU, P.speed, sstep(7, 12, ak), heat);
     glow.update(time, F, camU, camU.y, beacon, cover);
+    veh.update(dt, camera, cur);
+    if (dbg.frame) dbg.frame(dt);
     if (warming) { rocks.warm(); dust.mesh.visible = true; }
   }
   handOver();   // places, spots and spheres are right from the start, before the game ever moves its coordinates
