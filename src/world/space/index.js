@@ -44,9 +44,9 @@ export function createSpace(ctx) {
     const cover = dbg.cover >= 0 ? dbg.cover : sstep(28, 44, ak);
     U.uSp.value.set(cover, sstep(6, 8.5, ak), sp, 0.14 * sstep(6, 9, ak) + 0.86 * sstep(0, 0.7, sp));
     beacon += ((env.size > 1.5 ? 1 : 0.4) - beacon) * Math.min(1, dt * 2);
-    // the game's small islands repeat every 9 km: the planet shows them only while it hands over to the game's
-    // own sea (up to 44 km) and lets them sink just above, before the eye reads the lattice
-    U.uSp2.value.set(dbg.small >= 0 ? dbg.small : 1 - sstep(44, 58, ak), beacon, 0, 0);
+    // the game's own small islands dot the planet's sea from any height (they no longer repeat as a lattice); from
+    // very far they are finer than a pixel and sink away
+    U.uSp2.value.set(dbg.small >= 0 ? dbg.small : 1 - sstep(180, 420, ak), beacon, 0, 0);
     if (env.home) U.uHome.value.set(env.home.x, 0, env.home.z);
     U.uLim.value = camera.far * 0.92;
     U.uVel.value.copy(P.vel);

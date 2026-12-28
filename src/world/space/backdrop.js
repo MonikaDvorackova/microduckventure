@@ -87,7 +87,8 @@ void main() {
     vec3 E = SUNC * 2.4 * max(ndl, 0.);
     vec3 A = vec3(.80, 1.08, 1.45) * (.25 + .75 * day);
     float mott = fn.b;
-    vec3 alb = mix(vec3(.80, .72, .52), mix(vec3(.16, .40, .09), vec3(.30, .46, .12), fn.g) * (.75 + .5 * mott), ss(1.5, 7., h));
+    // (the game's islands read green right down to a thin pale shore from up here: the same on the planet)
+    vec3 alb = mix(vec3(.74, .68, .48), mix(vec3(.15, .37, .085), vec3(.27, .42, .11), fn.g) * (.72 + .5 * mott), ss(.4, 2.6, h));
     alb = mix(alb, vec3(.33, .29, .25) * (.6 + .8 * mott), ss(150., 330., h + mott * 80.));
     alb = mix(alb, vec3(.90, .93, 1.), ss(430., 560., h + mott * 120.));
     vec3 land = alb * (E * .92 + A * .8);
