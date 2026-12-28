@@ -26,8 +26,10 @@ class Track {
 }
 
 export class PointerField {
-  constructor(el) {
-    this.el = el; this.tracks = new Map(); this.listeners = [];
+  /** el: the element that takes the pointers; frame: the element positions are measured in (the canvas). */
+  constructor(el, clock = null, frame = el) {
+    this.frame = frame;
+    this.el = el; this.clock = clock; this.tracks = new Map(); this.listeners = [];
     this.onTap = null;         // (x, y, track) a short press without movement
     this.attached = false;
   }
@@ -35,7 +37,7 @@ export class PointerField {
   attach() {
     if (this.attached) return; this.attached = true;
     const el = this.el;
-    const pos = (e) => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top, r.width, r.height]; };
+    const pos = (e) => { const r = this.frame.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top, r.width, r.height]; };
     const get = (e, make) => {
       let t = this.tracks.get(e.pointerId);
       if (!t && make) { t = new Track(e.pointerId, e.pointerType || 'mouse'); t.born = e.timeStamp; this.tracks.set(e.pointerId, t); }
@@ -45,11 +47,11 @@ export class PointerField {
       const [x, y] = pos(e);
       const sensed = e.pressure > 0 && (e.pointerType === 'pen' || (e.pointerType === 'touch' && Math.abs(e.pressure - 0.5) > 0.018));
       t.force = sensed ? Math.max(0, Math.min(1, e.pressure)) : null;
-      t.push(e.timeStamp, x, y);
+      t.push(this.clock ? this.clock() : e.timeStamp, x, y);
     };
     this._on(el, 'pointerdown', (e) => {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
-      const t = get(e, true); t.down = true; t.downAt = e.timeStamp; t.moved = 0; t.samples.length = 0; feed(e, t);
+      const t = get(e, true); t.down = true; t.downAt = this.clock ? this.clock() : e.timeStamp; t.moved = 0; t.samples.length = 0; feed(e, t);
       t.x0 = t.x; t.y0 = t.y; t.startedOn = null;
       if (e.pointerType !== 'mouse') { try { el.setPointerCapture(e.pointerId); } catch {} }
       e.preventDefault();
@@ -64,7 +66,7 @@ export class PointerField {
     this._on(el, 'pointermove', move); this._on(el, 'pointerenter', move);
     const up = (e) => {
       const t = this.tracks.get(e.pointerId); if (!t) return;
-      if (t.down && this.onTap && e.type === 'pointerup' && e.timeStamp - t.downAt < 350 && t.moved < 10) this.onTap(t.x, t.y, t);
+      if (t.down && this.onTap && e.type === 'pointerup' && (this.clock ? this.clock() : e.timeStamp) - t.downAt < 350 && t.moved < 10) this.onTap(t.x, t.y, t);
       t.down = false;
       if (t.type !== 'mouse') this.tracks.delete(e.pointerId);
     };

@@ -268,79 +268,121 @@ void main() {
 export function createSeaLife({ Q, scene, camU }) {
   const group = new THREE.Group(); scene.add(group);
   const B = 320, tier = Q.tier;
-  const uPropFar = { value: 150 };
-  const solidMat = (side) => worldMaterial({ vert: V_SOLID, frag: F_SOLID, uniforms: { uPropFar }, side });
-  const matFront = solidMat(THREE.FrontSide), matDouble = solidMat(THREE.DoubleSide);
 
-  // ---- meshes
-  const low = tier > 1;
-  const P = MS.SPONGE_PROFILES;
-  const built = [
-    MS.rockChunk(1, low ? 2 : 3), MS.rockChunk(7, low ? 2 : 3), MS.rockChunk(13, 2), MS.rockChunk(22, 2),   // 0-3 rocks
-    MS.lathe(P.barrel.profile, P.barrel.seg, P.barrel.lump, P.barrel.ribs), MS.lathe(P.vase.profile, P.vase.seg, P.vase.lump, P.vase.ribs), MS.lathe(P.bowl.profile, P.bowl.seg, P.bowl.lump, P.bowl.ribs), // 4-6 sponges
-    MS.coral(0, tier > 0), MS.coral(1, tier > 0), MS.tubes(),                                                // 7-9 corals, tubes
-  ].map(MS.toGeometry);
+  // ---- meshes: rocks come in 3 levels of detail, the garden things in one
+  const P = MS.SPONGE_PROFILES, G3 = (m) => MS.toGeometry(m);
+  const rockLods = (sd) => [G3(MS.rockChunk(sd, tier > 1 ? 2 : 3)), G3(MS.rockChunk(sd, 2)), G3(MS.rockChunk(sd, 1))];
+  const types = [
+    rockLods(1), rockLods(7), rockLods(13), rockLods(22),                                                    // 0-3 rocks
+    [G3(MS.lathe(P.barrel.profile, P.barrel.seg, P.barrel.lump, P.barrel.ribs))], [G3(MS.lathe(P.vase.profile, P.vase.seg, P.vase.lump, P.vase.ribs))], [G3(MS.lathe(P.bowl.profile, P.bowl.seg, P.bowl.lump, P.bowl.ribs))], // 4-6 sponges
+    [G3(MS.coral(0, true))], [G3(MS.coral(1, tier > 0))], [G3(MS.tubes())],                                  // 7-9 corals, tubes
+  ];
+  const uRockFar = { value: 150 }, uGardenFar = { value: 80 };
+  const matRock = worldMaterial({ vert: V_SOLID, frag: F_SOLID, uniforms: { uPropFar: uRockFar } });
+  const matGarden = worldMaterial({ vert: V_SOLID, frag: F_SOLID, uniforms: { uPropFar: uGardenFar } });
 
-  // ---- a field of props: N cluster slots on a square of side B that wraps around the player; each slot holds
-  // `per` props whose mesh type is fixed, so every mesh type is one instanced draw with a fixed capacity.
+  // ---- a field of props: NC cluster slots on a square of side B that wraps around the player, PER props each.
+  // The CPU keeps every prop (12 floats); each frame the visible ones are copied into one instanced list per
+  // (mesh, level of detail), so nothing hidden or far costs a vertex.
   const NC = tier > 1 ? 150 : tier ? 260 : 420, PER = 12;
-  const slotXZ = new Float32Array(NC * 2), cell = new Int32Array(NC * 2).fill(1 << 30);
+  const slotXZ = new Float32Array(NC * 2), cell = new Int32Array(NC * 2).fill(1 << 30), slotPos = new Float32Array(NC * 2), slotOn = new Uint8Array(NC);
   rseed(21);
   { const n = Math.ceil(Math.sqrt(NC)), c = B / n; for (let i = 0; i < NC; i++) { slotXZ[i * 2] = ((i % n) + rr(0.1, 0.9)) * c; slotXZ[i * 2 + 1] = (floor(i / n) + rr(0.1, 0.9)) * c; } }
-  // which mesh each of a slot's props uses: slots come in three kinds (rocks, garden, floating boulders)
+  // slots come in three kinds: 0 rocks on the ground, 1 a garden of sponges and corals, 2 a cluster of floating boulders
   const kindOf = (i) => (i % 9 === 4 ? 2 : i % 3 === 0 ? 0 : 1);
-  const typeOf = (i, k) => { const kd = kindOf(i), h = ihash(i, k, 3); return kd === 1 ? (k < 3 ? floor(h * 4) : 4 + floor(h * 6)) : floor(h * 4); };
-  const count = new Int32Array(10), where = new Int32Array(NC * PER);
-  for (let i = 0; i < NC; i++) for (let k = 0; k < PER; k++) { const t = typeOf(i, k); where[i * PER + k] = count[t]++; }
-  const inst = built.map((g, t) => {
+  const typeOf = (i, k) => { const kd = kindOf(i), h = ihash(i, k, 3); return kd === 1 ? (k < 2 ? floor(h * 4) : 4 + floor(h * 6)) : floor(h * 4); };
+  const pd = new Float32Array(NC * PER * 12), ptype = new Uint8Array(NC * PER), cap = new Int32Array(10);
+  for (let i = 0; i < NC; i++) for (let k = 0; k < PER; k++) { const t = typeOf(i, k); ptype[i * PER + k] = t; cap[t]++; }
+  const lists = types.map((lods, t) => lods.map((g) => {
     const ig = new THREE.InstancedBufferGeometry(); ig.index = g.index; ig.setAttribute('position', g.attributes.position); ig.setAttribute('normal', g.attributes.normal); ig.setAttribute('aux', g.attributes.aux);
-    const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(max(count[t], 1) * 12), 12); buf.setUsage(THREE.DynamicDrawUsage);
+    const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(cap[t] * 12), 12); buf.setUsage(THREE.DynamicDrawUsage);
     ig.setAttribute('iA', new THREE.InterleavedBufferAttribute(buf, 4, 0)); ig.setAttribute('iB', new THREE.InterleavedBufferAttribute(buf, 4, 4)); ig.setAttribute('iC', new THREE.InterleavedBufferAttribute(buf, 4, 8));
-    ig.instanceCount = count[t]; ig.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
-    const m = new THREE.Mesh(ig, matFront); m.frustumCulled = false; group.add(m);
-    return { buf, mesh: m, dirty: false };
-  });
-  const put = (t, at, x, y, z, sc, q, mat, seed, bob) => { const a = inst[t].buf.array, o = at * 12; a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = sc; a[o + 4] = q[0]; a[o + 5] = q[1]; a[o + 6] = q[2]; a[o + 7] = q[3]; a[o + 8] = mat; a[o + 9] = seed; a[o + 10] = 1; a[o + 11] = bob; inst[t].dirty = true; };
-  const R = (i, k, s) => ihash(i * 131 + k, s, 9);
+    ig.instanceCount = 0; ig.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
+    const m = new THREE.Mesh(ig, t < 4 ? matRock : matGarden); m.frustumCulled = false; m.visible = false; group.add(m);
+    return { buf, a: buf.array, mesh: m, ig, n: 0, tris: g.index.count / 3 };
+  }));
+  const put = (i, k, x, y, z, sc, q, mat, seed, bob) => { const o = (i * PER + k) * 12; pd[o] = x; pd[o + 1] = y; pd[o + 2] = z; pd[o + 3] = sc; pd[o + 4] = q[0]; pd[o + 5] = q[1]; pd[o + 6] = q[2]; pd[o + 7] = q[3]; pd[o + 8] = mat; pd[o + 9] = seed; pd[o + 10] = 1; pd[o + 11] = bob; };
+  const R = (i, k, s) => ihash(i * 131 + k, s, 9), Q0 = [0, 0, 0, 1];
   function fillSlot(i, kx, kz) {
     const x0 = slotXZ[i * 2] + kx * B, z0 = slotXZ[i * 2 + 1] + kz * B, kd = kindOf(i);
-    const y0 = terrain(x0, z0), mesa = TO[3], land = TO[4], slope0 = hypot(TO[1], TO[2]);
+    slotPos[i * 2] = x0; slotPos[i * 2 + 1] = z0;
+    const y0 = terrain(x0, z0), mesa = TO[3], land = TO[4];
     const u = ihash(kx * 13 + i, kz * 7 + i * 3, 4), near0 = hypot(x0, z0) < 14;
     // gardens like rock (mesa tops and flanks) and open sand; floating boulders hang over deep sand
     let on = land < 0.02 && y0 < -6 && !near0;
-    if (kd === 1) on = on && (mesa > 0.5 ? u < 0.9 : u < 0.4) && kelpDensity(x0, z0) < 0.5;
+    if (kd === 1) on = on && (mesa > 0.5 ? u < 0.9 : u < 0.45) && kelpDensity(x0, z0) < 0.5;
     if (kd === 2) on = on && mesa < 0.1 && y0 < -30 && u < 0.55;
     if (kd === 0) on = on && u < 0.75;
-    const bobs = kd === 2, hy = bobs ? y0 + 10 + 14 * R(i, 99, 1) : 0, spread = kd === 1 ? 2.2 + 3 * R(i, 98, 2) : bobs ? 5 + 3 * R(i, 98, 2) : 6;
+    slotOn[i] = on ? 1 : 0;
+    if (!on) { for (let k = 0; k < PER; k++) pd[(i * PER + k) * 12 + 3] = 0; return; }
+    const bobs = kd === 2, hy = bobs ? y0 + 10 + 14 * R(i, 99, 1) : 0, spread = kd === 1 ? 2.4 + 2.6 * R(i, 98, 2) : bobs ? 5 + 3 * R(i, 98, 2) : 6;
     const sd = R(i, 97, 3);
     for (let k = 0; k < PER; k++) {
-      const t = typeOf(i, k), at = where[i * PER + k];
-      if (!on) { put(t, at, 0, -1e4, 0, 0, [0, 0, 0, 1], 1, 0, 0); continue; }
+      const t = ptype[i * PER + k];
       const a = R(i, k, 1) * TAU, r = Math.sqrt(R(i, k, 2)) * spread, x = x0 + cos(a) * r, z = z0 + sin(a) * r;
       if (bobs) {
         const sc = R(i, k, 3) < 0.15 ? 1.8 + 1.4 * R(i, k, 4) : 0.35 + 1.15 * R(i, k, 4);
-        rseed(i * 100 + k); put(t, at, x, min(hy + (R(i, k, 5) - 0.5) * spread * 1.2, -2 - sc), z, sc, qRand(), 1, sd, 0.12 + 0.28 * R(i, k, 6));
+        rseed(i * 100 + k); put(i, k, x, min(hy + (R(i, k, 5) - 0.5) * spread * 1.2, -2 - sc), z, sc, qRand(), 1, sd, 0.12 + 0.28 * R(i, k, 6));
         continue;
       }
       const y = terrain(x, z), gx = TO[1], gz = TO[2], gl = hypot(gx, gz, 1), nx = -gx / gl, ny = 1 / gl, nz = -gz / gl;
+      if (TO[4] > 0.02 || y > -4) { put(i, k, 0, 0, 0, 0, Q0, 1, 0, 0); continue; }
       if (t < 4) { // a rock, half sunk
         const sc = (0.25 + 1.05 * R(i, k, 3)) * (R(i, k, 4) < 0.1 ? 2 : 1) * (kd === 1 ? 0.7 : 1);
-        rseed(i * 100 + k); put(t, at, x, y + sc * 0.2, z, sc, qRand(), 1, R(i, k, 5), 0);
+        rseed(i * 100 + k); put(i, k, x, y + sc * 0.2, z, sc, qRand(), 1, R(i, k, 5), 0);
       } else {
-        const coralish = t >= 7 && t <= 8, lift = coralish ? 0.9 : 1.1; let ux = nx, uy = ny + lift, uz = nz; const l = hypot(ux, uy, uz); ux /= l; uy /= l; uz /= l;
-        const sc = coralish ? 0.5 + 1.0 * R(i, k, 3) : (0.35 + 0.55 * R(i, k, 3)) * (R(i, k, 4) < 0.12 ? 1.7 : 1);
+        const coralish = t === 7 || t === 8, lift = coralish ? 0.9 : 1.1; let ux = nx, uy = ny + lift, uz = nz; const l = hypot(ux, uy, uz); ux /= l; uy /= l; uz /= l;
+        const sc = coralish ? 0.7 + 1.5 * R(i, k, 3) : (0.5 + 0.9 * R(i, k, 3)) * (R(i, k, 4) < 0.15 ? 1.8 : 1);
         const q = qMul(qFromY(ux, uy, uz), qAxis(0, 1, 0, R(i, k, 5) * TAU));
-        put(t, at, x - ux * 0.1 * sc, y - uy * 0.1 * sc, z - uz * 0.1 * sc, sc, q, coralish ? 5 : 4, fract(sd + (R(i, k, 6) - 0.5) * 0.06), 0);
+        put(i, k, x - ux * 0.1 * sc, y - uy * 0.1 * sc, z - uz * 0.1 * sc, sc, q, coralish ? 5 : 4, fract(sd + (R(i, k, 6) - 0.5) * 0.06), 0);
       }
     }
   }
-  function updateProps(cx, cz) {
+  const frustum = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere();
+  let propTris = 0, propN = 0;
+  function updateProps(camera) {
+    const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
     for (let i = 0; i < NC; i++) {
       const kx = floor((cx - slotXZ[i * 2]) / B + 0.5), kz = floor((cz - slotXZ[i * 2 + 1]) / B + 0.5);
       if (kx === cell[i * 2] && kz === cell[i * 2 + 1]) continue;
       cell[i * 2] = kx; cell[i * 2 + 1] = kz; fillSlot(i, kx, kz);
     }
-    for (const o of inst) if (o.dirty) { o.buf.needsUpdate = true; o.dirty = false; }
+    frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const farR = uRockFar.value, farG = uGardenFar.value, l0 = tier > 1 ? 0.5 : 1;
+    for (const lods of lists) for (const L of lods) L.n = 0;
+    for (let i = 0; i < NC; i++) {
+      if (!slotOn[i]) continue;
+      const sx = slotPos[i * 2] - cx, sz = slotPos[i * 2 + 1] - cz, far = kindOf(i) === 1 ? farG : farR;
+      if (sx * sx + sz * sz > (far + 9) * (far + 9)) continue;
+      for (let k = 0; k < PER; k++) {
+        const o = (i * PER + k) * 12, sc = pd[o + 3]; if (!sc) continue;
+        const t = ptype[i * PER + k], x = pd[o], y = pd[o + 1], z = pd[o + 2], d = hypot(x - cx, y - cy, z - cz);
+        if (d > (t < 4 ? farR : farG)) continue;
+        sph.center.set(x, y, z); sph.radius = sc * 1.7 + 0.5; if (!frustum.intersectsSphere(sph)) continue;
+        const lods = lists[t], L = lods[lods.length === 1 ? 0 : d < (10 + 9 * sc) * l0 ? 0 : d < 38 + 24 * sc ? 1 : 2], a = L.a, w = L.n++ * 12;
+        for (let j = 0; j < 12; j++) a[w + j] = pd[o + j];
+      }
+    }
+    propTris = 0; propN = 0;
+    for (const lods of lists) for (const L of lods) {
+      L.mesh.visible = L.n > 0; L.ig.instanceCount = L.n; propTris += L.n * L.tris; propN += L.n;
+      if (L.n) { L.buf.clearUpdateRanges(); L.buf.addUpdateRange(0, L.n * 12); L.buf.needsUpdate = true; }
+    }
+  }
+
+  // the big rocks near a point, as spheres the duck cannot swim through (written into `out`, which is reused)
+  function solidsNear(x, y, z, reach, out, from) {
+    let n = from;
+    for (let i = 0; i < NC; i++) {
+      if (!slotOn[i]) continue;
+      const sx = slotPos[i * 2] - x, sz = slotPos[i * 2 + 1] - z; if (sx * sx + sz * sz > (reach + 12) * (reach + 12)) continue;
+      for (let k = 0; k < PER; k++) {
+        const o = (i * PER + k) * 12, sc = pd[o + 3]; if (sc < 1.0 || ptype[i * PER + k] > 3) continue;
+        const dx = pd[o] - x, dy = pd[o + 1] - y, dz = pd[o + 2] - z, rr2 = reach + sc; if (dx * dx + dy * dy + dz * dz > rr2 * rr2) continue;
+        const s = out[n] || (out[n] = { x: 0, y: 0, z: 0, r: 0 }); s.x = pd[o]; s.y = pd[o + 1]; s.z = pd[o + 2]; s.r = sc * 0.82; n++;
+      }
+    }
+    out.length = n; return out;
   }
 
   // ---- point slots (schools, mantas, vents): a tiny float texture of "where is slot i now"
@@ -365,14 +407,14 @@ export function createSeaLife({ Q, scene, camU }) {
     ig.instanceCount = n; ig.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9); return ig;
   };
   // fish: schools of 40-90 circling a point, a few metres over the ground or high in the water
-  const NSCH = tier > 1 ? 10 : tier ? 16 : 26, PERSCH = tier > 1 ? 45 : tier ? 70 : 100;
+  const NSCH = tier > 1 ? 10 : tier ? 16 : 22, PERSCH = tier > 1 ? 45 : tier ? 70 : 90;
   const schools = pointSlots(NSCH, 300, 31, (i, x, z, d, o, u) => {
     const y = terrain(x, z), ok = TO[4] < 0.02 && y < -14;
     d[o] = x; d[o + 1] = ok ? min(y + 4 + (i % 3) * 7 + 6 * u, -5) : 0; d[o + 2] = z; d[o + 3] = ok ? 9 + 16 * fract(u * 7.1) : 0;
   });
   {
-    const n = NSCH * PERSCH, b = new Float32Array(n * 4), s = new Float32Array(n); rseed(32);
-    for (let i = 0; i < NSCH; i++) { const dir = rnd() < 0.5 ? 1 : -1, sz = rr(0.26, 0.36), ss = rnd(), sp = rr(1.4, 2.3); for (let k = 0; k < PERSCH; k++) { const j = i * PERSCH + k; b[j * 4] = rnd(); b[j * 4 + 1] = dir * sp / 16; b[j * 4 + 2] = sz; b[j * 4 + 3] = ss; s[j] = i; } }
+    const n = NSCH * PERSCH, b = new Float32Array(n * 4), s = new Float32Array(n); rseed(32); schools.b = b; schools.per = PERSCH;
+    for (let i = 0; i < NSCH; i++) { const dir = rnd() < 0.5 ? 1 : -1, sz = rr(0.4, 0.62), ss = rnd(), sp = rr(1.4, 2.3); for (let k = 0; k < PERSCH; k++) { const j = i * PERSCH + k; b[j * 4] = rnd(); b[j * 4 + 1] = dir * sp / 16; b[j * 4 + 2] = sz; b[j * 4 + 3] = ss; s[j] = i; } }
     const m = new THREE.Mesh(instGeo(MS.toGeometry(MS.fish()), { iB: { a: b, n: 4 }, iSlot: { a: s, n: 1 } }, n), worldMaterial({ vert: V_FISH, frag: F_FISH, uniforms: { uSlots: { value: schools.tex } }, side: THREE.DoubleSide }));
     m.frustumCulled = false; group.add(m);
   }
@@ -383,7 +425,7 @@ export function createSeaLife({ Q, scene, camU }) {
     d[o] = x; d[o + 1] = ok ? -9 - 14 * u : 0; d[o + 2] = z; d[o + 3] = ok ? 16 + 30 * fract(u * 5.3) : 0;
   });
   {
-    const b = new Float32Array(NMAN * 4), s = new Float32Array(NMAN); rseed(42);
+    const b = new Float32Array(NMAN * 4), s = new Float32Array(NMAN); rseed(42); mantas.b = b;
     for (let i = 0; i < NMAN; i++) { b[i * 4] = rnd() * TAU; b[i * 4 + 1] = (rnd() < 0.5 ? 1 : -1) * rr(0.05, 0.085); b[i * 4 + 2] = rr(3.4, 5.6); b[i * 4 + 3] = rnd(); s[i] = i; }
     const m = new THREE.Mesh(instGeo(MS.toGeometry(MS.manta()), { iB: { a: b, n: 4 }, iSlot: { a: s, n: 1 } }, NMAN), worldMaterial({ vert: V_MANTA, frag: F_MANTA, uniforms: { uSlots: { value: mantas.tex } }, side: THREE.DoubleSide }));
     m.frustumCulled = false; group.add(m);
@@ -428,7 +470,7 @@ export function createSeaLife({ Q, scene, camU }) {
     ig.setAttribute('iC', new THREE.InstancedBufferAttribute(new Float32Array([kind === 'ship' ? 3 : 2, kind === 'ship' ? 0.5 : 0.3, 1, 0]), 4));
     ig.instanceCount = 1; ig.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, yy, z), 60);
     const m = new THREE.Mesh(ig, worldMaterial({ vert: V_SOLID, frag: F_SOLID, uniforms: { uPropFar: { value: 1e5 } }, side: kind === 'ship' ? THREE.DoubleSide : THREE.FrontSide }));
-    group.add(m); setPieces.push({ kind, x, y: yy, z, mesh: m });
+    group.add(m); setPieces.push({ kind, x, y: yy, z, yaw, mesh: m });
     return setPieces[setPieces.length - 1];
   }
 
@@ -436,8 +478,8 @@ export function createSeaLife({ Q, scene, camU }) {
     const cp = camera.position, under = cp.y < 0;
     group.visible = cp.y < 40;
     if (!group.visible) return;
-    uPropFar.value = 150 * G.uDet.value;
-    updateProps(cp.x, cp.z); schools.update(cp.x, cp.z); mantas.update(cp.x, cp.z); vents.update(cp.x, cp.z);
+    uRockFar.value = 150 * G.uDet.value; uGardenFar.value = (tier > 1 ? 60 : 85) * G.uDet.value;
+    updateProps(camera); schools.update(cp.x, cp.z); mantas.update(cp.x, cp.z); vents.update(cp.x, cp.z);
     // the trail: more bubbles the faster the duck goes
     if (P && P.pos.y < -0.3 && P.mode !== 'walk') {
       trAcc += dt * (P.speed * 1.6 + 60 * P.boost);
@@ -449,5 +491,5 @@ export function createSeaLife({ Q, scene, camU }) {
       }
     }
   }
-  return { group, update, emit, burst, addSetPiece, setPieces };
+  return { group, update, emit, burst, addSetPiece, setPieces, solidsNear, stats: () => ({ propTris, propN }), dbg: { schools, mantas, vents, slotPos, slotOn, kindOf, NC } };
 }

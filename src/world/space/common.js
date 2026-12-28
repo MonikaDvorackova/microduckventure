@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { G } from '../../core/shaderlib.js';
 import { makeNoiseTextures, WORLD } from '../terrain.js';
+import { lattice } from './surface.js';
 
 export const OUT = /* glsl */`layout(location = 0) out highp vec4 fragColor;`;
 export const KM = 1000;
@@ -26,7 +27,33 @@ export function layout() {
   // a small red moon on the other side of the sky, and a ringed giant far away, low over the horizon
   const moon2 = { c: at(-70, 210, -150), r: 7 * KM };
   const giant = { c: at(520, 640, 2450), r: 300 * KM, n: new THREE.Vector3(0.36, 0.86, -0.36).normalize(), r0: 1.32, r1: 2.25 };
-  return { sunAz, a, p, at, moon, ring, goal, moon2, giant };
+  // ---- the worlds the duck can land on. Near ones for the jetpack (up to 216 km/s), far ones for the reactor.
+  // look: tint (rgb, how much of the second colour shows in wide patches), tint2 (rgb), cap (rgb, the latitude
+  // the polar caps start at: 2 = none), glow (rgb, strength: cracks and the floor of hollows shine by themselves),
+  // air (rgb, strength: a thin shell of air glowing at the edge), bands (strength, how many, gloss, painted
+  // craters), floor (what the floor of a hollow does to the ground's colour). lat: the hollows (surface.js).
+  // g: gravity next to the Earth's.
+  const W = (id, name, c, r, g, look, lat) => ({ id, name, c, r, g, look, lat: lattice(r, lat) });
+  const gu = new THREE.Vector3().crossVectors(giant.n, up).normalize();   // across the giant's rings
+  const worlds = [
+    W('moon', 'Ring Moon', moon.c, moon.r, 0.3, { tint: [0.47, 0.45, 0.43, 1], tint2: [0.42, 0.44, 0.50], floor: [0.74, 0.74, 0.78] }, { seed: 1 }),
+    W('moon2', 'Red Moon', moon2.c, moon2.r, 0.2, { tint: [0.52, 0.27, 0.17, 1], tint2: [0.55, 0.42, 0.40], cap: [0.82, 0.86, 0.92, 0.74], floor: [0.72, 0.62, 0.6] }, { seed: 2 }),
+    // a world small enough to run round in a minute, floating just above the dark gap of the ring
+    W('pebble', 'Pebble', moon.c.clone().addScaledVector(ring.u, 33.5 * KM * Math.cos(0.75)).addScaledVector(ring.v, 33.5 * KM * Math.sin(0.75)).addScaledVector(ring.n, 3.2 * KM), 450, 0.08,
+      { tint: [0.56, 0.47, 0.36, 0.6], tint2: [0.62, 0.56, 0.5], bands: [0, 0, 0, 0.8], floor: [0.7, 0.66, 0.6] }, { seed: 3, cell1: 240, cell2: 55, q0: 0.2, q1: 0.34 }),
+    // the moon is made of cheese, after all: deep round holes
+    W('cheese', 'Cheese Moon', at(-330, 260, 300), 5 * KM, 0.2,
+      { tint: [0.86, 0.64, 0.15, 0.35], tint2: [0.84, 0.62, 0.3], bands: [0, 0, 0.12, 0.45], floor: [0.6, 0.42, 0.22] }, { seed: 4, dens1: 235, dens2: 215, q0: 0.45, q1: 0.7, q2: 0.4, q3: 0.65 }),
+    // a ball of ice that goes round the ringed giant
+    W('snow', 'Snowball', giant.c.clone().addScaledVector(gu, 1050 * KM).addScaledVector(giant.n, 120 * KM), 40 * KM, 0.35,
+      { tint: [0.46, 0.56, 0.70, 0.7], tint2: [0.60, 0.80, 1.0], cap: [0.60, 0.66, 0.75, 0.45], air: [0.45, 0.75, 1, 0.5], bands: [0, 0, 0.6, 0.35], floor: [0.62, 0.8, 1], stone: [1, 0.35] }, { seed: 5, dens1: 70, dens2: 60, q0: 0.1, q1: 0.18, q2: 0.1, q3: 0.16 }),
+    // far out: black rock with fire in its cracks, and a striped sweet with mint at its poles
+    W('ember', 'Ember', at(-9000, 14000, -6000), 150 * KM, 0.5,
+      { tint: [0.17, 0.13, 0.12, 0.8], tint2: [0.5, 0.4, 0.38], glow: [1, 0.28, 0.035, 1], air: [1, 0.35, 0.1, 0.25], bands: [0, 0, 0.1, 0.7], floor: [0.5, 0.36, 0.34] }, { seed: 6, dens1: 170, dens2: 150 }),
+    W('bonbon', 'Bonbon', at(30000, 22000, -25000), 200 * KM, 0.45,
+      { tint: [0.78, 0.27, 0.44, 0], tint2: [0.80, 0.72, 0.64], cap: [0.40, 0.72, 0.60, 0.8], air: [1, 0.6, 0.8, 0.45], bands: [1, 17, 0.25, 0.2], floor: [0.9, 0.85, 0.8], stoneTint: [0.95, 0.8, 0.3] }, { seed: 7, dens1: 110, dens2: 100, q0: 0.14, q1: 0.24 }),
+  ];
+  return { sunAz, a, p, at, moon, ring, goal, moon2, giant, worlds };
 }
 
 // ---------------------------------------------------------------- noise
@@ -104,6 +131,8 @@ export function makeUniforms(L) {
     uEcam: { value: new THREE.Vector3() },  // the camera over the game's periodic Earth: x, z wrapped into one period (y unused)
     uFine: { value: new THREE.Vector3() },  // the camera from the nearest point of a 512 m grid in the universe: fine ground grain is read from there
     uBall: { value: new THREE.Vector4(600, 0, 0, 0) },  // the ball under the camera: its radius and the camera's height above it (km)
+    uNear: { value: new THREE.Vector4(0, -1e9, 0, 1) }, // the world nearest the camera: its centre from the camera, its radius
+    uStone: { value: new THREE.Vector4(0.4, 0.4, 0.4, 0) }, // the colour of the stones on that world's ground
   };
 }
 
@@ -121,9 +150,11 @@ uniform vec3 uUcam;
 uniform vec3 uEcam;
 uniform vec3 uFine;
 uniform vec4 uBall;
+uniform vec4 uNear;
+uniform vec4 uStone;
 const vec3 SHINE = vec3(.24, .52, .90);       // the light the planet throws back up
-// the planet as the game bends it: radius in km
-float planetR() { return .0005 / max(uCurve, 1e-9); }
+// the planet as the game bends it: radius in km (worked out in index.js, so that it holds in any frame)
+float planetR() { return uBall.x; }
 // Light on something floating in space: the sun (sh = 1 where nothing shades it), the Earth's blue-green shine
 // from its side of the sky (weaker the further out), and a little starlight so that nothing is ever a black hole.
 vec3 spaceLight(vec3 n, float sh) {
@@ -137,10 +168,17 @@ float moonShade(vec3 p) {
   float d = sqrt(max(dot(pc, pc) - a * a, 0.));
   return ss(uMoon.w * .93, uMoon.w * 1.03, d);
 }
+// the nearest world's shadow at p, a place counted from the camera (1 = in the sun)
+float nearShade(vec3 p) {
+  vec3 pc = uNear.xyz - p; float a = dot(pc, uSun);
+  if (a < 0.) return 1.;
+  float d = sqrt(max(dot(pc, pc) - a * a, 0.));
+  return ss(uNear.w * .985, uNear.w * 1.012, d);
+}
 // The game's sky has its bright horizon where a flat world ends; from high up the edge of the world lies lower.
 // This is the game's sky with its heights counted from the true edge (the sun's place hardly moves).
 vec3 skyDip(vec3 rd) {
-  float R = planetR(), H = uCam.y * .001 + R;
+  float R = planetR(), H = uBall.y + R;
   float sd = sqrt(max(1. - R * R / (H * H), 0.)), u = sat((rd.y + sd) / (1. + sd));
   float y = rd.y + sd * (1. - u) * (1. - u);
   return skyCol(vec3(normalize(rd.xz + vec2(1e-6, 0.)) * sqrt(max(1. - y * y, 0.)), y).xzy);

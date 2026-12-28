@@ -15,7 +15,7 @@ void main() {
   float m = H * sqrt(max(1. - dy * dy, 0.)) - R;
   float vis = dy >= 0. ? 1. : ss(0., 16., m);
   float come = ss(mag * .8, mag * .8 + .2, uSp.z);
-  float tw = 1. + (1. - uSpace) * .6 * sin(uTime * (3. + iB.w * 6.) + iB.w * 90.);
+  float tw = 1. + (1. - uSp.z) * .6 * sin(uTime * (3. + iB.w * 6.) + iB.w * 90.);
   float I = vis * come * tw;
   vec4 c = projectionMatrix * viewMatrix * vec4(d, 0.);
   if (I < .004 || c.w <= 0.) { gl_Position = vec4(2., 2., 2., 1.); return; }
@@ -63,9 +63,9 @@ export function createStars({ Q }, U, L) {
     if (i < DUCK.length) { v.copy(ds[i]); mag = DUCK[i][2] * 0.5; }
     else if (i % 3 === 0) {
       // the galaxy: along its plane, thicker towards the middle
-      const a = rnd() * Math.PI * 2, lat = gauss() * (0.09 + 0.07 * Math.cos(a));
+      const a = rnd() * Math.PI * 2, lat = gauss() * (0.17 + 0.09 * Math.cos(a));
       v.set(0, 0, 0).addScaledVector(GU, Math.cos(a) * Math.cos(lat)).addScaledVector(GV, Math.sin(a) * Math.cos(lat)).addScaledVector(GN, Math.sin(lat));
-      mag = 0.35 + 0.65 * Math.pow(rnd(), 0.5);
+      mag = 0.55 + 0.45 * Math.pow(rnd(), 0.5);
     } else {
       const y = rnd() * 2 - 1, a = rnd() * Math.PI * 2, s = Math.sqrt(1 - y * y); v.set(s * Math.cos(a), y, s * Math.sin(a));
     }

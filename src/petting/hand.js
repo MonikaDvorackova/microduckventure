@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { follow, clamp } from './pet.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
+const SIZE = 0.84;            // the glove's scale: three fingers span about 2.7 cm on a head 9 cm wide
 
 export class Hand {
   constructor({ scene, camera }) {
@@ -13,8 +14,9 @@ export class Hand {
     // fingertips, +x to the hand's right. Metres: a hand sized for a 30 cm duck.
     const body = this.body = new THREE.Group(); g.add(body);
     const palm = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 18), glove); palm.scale.set(0.0168, 0.0088, 0.0178); palm.position.set(0, 0.0100, -0.0305); body.add(palm);
-    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.0118, 0.0046, 12, 28), cuffMat); cuff.scale.set(1, 0.66, 1); cuff.position.set(0, 0.0100, -0.0475); body.add(cuff);
-    const wrist = new THREE.Mesh(new THREE.CapsuleGeometry(0.0098, 0.012, 6, 16).rotateX(Math.PI / 2), glove); wrist.scale.set(1, 0.66, 1); wrist.position.set(0, 0.0100, -0.0545); body.add(wrist);
+    // the glove's rolled edge, closed by a soft cap: a toy hand, no arm
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.0112, 0.0044, 12, 28), cuffMat); cuff.scale.set(1, 0.66, 1); cuff.position.set(0, 0.0100, -0.0462); body.add(cuff);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), cuffMat); cap.scale.set(0.0112, 0.0074, 0.0050); cap.position.set(0, 0.0100, -0.0478); body.add(cap);
     const seg = (r, len) => new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 6, 14).rotateX(Math.PI / 2).translate(0, 0, len / 2), glove);
     this.fingers = [];
     for (const [x, len, z] of [[-0.0108, 0.0215, -0.0180], [0, 0.0240, -0.0165], [0.0108, 0.0220, -0.0180]]) {
@@ -25,6 +27,7 @@ export class Hand {
       this.fingers.push({ knuckle, mid, splay: x * 9 });
     }
     const thumb = new THREE.Group(); thumb.position.set(-0.0135, 0.0082, -0.0345); thumb.rotation.y = -0.95; body.add(thumb);
+    body.scale.x = -1;          // a left hand: it comes in from the right of the screen, thumb towards the viewer
     thumb.add(seg(0.0057, 0.0125));
     const tmid = new THREE.Group(); tmid.position.set(0, 0, 0.0125); tmid.rotation.y = 0.45; thumb.add(tmid); tmid.add(seg(0.0054, 0.0080));
     this.thumb = thumb;
@@ -43,7 +46,7 @@ export class Hand {
   update(dt, { show, ray, contact, reach, lift = 0.002, pressed = false }) {
     this.t += dt;
     this.alpha = follow(this.alpha, show ? 1 : 0, dt, show ? 0.07 : 0.11);
-    const g = this.group; g.visible = this.alpha > 0.02;
+    const g = this.group; g.visible = this.alpha > 0.06;
     if (!show || !ray) { this.shade = 0; this.ready = false; return; }
     const touching = !!(contact && contact.touching), cam = this.camera;
     this.on = follow(this.on, touching ? 1 : 0, dt, touching ? 0.045 : 0.085);
@@ -62,7 +65,7 @@ export class Hand {
     const vel = this._z.copy(this.pos).sub(this.prev).divideScalar(Math.max(dt, 1e-4)); this.prev.copy(this.pos);
     const right = this._x.set(1, 0, 0).applyQuaternion(cam.quaternion);
     this.lat = follow(this.lat, clamp(vel.dot(right) / 0.25, -1, 1), dt, 0.06);
-    this.wrist = follow(this.wrist, 0.30 - 0.42 * this.lat, dt, 0.083);
+    this.wrist = follow(this.wrist, -0.38 * this.lat, dt, 0.083);
     // fingers: relaxed and a little curled in the air, flat on the coat, pressed when the button is down
     const press = contact ? contact.pressure : 0;
     this.curl = follow(this.curl, touching ? (pressed ? -0.04 : 0.05 + 0.06 * (1 - press)) : 0.40, dt, 0.06);
@@ -75,17 +78,19 @@ export class Hand {
     });
     this.thumb.rotation.x = 0.10 + 0.5 * this.curl;
     // frame: y = the surface normal, z = up the screen laid on the surface, turned by the wrist
-    const y = this._y.copy(this.n), up = this._z.set(0, 1, 0).applyQuaternion(cam.quaternion);
+    // frame: y = the surface normal, z = towards the upper left of the screen laid on the surface (the hand comes
+    // in from the lower right), turned by the wrist
+    const y = this._y.copy(this.n), up = this._z.set(-0.80, 0.60, 0).applyQuaternion(cam.quaternion);
     const z = up.addScaledVector(y, -up.dot(y)); if (z.lengthSq() < 1e-6) z.set(0, 0, -1).applyQuaternion(cam.quaternion); z.normalize();
     z.applyAxisAngle(y, this.wrist);
     const x = this._x.crossVectors(y, z).normalize();
-    const k = 0.72 + 0.28 * this.alpha;
+    const k = SIZE * (0.2 + 0.8 * this.alpha * this.alpha * (3 - 2 * this.alpha));      // it pops in and out
     this._m.makeBasis(x, y, z).scale(a.set(k, k, k)).setPosition(this.pos);
     g.matrix.copy(this._m); g.matrixWorldNeedsUpdate = true;
     this.body.rotation.x = -this.pitch;                                           // in the air the fingers point up a little
-    this.body.position.y = 0.012 * (1 - this.on);
+    this.body.position.y = 0.010 * (1 - this.on);
     // the soft shadow the hand lays on the coat
-    this.shadow.set(this.pos.x, this.pos.y, this.pos.z, 0.034); this.shade = 0.30 * this.alpha * this.on;
+    this.shadow.set(this.pos.x, this.pos.y, this.pos.z, 0.030); this.shade = 0.30 * this.alpha * this.on;
   }
   dispose() { this.group.parent?.remove(this.group); this.group.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); }
 }

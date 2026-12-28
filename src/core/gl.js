@@ -5,6 +5,7 @@
 // 60 fps: fewer pixels first, then a shorter draw distance. Shaders ported from its WGSL to GLSL ES 3.00.
 // ============================================================================
 import * as THREE from 'three';
+import { sget, sset } from './store.js';
 import { G, GLSL_COMMON, FS_VERT } from './shaderlib.js';
 import { min, max, round, sqrt } from './math.js';
 
@@ -13,9 +14,8 @@ import { min, max, round, sqrt } from './math.js';
 // is built: still set on the next visit means that load crashed the tab, so this one runs a tier lower.
 export function pickQuality() {
   const mob = matchMedia('(pointer:coarse)').matches, mem = navigator.deviceMemory;
-  const keep = (k, v) => { try { localStorage['duckventure.' + k] = v; } catch {} };
-  let sv = [], tier, bad;
-  try { sv = (localStorage['duckventure.q'] || '').split(','); bad = localStorage['duckventure.load']; } catch {}
+  const keep = (k, v) => sset('duckventure.' + k, v);
+  let sv = (sget('duckventure.q') || '').split(','), tier, bad = sget('duckventure.load');
   const forced = new URLSearchParams(location.search).get('q');
   tier = forced !== null ? +forced : sv[0] ? +sv[0] : mob ? (mem && mem <= 4 ? 2 : 1) : mem && mem <= 4 ? 2 : 0;
   if (bad && tier < 2 && forced === null) { sv = [++tier]; keep('q', tier); }
@@ -125,8 +125,8 @@ void main() {
   for (int i = 0; i < ${n}; i++) {
     float t = (float(i) + j) * dt; vec3 p = uCam + rd * t;
     vec2 q = p.xz - uSun.xz * (p.y / uSun.y);
-    float pat = ss(.3, .7, textureLod(uWaterTex, q / 27., 2.5).r) * ss(.15, .6, textureLod(uWaterTex, q.yx / 11. + .3, 2.).r);
-    acc += exp(-SIG * t + KD * (p.y / uSun.y)) * (.012 + pat * 6.);
+    float pat = ss(.95, 1.5, textureLod(uWaterTex, q / 27., 2.5).r) * ss(.8, 1.35, textureLod(uWaterTex, q.yx / 11. + .3, 2.).r);
+    acc += exp(-SIG * t + KD * (p.y / uSun.y)) * (.02 + pat * 9.);
   }
   float mu = max(dot(rd, uSun), 0.); float ph = .2 + 2. * mu * mu * mu;
   fragColor = vec4(min(acc * dt * SIG * (WCOL + vec3(.04, .07, .05)) * SUNC * ph * uRays, vec3(20.)), zl);
@@ -138,6 +138,7 @@ uniform sampler2D tS, tR, tB;
 uniform vec4 uFx;      // exposure, rays on, speed blur amount, flash
 uniform vec4 uFx2;     // blur centre xy, bloom strength, vignette
 uniform vec3 uTint;
+uniform float uLift;  // the deep sea's warm blacks (0 above the water and in space)
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
 vec3 tmap(vec3 x) { return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
 void main() {
@@ -147,7 +148,8 @@ void main() {
     // speed: smear along the lines that run out from where we are heading
     vec2 dir = (uv - uFx2.xy) * uFx.z; float j = ign(gl_FragCoord.xy) - .5;
     c = vec3(0.);
-    for (int i = 0; i < 6; i++) c += texture(tS, uv - dir * ((float(i) + j) / 6.)).rgb;
+    // the near end of the smear leans blue, the far end red: a little colour fringe that reads as speed
+    for (int i = 0; i < 6; i++) { float t = (float(i) + .5) / 6.; c += texture(tS, uv - dir * ((float(i) + j) / 6.)).rgb * mix(vec3(1.), vec3(2. * t, 1., 2. - 2. * t), .6); }
     c /= 6.;
   } else c = texture(tS, uv).rgb;
   c += texture(tR, uv).rgb * uFx.y;
@@ -161,7 +163,7 @@ void main() {
   float l = mix(l0, l0 * l0 * (3. - 2. * l0), .55);
   c *= l / max(l0, 1e-4);
   c = mix(c, vec3(l), smoothstep(.55, 1., l) * .1);
-  c = mix(vec3(l), c, .93) + vec3(.008, .002, 0.);
+  c = mix(vec3(l), c, .93) + vec3(.008, .002, 0.) * uLift;
   c = pow(max(c, vec3(0.)), vec3(1. / 2.2));
   float n = ign(gl_FragCoord.xy) + ign(gl_FragCoord.xy + 37.) - 1.;
   fragColor = vec4(c + n / 255., 1.);
@@ -201,14 +203,14 @@ export function createGL(canvas, Q) {
   // draw distance scale `det` for 60 fps; both start where the last visit left them.
   const PIXMAX = Q.mob ? 1600 * 900 : 2560 * 1440, PIXMIN = Q.mob ? 22e4 : 4e5, DETMIN = 0.45;
   const st = { W: 0, H: 0, DW: 0, DH: 0, pix: +Q.saved[1] || (Q.tier > 1 ? 41e4 : Q.mob ? 1280 * 720 : PIXMAX), det: +Q.saved[2] || 1, fixed: false };
-  let dynN = 0, dynT = 0, dynBad = 0, dynOk = 0, dynWait = 3;
+  let dynN = 0, dynT = 0, dynBad = 0, dynOk = 0, dynWait = 3, dynLong = 0, dynCool = 0;
   let sceneRT = null, raysRT = null, bloom = [];
   const NB = Q.tier > 1 ? 4 : 5;
   const mRays = mat(F_RAYS(Q.RAYN), { ...G, tDepth: { value: null }, uCR: { value: new THREE.Vector3() }, uCU: { value: new THREE.Vector3() }, uCF: { value: new THREE.Vector3() }, uNF: { value: new THREE.Vector2(0.2, 500) }, uRays: { value: 0.54 } });
   const mDown0 = mat(F_DOWN0, { t: { value: null }, e: { value: new THREE.Vector2() } });
   const mDown = mat(F_DOWN, { t: { value: null }, e: { value: new THREE.Vector2() } });
   const mUp = mat(F_DOWN, { t: { value: null }, e: { value: new THREE.Vector2() } }, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, transparent: true });
-  const mPost = mat(F_POST, { tS: { value: null }, tR: { value: null }, tB: { value: null }, uFx: { value: new THREE.Vector4(0.62, 1, 0, 0) }, uFx2: { value: new THREE.Vector4(0.5, 0.5, 1, 0.55) }, uTint: { value: new THREE.Vector3(1, 1, 1) } });
+  const mPost = mat(F_POST, { tS: { value: null }, tR: { value: null }, tB: { value: null }, uFx: { value: new THREE.Vector4(0.62, 1, 0, 0) }, uFx2: { value: new THREE.Vector4(0.5, 0.5, 1, 0.55) }, uLift: { value: 1 }, uTint: { value: new THREE.Vector3(1, 1, 1) } });
 
   function resize() {
     const dpr = min(devicePixelRatio || 1, 3);
@@ -235,6 +237,8 @@ export function createGL(canvas, Q) {
   // display's rate there is no telling if there is room, so try a little more now and then.
   function adapt(dtr, fast) {
     if (st.fixed || dtr >= 1e3) return;
+    if (dynCool > 0) { dynCool -= dtr; return; }
+    if (dtr > 60 && ++dynLong < 4) return;
     if ((dynT += dtr) > 0 && (dynN++, dynT > (fast ? 400 : 1000))) {
       const a = dynT / dynN; let k = 1;
       if (a > 17.6) { dynOk = 0; if (++dynBad > 1) { k = 15 / a; dynBad = 0; dynWait = min(dynWait * 2, 60); } }
@@ -247,12 +251,12 @@ export function createGL(canvas, Q) {
         st.pix *= k; if (k < 1 ? st.pix < end : st.pix > end) st.pix = end;
       } else { st.det *= sqrt(k); st.det = st.det < DETMIN ? DETMIN : st.det > 1 ? 1 : st.det; }
       if (was !== st.pix + st.det) Q.keep('q', [Q.tier, st.pix < top ? st.pix | 0 : '', st.det]);
-      dynN = dynT = 0; resize();
+      dynN = dynT = 0; dynLong = 0; if (resize()) dynCool = 500;
     }
     G.uDet.value = st.det;
   }
 
-  const fx = { exposure: 0.62, rays: 1, raysAmt: 0.54, blur: 0, blurX: 0.5, blurY: 0.5, flash: 0, bloom: 1, vignette: 0.55, tint: mPost.uniforms.uTint.value };
+  const fx = { exposure: 0.62, rays: 1, raysAmt: 0.54, blur: 0, blurX: 0.5, blurY: 0.5, flash: 0, bloom: 1, vignette: 0.55, tint: mPost.uniforms.uTint.value, lift: mPost.uniforms.uLift };
   const v3 = new THREE.Vector3();
 
   // one frame: water texture, the scene into the HDR target, then the post chain to the canvas

@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { GLSL_COMMON, worldMaterial } from '../../core/shaderlib.js';
 import { OUT, SPACE_GLSL } from './common.js';
 
-const BOX = [150, 1200, 9600, 76800];
+const BOX = [150, 1200, 9600, 76800, 614400, 4915200], NB = BOX.length;
 
 const VERT = /* glsl */`
 ${GLSL_COMMON}${SPACE_GLSL}
 in vec4 iP;             // place in its box (0..1), w = layer + a random number
-uniform vec3 uCamMod[4]; // the camera's place inside each box (0..1), worked out in double precision
+uniform vec3 uCamMod[6]; // the camera's place inside each box (0..1), worked out in double precision
 uniform vec4 uDust;      // amount, speed, streak time, heat
 out vec2 vUv; flat out vec4 vC;
 void main() {
@@ -40,16 +40,16 @@ void main() {
 }`;
 
 export function createDust({ Q }, U) {
-  const PER = Q.tier > 1 ? 260 : Q.tier ? 420 : 700, N = PER * 4;
+  const PER = Q.tier > 1 ? 200 : Q.tier ? 320 : 560, N = PER * NB;
   const A = new Float32Array(N * 4);
   let seed = 31337;
   const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  for (let i = 0; i < N; i++) { A[i * 4] = rnd(); A[i * 4 + 1] = rnd(); A[i * 4 + 2] = rnd(); A[i * 4 + 3] = (i % 4) + rnd() * 0.999; }
+  for (let i = 0; i < N; i++) { A[i * 4] = rnd(); A[i * 4 + 1] = rnd(); A[i * 4 + 2] = rnd(); A[i * 4 + 3] = (i % NB) + rnd() * 0.999; }
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3)); g.setIndex([0, 1, 2, 1, 3, 2]);
   g.setAttribute('iP', new THREE.InstancedBufferAttribute(A, 4));
   g.instanceCount = N; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
-  const camMod = [0, 1, 2, 3].map(() => new THREE.Vector3());
+  const camMod = BOX.map(() => new THREE.Vector3());
   const uDust = { value: new THREE.Vector4(0, 0, 0.03, 0) };
   const mat = worldMaterial({ vert: VERT, frag: FRAG, uniforms: { ...U, uCamMod: { value: camMod }, uDust }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation });
@@ -57,7 +57,7 @@ export function createDust({ Q }, U) {
   const md = (x, b) => { x /= b; return x - Math.floor(x); };
   // p: the camera in the universe (so that the specks stay put when the game moves its coordinates)
   function update(p, speed, amount, heat) {
-    for (let l = 0; l < 4; l++) camMod[l].set(md(p.x, BOX[l]), md(p.y, BOX[l]), md(p.z, BOX[l]));
+    for (let l = 0; l < NB; l++) camMod[l].set(md(p.x, BOX[l]), md(p.y, BOX[l]), md(p.z, BOX[l]));
     uDust.value.set(amount, speed, 0.03, heat);
     mesh.visible = amount > 0.004;
   }

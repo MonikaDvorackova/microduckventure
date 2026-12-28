@@ -3,10 +3,11 @@ import { GLSL_COMMON, worldMaterial } from '../../core/shaderlib.js';
 import { fbm, ihash } from '../../core/math.js';
 import { OUT, SPACE_GLSL, KM } from './common.js';
 import { ringDensity } from './bodies.js';
+import { hashu, hollowAt } from './surface.js';
 
 const VERT = /* glsl */`
 ${GLSL_COMMON}${SPACE_GLSL}
-in vec4 iA, iB, iC;   // centre as seen from the camera + radius, how it lies, (seed, kind, tumble speed, spare)
+in vec4 iA, iB, iC;   // centre as seen from the camera + radius, how it lies, (seed, kind, tumble speed, how much of the world's own colour: stones on the ground)
 out vec3 vWp; out vec3 vN; out vec3 vOp; out vec3 vOn; flat out vec4 vM; flat out vec4 vQ; flat out vec4 vQ2;
 void main() {
   float ang = uTime * iC.z;
@@ -41,8 +42,9 @@ void main() {
   if (kind == 0) alb = mix(vec3(.17, .155, .14), vec3(.44, .37, .30), ss(.3, .7, A.a)) * (.45 + 1.1 * B.b);
   else if (kind == 1) { alb = mix(vec3(.50, .62, .74), vec3(.86, .92, .97), A.a) * (.6 + .6 * B.b); gloss = .9; shin = 60.; }
   else { alb = mix(vec3(.30, .20, .11), vec3(.62, .45, .22), ss(.35, .65, A.a)) * (.5 + .9 * B.b); gloss = .5; shin = 26.; }
+  alb = mix(alb, uStone.rgb * (.5 + B.b) * (.7 + .6 * A.a), vM.w);   // a stone on a world's ground is made of that world
   float ao = .55 + .6 * A.b;
-  float sh = moonShade(vWp) * ss(-.25, .2, dot(n, uSun));
+  float sh = moonShade(vWp) * nearShade(vWp) * ss(-.25, .2, dot(n, uSun));
   vec3 c = alb * spaceLight(N, sh) * ao;
   vec3 Hh = normalize(uSun - rd);
   c += SUNC * 2.4 * sh * gloss * pow(max(dot(N, Hh), 0.), shin) * max(dot(N, uSun), 0.) * 1.5;
@@ -157,6 +159,54 @@ export function createRocks({ Q }, U, L, bodies, F) {
   const NK = 12, near = [], nearD = new Float32Array(NK);
   for (let i = 0; i < NK; i++) { const b = { x: 0, y: -1e9, z: 0, r: 0 }; near.push(b); bodies.push(b); }
 
+  // ---- stones on the ground of the world the camera is near: boulders (solid) and pebbles. A cell of the world's
+  // face lattice holds one or none (like the hollows, surface.js), so they are the same stones at every visit.
+  const MAXS = 900, NG = 10, ST = { wd: null, ax: 1e30, ay: 0, az: 0, n: 0, pos: new Float64Array(MAXS * 4), dat: new Float32Array(MAXS * 12), seen: new Set() };
+  const gsolid = []; for (let i = 0; i < NG; i++) { const b = { x: 0, y: -1e9, z: 0, r: 0 }; gsolid.push(b); bodies.push(b); }
+  const gD = new Float32Array(NG), QP4 = Math.PI / 4;
+  // one size of stones: cell (metres), how many cells hold one (of 256), within `reach` metres of (lx, ly, lz), a place counted from the world's centre
+  function scatter(wd, lx, ly, lz, level, cell, dens, reach, size) {
+    const r = wd.r, K = Math.max(2, Math.round(1.5708 * r / cell)), cw = 2 / K, h = 0.2775 * r * cw, R = Math.ceil(reach / h), seen = ST.seen;
+    const il = 1 / Math.sqrt(lx * lx + ly * ly + lz * lz), nx = lx * il, ny = ly * il, nz = lz * il;
+    // two directions along the ground
+    let e1x, e1y, e1z; if (Math.abs(ny) < 0.9) { e1x = nz; e1y = 0; e1z = -nx; } else { e1x = 0; e1y = -nz; e1z = ny; }
+    let l = 1 / Math.sqrt(e1x * e1x + e1y * e1y + e1z * e1z); e1x *= l; e1y *= l; e1z *= l;
+    const e2x = ny * e1z - nz * e1y, e2y = nz * e1x - nx * e1z, e2z = nx * e1y - ny * e1x, k = wd.look.stone || [0, 0.85];
+    for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) {
+      if ((i * i + j * j) * h * h > reach * reach || ST.n >= MAXS) continue;
+      const x = nx * r + (e1x * i + e2x * j) * h, y = ny * r + (e1y * i + e2y * j) * h, z = nz * r + (e1z * i + e2z * j) * h;
+      const ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z); let f, u, v;
+      if (ax >= ay && ax >= az) { f = x > 0 ? 0 : 1; u = y / ax; v = z / ax; } else if (ay >= az) { f = y > 0 ? 2 : 3; u = x / ay; v = z / ay; } else { f = z > 0 ? 4 : 5; u = x / az; v = y / az; }
+      const si = Math.min(K - 1, Math.max(0, Math.floor((Math.atan(u) / QP4 + 1) / cw))), ti = Math.min(K - 1, Math.max(0, Math.floor((Math.atan(v) / QP4 + 1) / cw)));
+      const key = ((level * 6 + f) * K + si) * K + ti; if (seen.has(key)) continue; seen.add(key);
+      const hs = hashu(f + 8 * (2 + level) + 64 * wd.lat.seed, si, ti); if ((hs & 255) >= dens) continue;
+      const a1 = ((hs >>> 8) & 1023) / 1023, a2 = ((hs >>> 18) & 1023) / 1023, a3 = (hs >>> 28) / 15;
+      const tu = Math.tan(QP4 * (-1 + (si + 0.15 + 0.7 * a1) * cw)), tv = Math.tan(QP4 * (-1 + (ti + 0.15 + 0.7 * a2) * cw));
+      let mx, my, mz; if (f < 2) { mx = f ? -1 : 1; my = tu; mz = tv; } else if (f < 4) { mx = tu; my = f === 3 ? -1 : 1; mz = tv; } else { mx = tu; my = tv; mz = f === 5 ? -1 : 1; }
+      l = 1 / Math.sqrt(mx * mx + my * my + mz * mz); mx *= l; my *= l; mz *= l;
+      const rad = size(a3, a1);
+      // not in a hollow, nor on its lip
+      let free = true;
+      for (let q = 0; q < 2 && free; q++) { const H = hollowAt(mx, my, mz, r, wd.lat, q); if (H && Math.hypot(mx - H.mx, my - H.my, mz - H.mz) * r < H.a * 1.12 + rad) free = false; }
+      if (!free) continue;
+      const o = ST.n++, o4 = o * 4, o12 = o * 12, dd = r - 0.3 * rad, c = wd.c, D = ST.dat;
+      ST.pos[o4] = c.x + mx * dd; ST.pos[o4 + 1] = c.y + my * dd; ST.pos[o4 + 2] = c.z + mz * dd; ST.pos[o4 + 3] = rad;
+      // how it lies: any turn, from the hash
+      const h2 = hashu(hs, 11, 5); let qx = (h2 & 255) - 127.5, qy = ((h2 >>> 8) & 255) - 127.5, qz = ((h2 >>> 16) & 255) - 127.5, qw = (h2 >>> 24) - 127.5;
+      l = 1 / Math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw); D[o12 + 4] = qx * l; D[o12 + 5] = qy * l; D[o12 + 6] = qz * l; D[o12 + 7] = qw * l;
+      D[o12 + 8] = a2; D[o12 + 9] = k[0]; D[o12 + 10] = 0; D[o12 + 11] = k[1];
+    }
+  }
+  // the stones around the camera (lx.. = the camera from the world's centre); built again when it has moved on
+  function stones(wd, lx, ly, lz) {
+    const alt = wd ? Math.sqrt(lx * lx + ly * ly + lz * lz) - wd.r : 1e9;
+    if (alt > 900) { ST.n = 0; ST.wd = null; return; }
+    if (ST.wd === wd && Math.hypot(lx - ST.ax, ly - ST.ay, lz - ST.az) < 12) return;
+    ST.wd = wd; ST.ax = lx; ST.ay = ly; ST.az = lz; ST.n = 0; ST.seen.clear();
+    scatter(wd, lx, ly, lz, 1, 6, 150, 60, (a, b) => 0.12 + 0.36 * a * a);                                  // pebbles, round the duck
+    scatter(wd, lx, ly, lz, 0, 46, 105, 560, (a, b) => (b > 0.985 ? 14 + 16 * a : 2.4 + 9 * a * a * a));    // boulders
+  }
+
   let cx = 0, cy = 0, cz = 0, fx = 0, fy = 0, fz = 0, cosH = 0, px = 0, py = 0, pz = 0, shown = 0, tris = 0, rev = 0;
   let m0 = 1, m1 = 0, m2 = 0, m3 = 0, m4 = 1, m5 = 0, m6 = 0, m7 = 0, m8 = 1;   // the frame's turn, as a matrix
   // one rock into the list of its shape and distance (a full list hands it down to the coarser one)
@@ -175,8 +225,8 @@ export function createRocks({ Q }, U, L, bodies, F) {
     for (let j = 4; j < 12; j++) a[k + j] = src[o + j];
   }
   const mc = L.moon.c, u = R.u, v = R.v, nn = R.n;
-  // camU: the camera in the universe
-  function update(camera, P, time, camU) {
+  // camU: the camera in the universe; nw: the world nearest the camera (or null)
+  function update(camera, P, time, camU, nw) {
     const e = camera.matrixWorld.elements;
     cx = camU.x; cy = camU.y; cz = camU.z;
     F.dirToUniverse(tv.set(-e[8], -e[9], -e[10])); fx = tv.x; fy = tv.y; fz = tv.z;
@@ -217,6 +267,19 @@ export function createRocks({ Q }, U, L, bodies, F) {
         }
       }
     }
+    // the stones on the ground of the nearest world; the boulders nearest the duck are solid
+    stones(nw, nw ? cx - nw.c.x : 0, nw ? cy - nw.c.y : 0, nw ? cz - nw.c.z : 0);
+    gD.fill(1e9); for (let j = 0; j < NG; j++) { gsolid[j].r = 0; gsolid[j].y = -1e9; }
+    for (let i = 0; i < ST.n; i++) {
+      const o4 = i * 4, x = ST.pos[o4], y = ST.pos[o4 + 1], z = ST.pos[o4 + 2], rad = ST.pos[o4 + 3];
+      put(ST.dat, i * 12, x, y, z, rad);
+      if (rad < 2) continue;
+      const dd = Math.hypot(x - px, y - py, z - pz) - rad;
+      if (dd < 120) {
+        let worst = 0; for (let j = 1; j < NG; j++) if (gD[j] > gD[worst]) worst = j;
+        if (dd < gD[worst]) { gD[worst] = dd; const b = gsolid[worst]; F.toGame(tv.set(x, y, z)); b.x = tv.x; b.y = tv.y; b.z = tv.z; b.r = rad * 0.8; }
+      }
+    }
     // the solid ring rocks, in the game's coordinates
     for (let j = 0; j < NK; j++) { const b = near[j]; if (b.r > 0) { F.toGame(tv.set(b.x, b.y, b.z)); b.x = tv.x; b.y = tv.y; b.z = tv.z; } }
     shown = 0; tris = 0;
@@ -235,6 +298,7 @@ export function createRocks({ Q }, U, L, bodies, F) {
     rev = F.rev;
     for (let i = 0; i < NB; i++) place(solid[i], i * 12);
     for (let j = 0; j < NK; j++) { const b = near[j]; if (b.r > 0) { tv.set(b.x, b.y, b.z).applyQuaternion(dq).add(dt); b.x = tv.x; b.y = tv.y; b.z = tv.z; } }
+    for (let j = 0; j < NG; j++) { const b = gsolid[j]; if (b.r > 0) { tv.set(b.x, b.y, b.z).applyQuaternion(dq).add(dt); b.x = tv.x; b.y = tv.y; b.z = tv.z; } }
   }
   return { meshes, update, warm, warped, clearLane, stats: () => ({ shown, tris }), calls: NV * NL };
 }

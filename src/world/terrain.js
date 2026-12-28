@@ -9,6 +9,12 @@
 // ============================================================================
 import * as THREE from 'three';
 import { ihash, floor, cos, sin, hypot } from '../core/math.js';
+import { biome, BIOME_SHAPE } from './land/biome.js';
+
+export const WORLD = 65536, HALFW = WORLD / 2, SEAM = 2048;
+export const wrapW = (v) => v - WORLD * Math.floor((v + HALFW) / WORLD);
+// the shortest way from a to b on that world, per axis (for arrows, distances, the autopilot)
+export const deltaW = (d) => d - WORLD * Math.round(d / WORLD);
 
 export const TILE = 256;
 const tile = new Float32Array(TILE * TILE * 4);
@@ -52,6 +58,10 @@ const SM = [
   { L: 211, th: 1.7, ou: 0.07, ov: 0.83 },   // C: medium relief, edges
   { L: 17, th: 0.5, ou: 0.29, ov: 0.57 },    // E: small bumps
 ].map((s) => ({ ...s, c: cos(s.th) / s.L, s: sin(s.th) / s.L }));
+// Far from home (beyond QR0 metres) a slower, wider noise raises and lowers the land, so the islands stop repeating
+// every 9 km (seen from high up they were a lattice). Within QR0 of home nothing changes.
+const QS = { L: 31000, th: 1.23, ou: 0.47, ov: 0.31 }; QS.c = cos(QS.th) / QS.L; QS.s = sin(QS.th) / QS.L;
+const QR0 = 3500, QR1 = 9000, QW = 0.6, QB = 0.56;
 // world origin of the game inside the noise (chosen at start so that the start is a quiet open sea floor)
 const OFF = { x: 0, z: 0 };
 
@@ -78,9 +88,46 @@ function samples(x, z) {
 const ss = (a, b, x) => { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
 const dss = (a, b, x) => { x = (x - a) / (b - a); return x <= 0 || x >= 1 ? 0 : 6 * x * (1 - x) / (b - a); };
 
+const SH = new Float64Array(6), RL = BIOME_SHAPE.relief, LD = BIOME_SHAPE.land, FD = 8;
+const reliefOf = (b) => b[0] * RL[0] + b[1] * RL[1] + b[2] * RL[2] + b[3] * RL[3];
+const landOf = (b) => b[0] * LD[0] + b[1] * LD[1] + b[2] * LD[2] + b[3] * LD[3];
+function shapeAt(x, z) {
+  let b = biome(x, z);
+  if (b[0] >= 1) { SH[0] = 1; SH[1] = SH[2] = SH[3] = SH[4] = SH[5] = 0; return; }
+  SH[0] = reliefOf(b); SH[1] = landOf(b);
+  b = biome(x + FD, z); let r1 = reliefOf(b), l1 = landOf(b); b = biome(x - FD, z); SH[2] = (r1 - reliefOf(b)) / (2 * FD); SH[4] = (l1 - landOf(b)) / (2 * FD);
+  b = biome(x, z + FD); r1 = reliefOf(b); l1 = landOf(b); b = biome(x, z - FD); SH[3] = (r1 - reliefOf(b)) / (2 * FD); SH[5] = (l1 - landOf(b)) / (2 * FD);
+}
+
 // The terrain. Fills O = [height, dh/dx, dh/dz, mesa mask, land mask]. Keep in step with TERRAIN_GLSL below.
 export const O = new Float64Array(5);
+let other = null; // another world's ground, when the duck is on a moon or a planet: (x, z) -> height, fills O
+export function setGround(fn) { other = fn || null; }
+const ACC = new Float64Array(5), HH = new Float64Array(4);
 export function terrain(x, z) {
+  if (other) return other(x, z, O);
+  x = wrapW(x); z = wrapW(z);
+  shapeAt(x, z);
+  const ax = HALFW - Math.abs(x), az = HALFW - Math.abs(z);
+  if (ax >= SEAM && az >= SEAM) return core(x, z);
+  // the seam: this side and the image from the other side, half and half at the edge
+  const tx = ax < SEAM ? ax / SEAM : 1, tz = az < SEAM ? az / SEAM : 1;
+  const wx = 0.5 + 0.5 * tx * tx * (3 - 2 * tx), wz = 0.5 + 0.5 * tz * tz * (3 - 2 * tz);
+  const dwx = ax < SEAM ? -Math.sign(x) * 3 * tx * (1 - tx) / SEAM : 0, dwz = az < SEAM ? -Math.sign(z) * 3 * tz * (1 - tz) / SEAM : 0;
+  const x2 = x - Math.sign(x) * WORLD, z2 = z - Math.sign(z) * WORLD;
+  ACC.fill(0); HH.fill(0);
+  for (let k = 0; k < 4; k++) {
+    const w = (k & 1 ? 1 - wx : wx) * (k & 2 ? 1 - wz : wz);
+    if (w <= 0) continue;
+    HH[k] = core(k & 1 ? x2 : x, k & 2 ? z2 : z);
+    for (let i = 0; i < 5; i++) ACC[i] += w * O[i];
+  }
+  ACC[1] += dwx * (wz * (HH[0] - HH[1]) + (1 - wz) * (HH[2] - HH[3]));
+  ACC[2] += dwz * (wx * (HH[0] - HH[2]) + (1 - wx) * (HH[1] - HH[3]));
+  for (let i = 0; i < 5; i++) O[i] = ACC[i];
+  return O[0];
+}
+function core(x, z) {
   samples(x, z);
   const K = D[0], A = D[1], M = D[2], C = D[3], E = D[4];
   // rolling sea floor
@@ -93,12 +140,22 @@ export function terrain(x, z) {
   hx += dm * (M[1] + 0.22 * C[1]) * mh + mm * (7 * C[1] + 1.3 * E[1]);
   hz += dm * (M[2] + 0.22 * C[2]) * mh + mm * (7 * C[2] + 1.3 * E[2]);
   // land: the sea floor climbs out of the water into islands with hills
-  const kv = K[0] + 0.1 * (A[0] - 0.5), lm = ss(0.6, 0.72, kv), dl = dss(0.6, 0.72, kv);
+  let kq = 0, kqx = 0, kqz = 0; const r2 = x * x + z * z;
+  if (r2 > QR0 * QR0) {
+    const r = Math.sqrt(r2), w = QW * ss(QR0, QR1, r), dw = QW * dss(QR0, QR1, r) / r, X = x + OFF.x, Z = z + OFF.z;
+    tileAt(QS.c * X - QS.s * Z + QS.ou, QS.s * X + QS.c * Z + QS.ov);
+    const q = T4[0] - QB, qx = T4[1] * QS.c + T4[2] * QS.s, qz = -T4[1] * QS.s + T4[2] * QS.c;
+    kq = w * q; kqx = w * qx + dw * x * q; kqz = w * qz + dw * z * q;
+  }
+  // the biome's shape: more or less land (added to the land field), higher or lower relief (a factor on the hills)
+  const kv = K[0] + 0.1 * (A[0] - 0.5) + kq + SH[1], lm = ss(0.6, 0.72, kv), dl = dss(0.6, 0.72, kv);
   const hl = ss(0.7, 0.95, kv), dhl = dss(0.7, 0.95, kv);
-  const lh = 3 + 95 * hl + 16 * (A[0] - 0.5) * hl + 9 * (C[0] - 0.5) * (0.25 + hl) + 0.6 * (E[0] - 0.5);
-  const kx = K[1] + 0.1 * A[1], kz = K[2] + 0.1 * A[2];
-  const lhx = (95 + 16 * (A[0] - 0.5) + 9 * (C[0] - 0.5)) * dhl * kx + 16 * hl * A[1] + 9 * (0.25 + hl) * C[1] + 0.6 * E[1];
-  const lhz = (95 + 16 * (A[0] - 0.5) + 9 * (C[0] - 0.5)) * dhl * kz + 16 * hl * A[2] + 9 * (0.25 + hl) * C[2] + 0.6 * E[2];
+  const hill = 95 * hl + 16 * (A[0] - 0.5) * hl + 9 * (C[0] - 0.5) * (0.25 + hl);
+  const lh = 3 + SH[0] * hill + 0.6 * (E[0] - 0.5);
+  const kx = K[1] + 0.1 * A[1] + kqx + SH[4], kz = K[2] + 0.1 * A[2] + kqz + SH[5];
+  const hillx = (95 + 16 * (A[0] - 0.5) + 9 * (C[0] - 0.5)) * dhl * kx + 16 * hl * A[1] + 9 * (0.25 + hl) * C[1];
+  const hillz = (95 + 16 * (A[0] - 0.5) + 9 * (C[0] - 0.5)) * dhl * kz + 16 * hl * A[2] + 9 * (0.25 + hl) * C[2];
+  const lhx = SH[0] * hillx + SH[2] * hill + 0.6 * E[1], lhz = SH[0] * hillz + SH[3] * hill + 0.6 * E[2];
   O[1] = hx + (lhx - hx) * lm + (lh - h) * dl * kx;
   O[2] = hz + (lhz - hz) * lm + (lh - h) * dl * kz;
   O[0] = h + (lh - h) * lm;
@@ -106,6 +163,23 @@ export function terrain(x, z) {
   return O[0];
 }
 export const heightAt = (x, z) => terrain(x, z);
+
+// where kelp forests grow: 0..1 (the same function exists in GLSL as kelpDens)
+const KD_ = { L: 420, c: cos(0.4) / 420, s: sin(0.4) / 420, ou: 0.31, ov: 0.77 };
+export function kelpDensity(x, z) {
+  x = wrapW(x); z = wrapW(z);
+  const X = x + OFF.x, Z = z + OFF.z;
+  tileAt(KD_.c * X - KD_.s * Z + KD_.ou, KD_.s * X + KD_.c * Z + KD_.ov);
+  const clear = ss(26, 60, hypot(x, z)); // the start is a clearing
+  return ss(0.47, 0.6, T4[3]) * clear;
+}
+export const KELP_GLSL = /* glsl */`
+float kelpDens(vec2 pw0) {
+  vec2 pw = pw0 - ${WORLD}. * floor((pw0 + ${HALFW}.) / ${WORLD}.), p = pw + uTerrOff;
+  float a = texture(uNoiseH, vec2(${KD_.c} * p.x - ${KD_.s} * p.y, ${KD_.s} * p.x + ${KD_.c} * p.y) + vec2(${KD_.ou}, ${KD_.ov})).a;
+  return ss_(.47, .6, a) * ss_(26., 60., length(pw));
+}
+`;
 
 // picks the game's origin: an open, mesa-free stretch of sea floor far from land
 export function chooseOrigin() {
@@ -158,7 +232,14 @@ vec4 tsample(vec2 p, vec2 cs, vec2 o) {
   vec4 t = TILE_AT(vec2(cs.x * p.x - cs.y * p.y, cs.y * p.x + cs.x * p.y) + o);
   return vec4(t.r, t.g * cs.x + t.b * cs.y, -t.g * cs.y + t.b * cs.x, t.a);
 }
-TerrainOut terrainD(vec2 pw) {
+// the world is periodic (see the top of the file): wrapW brings a point into [-HALFW, HALFW)
+vec2 wrapW(vec2 p) { return p - ${f(WORLD)} * floor((p + ${f(HALFW)}) / ${f(WORLD)}); }
+vec2 shapeW(vec2 pw) { vec4 b = biomeW(pw); return vec2(dot(b, vec4(${RL.map(f).join(', ')})), dot(b, vec4(${LD.map(f).join(', ')}))); }
+vec4 shapeGrad(vec2 pw) {
+  vec2 a = shapeW(pw + vec2(${f(FD)}, 0.)), b = shapeW(pw - vec2(${f(FD)}, 0.)), c = shapeW(pw + vec2(0., ${f(FD)})), d = shapeW(pw - vec2(0., ${f(FD)}));
+  return vec4(a.x - b.x, c.x - d.x, a.y - b.y, c.y - d.y) / ${f(2 * FD)};
+}
+TerrainOut terrainCore(vec2 pw, vec2 sh, vec4 ds) {
   vec2 p = pw + uTerrOff;
   vec4 K = tsample(p, vec2(${f(SM[0].c)}, ${f(SM[0].s)}), vec2(${f(SM[0].ou)}, ${f(SM[0].ov)}));
   vec4 A = tsample(p, vec2(${f(SM[1].c)}, ${f(SM[1].s)}), vec2(${f(SM[1].ou)}, ${f(SM[1].ov)}));
@@ -171,17 +252,44 @@ TerrainOut terrainD(vec2 pw) {
   float mh = 13. + 30. * A.w + 7. * (C.x - .5) + 1.3 * (E.x - .5);
   h += mm * mh;
   g += dm * (M.yz + .22 * C.yz) * mh + mm * (7. * C.yz + 1.3 * E.yz);
-  float kv = K.x + .1 * (A.x - .5), lm = ss_(.6, .72, kv), dl = dss_(.6, .72, kv);
+  vec4 Q = tsample(p, vec2(${f(QS.c)}, ${f(QS.s)}), vec2(${f(QS.ou)}, ${f(QS.ov)}));
+  float qr = length(pw), qw = ${f(QW)} * ss_(${f(QR0)}, ${f(QR1)}, qr), qq = Q.x - ${f(QB)};
+  vec2 qd = ${f(QW)} * dss_(${f(QR0)}, ${f(QR1)}, qr) / max(qr, 1.) * pw;
+  float kv = K.x + .1 * (A.x - .5) + qw * qq + sh.y, lm = ss_(.6, .72, kv), dl = dss_(.6, .72, kv);
   float hl = ss_(.7, .95, kv), dhl = dss_(.7, .95, kv);
-  float lh = 3. + 95. * hl + 16. * (A.x - .5) * hl + 9. * (C.x - .5) * (.25 + hl) + .6 * (E.x - .5);
-  vec2 kg = K.yz + .1 * A.yz;
-  vec2 lg = (95. + 16. * (A.x - .5) + 9. * (C.x - .5)) * dhl * kg + 16. * hl * A.yz + 9. * (.25 + hl) * C.yz + .6 * E.yz;
+  float hill = 95. * hl + 16. * (A.x - .5) * hl + 9. * (C.x - .5) * (.25 + hl);
+  float lh = 3. + sh.x * hill + .6 * (E.x - .5);
+  vec2 kg = K.yz + .1 * A.yz + qw * Q.yz + qd * qq + ds.zw;
+  vec2 lg = sh.x * ((95. + 16. * (A.x - .5) + 9. * (C.x - .5)) * dhl * kg + 16. * hl * A.yz + 9. * (.25 + hl) * C.yz) + ds.xy * hill + .6 * E.yz;
   TerrainOut o;
   o.g = mix(g, lg, lm) + (lh - h) * dl * kg;
   o.h = mix(h, lh, lm);
   o.mesa = mm * (1. - lm); o.land = lm;
   return o;
 }
+// the terrain with a shape handed in (the terrain's own shaders work the shape out per vertex and pass it down)
+TerrainOut terrainDS(vec2 pw0, vec2 sh, vec4 ds) {
+  vec2 pw = wrapW(pw0), a = ${f(HALFW)} - abs(pw);
+  TerrainOut o = terrainCore(pw, sh, ds);
+  if (a.x >= ${f(SEAM)} && a.y >= ${f(SEAM)}) return o;
+  // the seam: this side and the image from the other side, half and half at the edge
+  vec2 t = clamp(a / ${f(SEAM)}, 0., 1.), w = .5 + .5 * t * t * (3. - 2. * t), dw = -sign(pw) * 3. * t * (1. - t) / ${f(SEAM)};
+  vec2 q = pw - sign(pw) * ${f(WORLD)};
+  TerrainOut ox = o, oz = o, oxz = o;
+  if (a.x < ${f(SEAM)}) ox = terrainCore(vec2(q.x, pw.y), sh, ds);
+  if (a.y < ${f(SEAM)}) oz = terrainCore(vec2(pw.x, q.y), sh, ds);
+  if (a.x < ${f(SEAM)} && a.y < ${f(SEAM)}) oxz = terrainCore(q, sh, ds);
+  float w00 = w.x * w.y, w10 = (1. - w.x) * w.y, w01 = w.x * (1. - w.y), w11 = (1. - w.x) * (1. - w.y);
+  TerrainOut r;
+  r.h = w00 * o.h + w10 * ox.h + w01 * oz.h + w11 * oxz.h;
+  r.g = w00 * o.g + w10 * ox.g + w01 * oz.g + w11 * oxz.g
+    + vec2(dw.x * (w.y * (o.h - ox.h) + (1. - w.y) * (oz.h - oxz.h)), dw.y * (w.x * (o.h - oz.h) + (1. - w.x) * (ox.h - oxz.h)));
+  r.mesa = w00 * o.mesa + w10 * ox.mesa + w01 * oz.mesa + w11 * oxz.mesa;
+  r.land = w00 * o.land + w10 * ox.land + w01 * oz.land + w11 * oxz.land;
+  return r;
+}
+// anywhere else: the shape is worked out here (without its slopes: a slightly softer normal at a biome's border)
+TerrainOut terrainD(vec2 pw) { return terrainDS(pw, shapeW(pw), vec4(0.)); }
 `;
 
 // ---------------------------------------------------------------- clipmap geometry

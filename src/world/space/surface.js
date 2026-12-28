@@ -12,7 +12,7 @@ export function lattice(r, o = {}) {
   const K1 = Math.max(3, Math.min(600, Math.round(1.5708 * r / (o.cell1 || 680))));
   const K2 = Math.max(8, Math.min(3000, Math.round(1.5708 * r / (o.cell2 || 130))));
   return {
-    A: [K1, o.dens1 ?? 140, 0.10, 0.30], B: [K2, o.dens2 ?? 120, 0.08, 0.28],
+    A: [K1, o.dens1 ?? 200, 0.16, 0.30], B: [K2, o.dens2 ?? 190, 0.12, 0.34],
     Q: [o.q0 ?? 0.16, o.q1 ?? 0.30, o.q2 ?? 0.14, o.q3 ?? 0.26], seed: o.seed || 1,
   };
 }
@@ -32,7 +32,7 @@ function hollow(x, y, z, P, q0, q1, l, r, seed, H) {
   if ((h & 255) >= P[1]) return false;
   const k1 = (h >>> 8) & 1023, k2 = (h >>> 18) & 1023, k3 = h >>> 28;
   const a1 = k1 / 1023, a2 = k2 / 1023, a3 = k3 / 15;
-  const sf = P[2] + (P[3] - P[2]) * a3 * a3, mg = MG[l] * sf * cw;
+  const sf = P[2] + (P[3] - P[2]) * a3, mg = MG[l] * sf * cw;
   const tu = Math.tan(QP * (-1 + si * cw + mg + a1 * (cw - 2 * mg))), tv = Math.tan(QP * (-1 + ti * cw + mg + a2 * (cw - 2 * mg)));
   let mx, my, mz;
   if (f < 2) { mx = f ? -1 : 1; my = tu; mz = tv; } else if (f < 4) { mx = tu; my = f === 3 ? -1 : 1; mz = tv; } else { mx = tu; my = tv; mz = f === 5 ? -1 : 1; }
@@ -62,6 +62,18 @@ export function carve(a, q, r, out) {
   const d = q * a, rj = a * (1 + q * q) / (2 * q), D = r - d + rj;
   out.rj = rj; out.D = D; out.xr = (D * D + rj * rj - r * r) / (2 * D); out.d = d;
   return out;
+}
+
+// how far from the world's centre the ground is, along the unit direction (x, y, z): r, or less in a hollow
+const CR = {};
+export function radiusAt(x, y, z, r, Lt) {
+  for (let l = 0; l < 2; l++) {
+    const H = hollowAt(x, y, z, r, Lt, l); if (!H) continue;
+    carve(H.a, H.q, r, CR);
+    const cx = H.mx * CR.D, cy = H.my * CR.D, cz = H.mz * CR.D, ex = x * r - cx, ey = y * r - cy, ez = z * r - cz;
+    if (ex * ex + ey * ey + ez * ez < CR.rj * CR.rj) { const b = x * cx + y * cy + z * cz; return b - Math.sqrt(Math.max(b * b - CR.D * CR.D + CR.rj * CR.rj, 0)); }
+  }
+  return r;
 }
 
 // ---------------------------------------------------------------- the height under the duck (the game's flat-world code asks)
@@ -116,7 +128,7 @@ bool hollow(vec3 n, vec4 P, vec2 Q, int l, float r, out vec3 m, out vec2 aq) {
   if (float(h & 255u) >= P.y) return false;
   uint k1 = (h >> 8) & 1023u, k2 = (h >> 18) & 1023u, k3 = h >> 28;
   float a1 = float(k1) / 1023., a2 = float(k2) / 1023., a3 = float(k3) / 15.;
-  float sf = P.z + (P.w - P.z) * a3 * a3, mg = (l == 0 ? 1.6 : 1.35) * sf * cw;
+  float sf = P.z + (P.w - P.z) * a3, mg = (l == 0 ? 1.6 : 1.35) * sf * cw;
   float tu = tan(QP * (-1. + si * cw + mg + a1 * (cw - 2. * mg))), tv = tan(QP * (-1. + ti * cw + mg + a2 * (cw - 2. * mg)));
   m = normalize(f < 2 ? vec3(f == 0 ? 1. : -1., tu, tv) : f < 4 ? vec3(tu, f == 2 ? 1. : -1., tv) : vec3(tu, tv, f == 4 ? 1. : -1.));
   aq = vec2(sf * .555 * r * cw, Q.x + (Q.y - Q.x) * float((7u * k1 + 13u * k2) % 1023u) / 1023.);

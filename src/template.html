@@ -27,7 +27,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
   padding: 1em; padding-bottom: max(3.6em, env(safe-area-inset-bottom)); text-align: center;
   background: radial-gradient(#03131c00 30%, #03131ccc); transition: opacity .5s, visibility .5s;
 }
-.g #menu, .r #menu { opacity: 0; visibility: hidden; }
+.g #menu, .r #menu { opacity: 0; visibility: hidden; pointer-events: none; }
 h1 {
   margin: 0; font: 900 clamp(34px, 9vmin, 84px)/1 system-ui, sans-serif; letter-spacing: .03em; text-transform: uppercase;
   color: #0000; background: linear-gradient(#fff 25%, #ffe9a8 55%, #ff9d1e); -webkit-background-clip: text; background-clip: text;
@@ -38,8 +38,8 @@ h1 {
 #bar i { display: block; height: 100%; background: linear-gradient(90deg, #14a9c4, #9ff6ff); transform: scaleX(0); transform-origin: 0; transition: transform .4s; }
 #status { margin: 0; font-size: .8em; letter-spacing: .1em; text-transform: uppercase; min-height: 1.4em; }
 .m #bar, .m #status { display: none; }
-.l #go, .l #how, .l #row { display: none; }
-.e #bar, .e #go, .e #how, .e #row { display: none; }
+.m #sub, .l #go, .l #row, .l #saved { display: none; }
+.e #bar, .e #go, .e #row, .e #saved { display: none; }
 .e #status { font-size: 1em; letter-spacing: 0; text-transform: none; max-width: 30em; }
 button {
   border: 0; font: 800 1em/1.2 system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: #03222d; cursor: pointer;
@@ -51,17 +51,47 @@ button {
 }
 #go:hover { transform: translateY(-.1em); filter: brightness(1.1); }
 #go:active { transform: translateY(.1em); filter: brightness(.92); }
-#how { margin: 0; font-size: .78em; font-weight: 600; letter-spacing: .04em; color: #cfeef5; max-width: 30em; text-wrap: balance; }
-#row { display: flex; gap: .7em; flex-wrap: wrap; justify-content: center; }
-#row button { padding: .6em 1.1em; border-radius: 999px; font-size: .72em; background: #ffffff22; color: #e8fbff; box-shadow: inset 0 0 0 1.5px #ffffff55; }
-#row button.on { background: #9ff6ff; color: #03222d; }
-#about {
-  position: absolute; inset: 0; display: none; place-content: center; padding: 1.2em; background: #03131ce6; text-align: center;
+.pills { display: flex; gap: .6em; flex-wrap: wrap; justify-content: center; }
+.pills button { padding: .85em 1.3em; border-radius: 999px; font-size: .74em; background: #ffffff22; color: #e8fbff; box-shadow: inset 0 0 0 1.5px #ffffff55; }
+.pills button.on { background: #9ff6ff; color: #03222d; box-shadow: none; }
+body.t .pills button { min-height: 44px; padding: .6em 1.25em; font-size: .85em; }
+.pills button.sure { background: #ff9d1e; color: #03222d; box-shadow: none; }
+/* Options, which game to replace, About: a sheet over the menu that scrolls when the screen is small */
+.panel { position: absolute; inset: 0; display: none; padding: max(1.2em, env(safe-area-inset-top)) 1.2em max(1.2em, env(safe-area-inset-bottom)); background: #03131cb8; text-align: center; overflow-y: auto; touch-action: pan-y; }
+.panel.on { display: grid; }
+#menu:has(.panel.on) > :not(.panel), #menu:has(#about.on) > :not(#about) { visibility: hidden; }
+.panel > div { margin: auto; width: min(29em, 100%); font-weight: 500; line-height: 1.5; }
+.panel h2 { margin: 0 0 .9em; font: 900 1.7em/1 system-ui, sans-serif; color: #ffe9a8; }
+.panel h3 { margin: 1.5em 0 .6em; font-size: .95em; font-weight: 800; }
+.panel p { margin: .7em 0; font-size: .85em; color: #cfeef5; text-wrap: pretty; }
+.panel a { color: #9ff6ff; }
+.panel .close { margin-top: 1.7em; padding: .8em 1.9em; border-radius: 999px; font-size: .85em; background: #9ff6ff; }
+#more { margin-top: 1.5em; }
+.game { display: flex; align-items: center; gap: .8em; padding: .55em .7em .55em .55em; border-radius: 1em; background: #03131c99; box-shadow: inset 0 0 0 1.5px #ffffff26; text-align: left; }
+.game.now { box-shadow: inset 0 0 0 2px #ffd27a; }
+.game > img, .game > i { flex: none; width: 4em; height: 4em; border-radius: .7em; object-fit: cover; box-shadow: 0 0 0 1.5px #ffffff40; }
+.game > span { flex: 1; min-width: 0; line-height: 1.3; }
+.game b { display: block; font-size: .9em; font-weight: 800; }
+.game em { display: block; font: 800 .68em/1.3 system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: #ffd27a; }
+.game small { display: block; font-size: .75em; font-weight: 500; color: #cfeef5; }
+.game .pills { flex: none; flex-wrap: nowrap; gap: .4em; }
+.game .pills button { padding: .7em 1em; letter-spacing: .05em; }
+.game .del:not(.sure) { font-size: 1.05em; padding: .35em .6em; opacity: .75; }
+body.t .game .pills button { padding: .6em .8em; font-size: .75em; }
+body.t .game .del:not(.sure) { min-width: 44px; padding: 0; font-size: 1.05em; }
+#gamesList { display: grid; gap: .5em; }
+/* the saved games on the first screen: the list scrolls by itself when there are many */
+#saved { width: min(30em, calc(100vw - 2em)); }
+#slotsSay { margin: 0 0 .5em; font-size: .78em; font-weight: 600; color: #cfeef5; }
+#slotsSay.good { color: #ffd27a; font-weight: 800; }
+#slots { display: grid; gap: .5em; max-height: max(9.5em, calc(100dvh - 27em)); overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #ffffff55 #0000; }
+@media (max-height: 460px) and (min-width: 600px) { /* a phone lying down: the games beside the buttons */
+  #menu { grid-template-columns: auto auto; column-gap: 1.6em; }
+  .m #menu > #saved { grid-column: 2; grid-row: 1 / span 5; align-self: center; width: min(27em, 52vw); }
+  #slots { max-height: calc(100dvh - 7em); }
 }
-#about.on { display: grid; }
-#about div { max-width: 34em; font-weight: 500; font-size: .85em; letter-spacing: .01em; line-height: 1.55; }
-#about a { color: #9ff6ff; }
-#about button { margin-top: 1.2em; padding: .7em 1.6em; border-radius: 999px; background: #9ff6ff; }
+#savedTick { position: absolute; left: calc(max(1.1em, env(safe-area-inset-left)) + 13.8em); top: calc(max(1em, env(safe-area-inset-top)) + 1.6em); font-size: .72em; font-weight: 700; color: #dff6ff; text-shadow: 0 1px 3px #000a; opacity: 0; transition: opacity .3s; }
+#savedTick.on { opacity: .85; }
 
 /* ---- in-game HUD */
 #hud { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .5s; }
@@ -84,6 +114,11 @@ button {
   filter: drop-shadow(0 0 8px #ffb238) drop-shadow(0 2px 3px #0008);
 }
 #arrow svg { width: 100%; height: 100%; display: block; }
+#arrowD { position: absolute; left: 0; top: 0; opacity: 0; transition: opacity .3s; font: 800 11px/1 system-ui, sans-serif; letter-spacing: .04em; color: #ffe2a6; text-shadow: 0 1px 3px #000, 0 0 8px #000c; white-space: nowrap; margin: -6px 0 0 -30px; width: 60px; text-align: center; }
+/* the build, always in sight while playing; it turns into a button when a newer build is online */
+#verHud { position: absolute; left: 50%; bottom: max(.35em, env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; padding: .25em .7em; border: 0; border-radius: 99px; background: none; font: 600 10px/1.2 system-ui, sans-serif; letter-spacing: .06em; color: #e8f6fb; opacity: .5; text-shadow: 0 1px 2px #000a; white-space: nowrap; }
+#verHud.new { pointer-events: auto; cursor: pointer; opacity: 1; background: #ffb238; color: #1a1205; text-shadow: none; font-weight: 800; font-size: 12px; padding: .5em 1em; box-shadow: 0 2px 10px #0008; }
+#ver.new { opacity: 1; color: #ffd27a; cursor: pointer; pointer-events: auto; text-decoration: underline; }
 #spd { position: absolute; left: max(.9em, env(safe-area-inset-left)); bottom: max(.8em, env(safe-area-inset-bottom)); font: 800 .8em/1 ui-monospace, monospace; letter-spacing: .05em; color: #e8fbffb0; text-shadow: 0 1px 4px #000a; }
 #spd b { font-size: 1.9em; color: #fff; }
 .hb {
@@ -96,7 +131,30 @@ button {
 }
 #boost.on { transform: scale(.93); filter: brightness(1.25); }
 body:not(.t) #boost { display: none; }
-#nest { right: max(.8em, env(safe-area-inset-right)); top: max(.7em, env(safe-area-inset-top)); width: 3.3em; height: 3.3em; font-size: 1em; }
+#jump {
+  display: none; right: max(1.1em, env(safe-area-inset-right)); bottom: calc(max(1.6em, env(safe-area-inset-bottom)) + clamp(84px, 24vmin, 128px) + .9em);
+  width: clamp(58px, 16vmin, 86px); height: clamp(58px, 16vmin, 86px); font-size: .72em; letter-spacing: .08em; text-transform: uppercase; transition: transform .08s;
+}
+#jump.on { transform: scale(.92); filter: brightness(1.3); }
+#ride {
+  position: absolute; pointer-events: auto; left: max(.8em, env(safe-area-inset-left)); top: calc(max(.7em, env(safe-area-inset-top)) + 3.9em); height: 2.5em;
+  display: flex; align-items: center; border-radius: 999px; background: #03131c73; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); box-shadow: inset 0 0 0 2px #ffffff59;
+}
+#ride span { font-size: .72em; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; min-width: 5.2em; text-align: center; }
+#ride button { width: 2.5em; height: 2.5em; border: 0; background: none; color: #fff; font: 800 1.35em/1 system-ui, sans-serif; cursor: pointer; padding: 0 0 .12em; }
+#ride button:disabled { opacity: .25; }
+@media (max-width: 760px) { #ride { top: calc(max(.7em, env(safe-area-inset-top)) + 6.6em); } }
+body.t #jump { display: grid; }
+#nest {
+  right: max(.8em, env(safe-area-inset-right)); top: max(.7em, env(safe-area-inset-top)); height: 3.3em; width: auto; font-size: 1em;
+  display: flex; align-items: center; gap: .5em; padding: 0 1.05em 0 .75em; border-radius: 999px; background: #0a3344b3; box-shadow: inset 0 0 0 2px #9ff6ffaa; cursor: pointer;
+}
+#nest svg { width: 1.85em; height: 1.85em; flex: none; }
+#nest span { font-size: .7em; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; text-align: left; line-height: 1.2; }
+#nest .s { display: none; }
+@media (max-width: 760px) { #nest .l { display: none; } #nest .s { display: inline; } #nest span { font-size: .6em; white-space: normal; width: 6.6em; } #nest { padding: 0 .9em 0 .6em; gap: .4em; }
+  #goal { top: calc(max(.7em, env(safe-area-inset-top)) + 3.9em); max-width: 92vw; } #sizeBtn { top: calc(max(.7em, env(safe-area-inset-top)) + 6.6em); } }
+#sizeBtn { right: max(.8em, env(safe-area-inset-right)); top: calc(max(.7em, env(safe-area-inset-top)) + 3.9em); width: 3.3em; height: 3.3em; }
 #snd { left: max(.8em, env(safe-area-inset-left)); top: max(.7em, env(safe-area-inset-top)); width: 3.3em; height: 3.3em; }
 #menuBtn { left: calc(max(.8em, env(safe-area-inset-left)) + 3.9em); top: max(.7em, env(safe-area-inset-top)); width: 3.3em; height: 3.3em; }
 .hb svg { width: 56%; height: 56%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -107,6 +165,14 @@ body:not(.t) #boost { display: none; }
 #ui { position: absolute; inset: 0; display: none; }
 .r #ui { display: block; }
 .r #hud { opacity: 0; }
+@media (max-width: 640px) { #goal { top: calc(max(.7em, env(safe-area-inset-top)) + 4.1em); font-size: .78em; } #toast { top: 30%; } }
+@media (max-height: 420px) { #toast { top: 44%; } } /* a short screen (a phone lying down): the toast goes under the goal line */
+/* places: a small arrow and a name for home and for each world found */
+.pl { position: absolute; left: 0; top: 0; opacity: 0; transition: opacity .3s; pointer-events: none; font: 700 11px/1 system-ui, sans-serif; letter-spacing: .04em; color: #dff6ff; text-shadow: 0 1px 3px #000, 0 0 8px #000a; white-space: nowrap; }
+.pl i { position: absolute; left: -7px; top: -9px; width: 0; height: 0; border: 7px solid transparent; border-top-width: 0; border-bottom: 14px solid #9fe8ff; filter: drop-shadow(0 0 4px #4cf8); transform-origin: 7px 9px; }
+.pl span { position: absolute; left: 13px; top: -5px; }
+.pl.l span { left: auto; right: 13px; }
+#ver { position: absolute; left: 0; right: 0; bottom: max(.7em, env(safe-area-inset-bottom)); margin: 0; text-align: center; font: 600 11px/1.3 system-ui, sans-serif; letter-spacing: .06em; color: #cfe9f5; opacity: .55; }
 #fps { position: absolute; right: .6em; bottom: .4em; font: 600 11px ui-monospace, monospace; color: #fffc; text-shadow: 0 1px 2px #000; pointer-events: none; white-space: pre; text-align: right; }
 </style>
 </head>
@@ -116,11 +182,17 @@ body:not(.t) #boost { display: none; }
   <div id="goal"></div>
   <div id="toast"></div>
   <div id="arrow"><svg viewBox="0 0 46 46"><path d="M23 4 L38 34 L23 27 L8 34 Z" fill="#ffd27a" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></div>
+  <div id="arrowD"></div>
   <div id="spd"></div>
+  <button id="verHud"></button>
   <div id="stick"><i class="ring"></i><i class="dot"></i></div>
   <button id="snd" class="hb" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path id="sndOn" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></button>
+  <div id="savedTick">&#10003; Saved</div>
   <button id="menuBtn" class="hb" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
-  <button id="nest" class="hb" aria-label="Petting room"><svg viewBox="0 0 24 24"><path d="M3 13c1 4.5 4.6 7 9 7s8-2.5 9-7M5 13h14M9.5 13a2.5 3.2 0 0 1 5 0M7 16.5l2 1M17 16.5l-2 1M11 17.5h2"/></svg></button>
+  <button id="nest" class="hb" aria-label="Customize and pet your duck"><svg viewBox="0 0 24 24"><path d="M3 13c1 4.5 4.6 7 9 7s8-2.5 9-7M5 13h14M9.5 13a2.5 3.2 0 0 1 5 0M7 16.5l2 1M17 16.5l-2 1M11 17.5h2"/></svg><span class="l">Customize &amp; pet your duck</span><span class="s">Pet &amp; customize</span></button>
+  <button id="sizeBtn" class="hb" aria-label="Change size" style="display:none"><svg viewBox="0 0 24 24"><path id="sizeIco" d=""/></svg></button>
+  <div id="ride" style="display:none"><button id="rideL" aria-label="Previous vehicle">&#8249;</button><span id="rideName"></span><button id="rideR" aria-label="Next vehicle">&#8250;</button></div>
+  <button id="jump" class="hb">Jump</button>
   <button id="boost" class="hb">Boost</button>
 </div>
 <div id="ui"></div>
@@ -131,18 +203,34 @@ body:not(.t) #boost { display: none; }
   <div id="bar"><i id="barI"></i></div>
   <p id="status">Loading</p>
   <button id="go">Dive in</button>
-  <p id="how"></p>
-  <div id="row">
-    <button id="qLow">Low</button><button id="qMed">Medium</button><button id="qHigh">High</button>
-    <button id="aboutBtn">About</button>
-  </div>
-  <div id="about"><div>
-    <p><b>Duckventure</b> (working title), a private prototype.</p>
+  <div id="row" class="pills"><button id="saveBtn" style="display:none">Save</button><button id="newBtn">New game</button><button id="optBtn">Options</button></div>
+  <div id="saved"><p id="slotsSay" aria-live="polite"></p><div id="slots"></div></div>
+  <p id="ver"></p>
+  <div id="games" class="panel"><div>
+    <h2>Games</h2>
+    <p id="gamesSay"></p>
+    <div id="gamesList"></div>
+    <button id="gamesClose" class="close">Close</button>
+  </div></div>
+  <div id="opts" class="panel"><div>
+    <h2>Options</h2>
+    <h3>Picture quality</h3>
+    <div class="pills"><button id="qLow">Low</button><button id="qMed">Medium</button><button id="qHigh">High</button></div>
+    <p>Lower it if the game stutters or the device gets hot. The game restarts.</p>
+    <h3>Up and down</h3>
+    <div class="pills"><button id="invNo">Normal</button><button id="invYes">Reversed</button></div>
+    <h3>Controls</h3>
+    <p id="how"></p>
+    <div id="more" class="pills"><button id="fsBtn" style="display:none">Full screen</button><button id="aboutBtn">About</button></div>
+    <button id="optClose" class="close">Close</button>
+  </div></div>
+  <div id="about" class="panel"><div>
+    <p><b>Duckventure</b> (working title), a prototype.</p>
     <p>The duck is the real <b>Microduck by Pollen Robotics</b> (meshes from pollen-robotics/microduck_rl, Apache 2.0), drawn live.</p>
     <p>The sea is based on <a href="https://github.com/Noniv/abyssal-garden" target="_blank" rel="noopener">Abyssal Garden by Noniv</a> (MIT, &copy; 2026 Maksymilian Dendura): its water optics, kelp, caustics, light shafts, soundscape and frame pacing, ported to WebGL 2 and made endless.</p>
     <p>Built with three.js (MIT). Everything is procedural: no image, model or sound files except the duck itself.</p>
     <p id="talk"></p>
-    <button id="aboutClose">Close</button>
+    <button id="aboutClose" class="close">Close</button>
   </div></div>
 </div>
 <div id="fps"></div>

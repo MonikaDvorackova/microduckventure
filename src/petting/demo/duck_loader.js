@@ -3,8 +3,10 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const Z = new THREE.Vector3(0, 0, 1);
 
-export async function loadDuckFactory(url) {
-  const gltf = await new GLTFLoader().loadAsync(url);
+/** src: a URL of the .glb, or its bytes (Uint8Array) when the page carries the duck inside itself. */
+export async function loadDuckFactory(src) {
+  const gltf = typeof src === 'string' ? await new GLTFLoader().loadAsync(src)
+    : await new GLTFLoader().parseAsync(src.buffer.slice(src.byteOffset, src.byteOffset + src.byteLength), '');
   const rig = gltf.parser.json.extras;
   const zoneOf = (name) => name;      // materials are named after their paint zone
   return function createDuck() {

@@ -4,6 +4,7 @@
 // (source/src/shaders.js), Copyright (c) 2026 Maksymilian Dendura, MIT licence.
 // ============================================================================
 import * as THREE from 'three';
+import { ATMO_GLSL } from '../world/sky/atmo.js';
 
 // One object per uniform, shared by reference: main.js updates the values once per frame.
 export const G = {
@@ -20,6 +21,9 @@ export const G = {
   uFar: { value: 230 },         // how far things are drawn under water
   uDet: { value: 1 },           // draw distance scale from the adaptive quality (1 = full)
   uRes: { value: new THREE.Vector4(1, 1, 1, 1) }, // w, h, 1/w, 1/h of the scene target
+  uSpace: { value: 0 },         // 0 at sea level .. 1 once the air is left behind
+  uCurve: { value: 0 },         // bends the world down with distance: y -= d * d * uCurve (the planet's curve, seen from high up)
+  uWorldFx: { value: 1 },       // 1 in the adventure; 0 where patched duck materials must show plain (the petting room)
 };
 // uniforms for lights on custom duck materials (the petting room's coat), updated per world each frame
 export const lightUniforms = {
@@ -42,6 +46,9 @@ uniform vec3 uDuckVel;
 uniform float uFar;
 uniform float uDet;
 uniform vec4 uRes;
+uniform float uWorldFx;
+uniform float uSpace;
+uniform float uCurve;
 const float TAU = 6.2831853;
 float sat(float x) { return clamp(x, 0., 1.); }
 float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0., 1.); return t * t * (3. - 2. * t); }
@@ -63,15 +70,9 @@ vec3 fogIn(vec3 ro, vec3 rd, float d) {
   float mu = max(dot(rd, uSun), 0.), m2 = mu * mu;
   return WCOL * SIG * exp(KD * min(ro.y, 0.)) * I * (1.22 + .3 * m2 * m2);
 }
-// ---- sky (shared by the dome, the haze and the reflections)
-vec3 skyCol(vec3 rd) {
-  float y = max(rd.y, 0.);
-  vec3 c = mix(vec3(.62, .80, .96), vec3(.10, .32, .78), pow(y, .55));
-  float mu = max(dot(rd, uSun), 0.);
-  c += vec3(1., .82, .55) * (pow(mu, 8.) * .35 + pow(mu, 90.) * .9);
-  c = mix(c, vec3(.80, .88, .96), pow(1. - y, 9.) * .75);
-  return c * 2.6;
-}
+${ATMO_GLSL}
+// the planet's curve: a world point as the camera sees it from high up (use it for gl_Position only)
+vec3 bend(vec3 wp) { vec2 d = wp.xz - uCam.xz; wp.y -= dot(d, d) * uCurve; return wp; }
 // what the sea looks like from above along a downward ray rd that enters the water at p (deep water)
 vec3 seaDeep(vec3 rd) {
   vec3 r = normalize(vec3(rd.x, min(rd.y, -.05) * 1.33, rd.z));
@@ -89,23 +90,27 @@ vec3 applyMedium(vec3 c, vec3 wp) {
     float dw = d - da;
     vec3 rw = normalize(vec3(rd.x, rd.y * 1.33, rd.z));
     c = c * exp(-SIG * dw * 1.3) + fogIn(vec3(0.), rw, dw) * 2.6;
+    // from high up the sea floor no longer reads through the water (dark rocks looked like dirt on the sea):
+    // shallows turn to a lighter water instead, as reefs and lagoons do
+    c = mix(c, seaDeep(rd) * (1. + .55 * exp(wp.y * .08)), .9 * ss(300., 3500., uCam.y));
   }
-  float hz = 1. - exp(-da * .00009 * (1. + 6. * exp(-max(wp.y, 0.) * .004)));
-  return mix(c, skyCol(normalize(vec3(rd.x, abs(rd.y) * .3 + .02, rd.z))), hz);
+  return airHaze(c, wp, rd, da);
 }
 // ---- light
 vec2 cuv(vec3 p) { return p.xz - uSun.xz * (p.y / uSun.y); }
+// Caustics: a dim base with a net of bright dancing lines (mean about 1). Abyssal Garden's own mapping saturates
+// in full sun and counts on its baked shadows for contrast; this world has no shadow map, so the lines carry it.
 vec3 caus(vec3 p, float d) {
   vec2 q = cuv(p); vec2 o = vec2(.004, .0025);
   vec3 a = vec3(texture(uWaterTex, q / 3.3 + o).r, texture(uWaterTex, q / 3.3).r, texture(uWaterTex, q / 3.3 - o).r);
   float b = texture(uWaterTex, q.yx / 6.9 + .37).r;
-  vec3 c = min(pow(a, vec3(2.3)) * 5. * (.45 + b * 1.3), vec3(4.));
-  return mix(c, vec3(.33), ss(35., 100., d));
+  vec3 c = min(vec3(.38) + 2.3 * pow(max(a - .85, vec3(0.)), vec3(1.5)) * (.35 + b * 1.1), vec3(4.5));
+  return mix(c, vec3(.9), ss(30., 95., d));
 }
 float caus2(vec3 p, float d) {
   vec2 q = cuv(p);
-  float c = min(pow(texture(uWaterTex, q / 4.1).r, 1.4) * 2.6 * (.45 + texture(uWaterTex, q.yx / 6.9 + .37).r * 1.3), 2.6);
-  return mix(c, .33, ss(35., 100., d));
+  float c = min(.45 + 1.5 * pow(max(texture(uWaterTex, q / 4.1).r - .85, 0.), 1.4) * (.35 + texture(uWaterTex, q.yx / 6.9 + .37).r * 1.1), 3.);
+  return mix(c, .85, ss(30., 95., d));
 }
 // sun irradiance at a point: dimmed by the water above it; full in the air
 vec3 sunE(float y) {

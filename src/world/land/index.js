@@ -1,11 +1,23 @@
 import * as THREE from 'three';
 import { G, GLSL_COMMON, worldMaterial } from '../../core/shaderlib.js';
 import { terrain, O as TO } from '../terrain.js';
-import { ihash, vnoise, TAU, PI, floor, cos, sin, sqrt, min, max, hypot, atan2 } from '../../core/math.js';
+import { biome, BIOME_SHAPE, W } from './biome.js';
+import { ihash, TAU, PI, floor, cos, sin, sqrt, min, max, hypot, atan2, abs, round } from '../../core/math.js';
 
 const OUT = /* glsl */`layout(location = 0) out highp vec4 fragColor;`;
+// The world is periodic (W metres around in x and in z): everything placed here comes from hashes of cell numbers
+// taken modulo W / cell, and from this noise, whose lattice wraps the same way (c must divide W).
+const pn = (x, z, c, seed) => {
+  const m = W / c - 1; x /= c; z /= c; const ix = floor(x), iz = floor(z); let fx = x - ix, fz = z - iz;
+  fx = fx * fx * (3 - 2 * fx); fz = fz * fz * (3 - 2 * fz);
+  const a = ihash(ix & m, iz & m, seed), b = ihash((ix + 1) & m, iz & m, seed), c2 = ihash(ix & m, (iz + 1) & m, seed), d = ihash((ix + 1) & m, (iz + 1) & m, seed);
+  return a + (b - a) * fx + (c2 - a + (a - b - c2 + d) * fx) * fz;
+};
 // kinds (the integer part of iB.y)
-const K_LEAF = 0, K_PINE = 1, K_PALM = 2, K_HOUSE = 3, K_CHURCH = 4, K_MILL = 5, K_LIGHT = 6, K_JETTY = 7, K_BOAT = 8, K_FAR = 9;
+const K_LEAF = 0, K_PINE = 1, K_PALM = 2, K_HOUSE = 3, K_CHURCH = 4, K_MILL = 5, K_LIGHT = 6, K_JETTY = 7, K_BOAT = 8, K_FAR = 9, K_CACTUS = 10, K_ROCK = 11, K_ADOBE = 12, K_ICE = 13;
+// a thing is stored as kind + 16 * variant + seed (seed in 0..1). Variants: 0 as built, 1 under snow, 2 desert
+// (sun-baked walls, red rock, the far tree becomes a cactus), 3 a mountain chalet (wooden walls)
+const V_SNOW = 1, V_DESERT = 2, V_CHALET = 3;
 const HUB_Y = 17, HUB_Z = 4.4;     // the windmill's hub (model metres)
 
 // ---------------------------------------------------------------- toy models
@@ -105,7 +117,7 @@ function models() {
     M[K_HOUSE] = b.done(0);
   }
   { // church: nave, roof, a tower with a spire and a golden ball
-    const b = builder(); b.box(0, 0, 0, 10, 9, 20, WHITE, 0); b.gable(0, 9, 0, 0, 0, 0, STONE);
+    const b = builder(); b.box(0, 0, 0, 10, 9, 20, WHITE, 0);
     const z0 = -10.6, z1 = 10.6, c = [0, 9, 0], col = [0.20, 0.22, 0.28];
     b.quad([-5.6, 9, z0], [-5.6, 9, z1], [0, 14.5, z1], [0, 14.5, z0], c, col); b.quad([5.6, 9, z0], [5.6, 9, z1], [0, 14.5, z1], [0, 14.5, z0], c, col);
     b.tri([-5.6, 9, z0], [5.6, 9, z0], [0, 14.5, z0], c, WHITE); b.tri([-5.6, 9, z1], [5.6, 9, z1], [0, 14.5, z1], c, WHITE);
@@ -143,6 +155,31 @@ function models() {
     b.tri([0.05, 3, 1.2], [0.05, 9, 1.2], [0.05, 3, 4.2], [-9, 5, 0], WHITE, 0, 0, 5); b.tri([-0.05, 3, 1.2], [-0.05, 9, 1.2], [-0.05, 3, 4.2], [9, 5, 0], WHITE, 0, 0, 5);
     M[K_BOAT] = b.done(0);
   }
+  { // cactus: a ribbed column with a round top and two arms; a patch of shade on the sand
+    const b = builder(), g = [0.10, 0.27, 0.10], g2 = [0.13, 0.32, 0.12];
+    b.tube(0, 0, 0, 7.6, 0.72, 0.66, 6, g, 3); b.tube(0, 0, 7.6, 8.5, 0.66, 0, 6, g2, 3);
+    b.box(1.25, 3.4, 0, 1.6, 0.8, 0.8, g, 3); b.tube(1.9, 0, 3.6, 6.2, 0.44, 0.4, 5, g2, 3); b.tube(1.9, 0, 6.2, 6.8, 0.4, 0, 5, g2, 3);
+    b.box(-1.15, 4.6, 0, 1.4, 0.7, 0.7, g, 3); b.tube(-1.7, 0, 4.8, 7.0, 0.38, 0.34, 5, g2, 3); b.tube(-1.7, 0, 7.0, 7.5, 0.34, 0, 5, g2, 3);
+    b.tube(0, 0, 0.12, 0.12, 2.6, 0.01, 6, [0.30, 0.19, 0.10]);
+    M[K_CACTUS] = b.done(0);
+  }
+  { // rock: one lumpy boulder, half in the ground
+    const b = builder(); b.blob(0, 0.9, 0, 2.6, 2.1, [0.30, 0.29, 0.28], 7, 0);
+    M[K_ROCK] = b.done(0);
+  }
+  { // adobe house: a flat-roofed block with a parapet, a smaller upper room, beam ends, a door and two windows
+    const b = builder(), beam = [0.20, 0.12, 0.07];
+    b.box(0, 0, 0, 10, 5.2, 8, WHITE, 1); b.box(0, 5.2, 0, 10.5, 0.7, 8.5, WHITE, 1);
+    b.box(-2.2, 5.9, -1, 5, 3.4, 5, WHITE, 1); b.box(-2.2, 9.3, -1, 5.4, 0.5, 5.4, WHITE, 1);
+    for (const x of [-3.6, -1.2, 1.2, 3.6]) b.box(x, 4.3, 4.15, 0.36, 0.36, 0.7, beam);
+    b.quad([-0.9, 0, 4.02], [0.9, 0, 4.02], [0.9, 3.1, 4.02], [-0.9, 3.1, 4.02], [0, 1, 0], [0.12, 0.20, 0.30]);
+    for (const x of [-3.3, 3.3]) b.quad([x - 0.7, 2.1, 4.02], [x + 0.7, 2.1, 4.02], [x + 0.7, 3.6, 4.02], [x - 0.7, 3.6, 4.02], [0, 3, 0], [0.07, 0.07, 0.09]);
+    M[K_ADOBE] = b.done(0);
+  }
+  { // iceberg: two pale lumps, most of them under the water line
+    const b = builder(); b.blob(0, 0.5, 0, 9, 6.5, [0.74, 0.88, 1.0], 11, 0); b.blob(4.5, 2.2, 2.5, 5, 6.2, [0.82, 0.93, 1.02], 12, 0);
+    M[K_ICE] = b.done(0);
+  }
   return M;
 }
 
@@ -156,19 +193,26 @@ uniform float uPropFar;
 out vec3 vWp; out vec3 vN; out vec3 vCol; out float vEm;
 vec3 pal(float s, vec3 a, vec3 b, vec3 c, vec3 d) { return s < .25 ? a : s < .5 ? b : s < .75 ? c : d; }
 void main() {
-  float kind = floor(iB.y + .001), seed = fract(iB.y), s2 = fract(seed * 7.13 + .31);
+  float kv = floor(iB.y + .001), seed = fract(iB.y), s2 = fract(seed * 7.13 + .31), var = floor(kv / 16.), kind = kv - var * 16.;
   vec3 p = position, n = normal, col = aCol; vEm = 0.;
   // ---- colours that vary from one to the next
-  if (aux.z > .5 && aux.z < 1.5) col *= pal(seed, vec3(1., .96, .86), vec3(1.02, .88, .62), vec3(.98, .74, .66), vec3(.72, .86, 1.));
+  if (aux.z > .5 && aux.z < 1.5) col *= var > 2.5 ? pal(seed, vec3(.44, .27, .15), vec3(.33, .19, .11), vec3(.52, .34, .20), vec3(.30, .18, .10))
+    : var > 1.5 ? pal(seed, vec3(.98, .78, .52), vec3(.90, .62, .40), vec3(1.02, .90, .70), vec3(.80, .50, .34))
+    : pal(seed, vec3(1., .96, .86), vec3(1.02, .88, .62), vec3(.98, .74, .66), vec3(.72, .86, 1.));
   else if (aux.z < 2.5 && aux.z > 1.5) col = pal(s2, vec3(.55, .15, .08), vec3(.42, .10, .07), vec3(.20, .24, .32), vec3(.62, .36, .10));
   else if (aux.z > 2.5 && aux.z < 3.5) col *= mix(vec3(.72, .85, .8), vec3(1.35, 1.2, .7), seed) * (.85 + .3 * s2);
   else if (aux.z > 3.5 && aux.z < 4.5) col *= pal(s2, vec3(1.), vec3(.95, .35, .25), vec3(.35, .55, .9), vec3(1., .85, .4));
   else if (aux.z > 4.5) col *= pal(seed, vec3(1.), vec3(1., .25, .18), vec3(1., .82, .3), vec3(1.));
-  if (kind > 8.5) {             // the far tree takes the outline of its kind: broadleaf, pine or palm
-    if (seed > .8) { p.xz *= .75; p.y = p.y * .5 + 7.; col *= vec3(1.2, 1.3, 1.); }
+  if (kind > 8.5 && kind < 9.5) {   // the far tree takes the outline of its kind: broadleaf, pine, palm, or a cactus
+    if (var > 1.5) { p.xz *= .16; p.y = (p.y - 2.5) * .62; col = vec3(.10, .27, .10) * (p.y > 4. ? 1.2 : .8); }
+    else if (seed > .8) { p.xz *= .75; p.y = p.y * .5 + 7.; col *= vec3(1.2, 1.3, 1.); }
     else if (seed > .5) { p.xz *= .68; p.y *= 1.12; col *= vec3(.55, .75, 1.1); }
+    else { p.xz *= 1.12; p.y = 2.5 + (p.y - 2.5) * .74; }
     col *= .85 + .4 * s2;
   }
+  // desert: walls bake to sand colours, boulders are red rock; snow country: white on whatever faces the sky
+  if (var > 1.5 && var < 2.5) { if (kind > 10.5 && kind < 11.5) col *= vec3(1.75, .78, .42) * (.8 + .4 * s2); else if (kind > 2.5 && kind < 7.5) col *= vec3(1., .86, .64); }
+  if (var > .5 && var < 1.5 && (kind < 7.5 || kind > 8.5)) col = mix(col, vec3(.78, .84, .95), ss(.2, .55, normal.y) * .94);
   if (aux.y > 1.5 && aux.y < 2.5) {      // windmill sails turn around the hub
     float a = uTime * 1.1 + seed * 6.3, c = cos(a), s = sin(a);
     vec2 q = p.xy - vec2(0., ${HUB_Y}.); p.xy = vec2(0., ${HUB_Y}.) + vec2(c * q.x - s * q.y, s * q.x + c * q.y);
@@ -190,6 +234,7 @@ void main() {
   // ---- wind in the trees, boats rocking
   float ph = uTime * 1.6 + iA.x * .07 + iA.z * .05 + seed * 6.;
   p.x += aux.x * (sin(ph) * .5 + sin(ph * 2.3) * .2) * sy; p.z += aux.x * cos(ph * .8) * .3 * sy;
+  if (kind > 12.5) lift += sin(uTime * .6 + seed * 17.) * .5;
   if (kind > 7.5 && kind < 8.5) { float rk = sin(uTime * 1.3 + seed * 30.) * .09; p.xy = vec2(p.x + p.y * rk, p.y - p.x * rk); lift += sin(uTime * 1.1 + seed * 17.) * .22; }
   p.x += p.y * lean;
   float c = cos(iB.x), s = sin(iB.x);
@@ -263,19 +308,20 @@ export function createLand({ Q, scene }) {
   const tier = Q ? Q.tier : 0;
   const M = models();
   // ---- woods: NS x NS slots of side S, PER trees each
-  const NS = [80, 56, 40][tier], S = 75, BT = NS * S, PER = 8, NSLOT = NS * NS;
+  const NS = [128, 64, 64][tier], S = 64, BT = NS * S, PER = 8, NSLOT = NS * NS, MS = W / S - 1;
+  const FAR_R = [2900, 1960, 1440][tier];   // trees are drawn out to here (under half the wrapping square)
   const HI_R = [520, 420, 320][tier], CAP_HI = [520, 300, 160][tier], CAP_FAR = [11000, 5600, 2600][tier];
   // ---- villages: NV x NV cells of side CV, PERV things each
-  const NV = [12, 10, 8][tier], CV = 600, BV = NV * CV, PERV = 40, NCELL = NV * NV;
-  const CAPS = { [K_HOUSE]: [1400, 800, 400][tier], [K_CHURCH]: 48, [K_MILL]: 48, [K_LIGHT]: 48, [K_JETTY]: 48, [K_BOAT]: 220 };
+  const NV = [16, 16, 8][tier], CV = 512, BV = NV * CV, PERV = 40, NCELL = NV * NV, MV = W / CV - 1;
+  const CAPS = { [K_HOUSE]: [1400, 800, 400][tier], [K_CHURCH]: 48, [K_MILL]: 48, [K_LIGHT]: 48, [K_JETTY]: 48, [K_BOAT]: 220, [K_ICE]: [260, 160, 90][tier] };
+  CAPS[K_ADOBE] = CAPS[K_HOUSE]; const CAP_ROCK = [2600, 1400, 700][tier];
 
   // slot stores: 8 floats per thing = x, y, z, scale, yaw, kind + seed, stomp time, stomp strength
-  const tData = new Float32Array(NSLOT * PER * 8), tN = new Uint8Array(NSLOT), tCell = new Int32Array(NSLOT * 2).fill(1 << 30), tBase = new Float32Array(NSLOT * 2), tPos = new Float32Array(NSLOT * 2);
-  for (let i = 0; i < NSLOT; i++) { tBase[i * 2] = ((i % NS) + 0.15 + 0.7 * ihash(i, 1, 91)) * S; tBase[i * 2 + 1] = (floor(i / NS) + 0.15 + 0.7 * ihash(i, 2, 91)) * S; }
+  const tData = new Float32Array(NSLOT * PER * 8), tN = new Uint8Array(NSLOT), tCell = new Int32Array(NSLOT * 2).fill(1 << 30), tPos = new Float32Array(NSLOT * 2);
   const vData = new Float32Array(NCELL * PERV * 8), vN = new Uint8Array(NCELL), vCell = new Int32Array(NCELL * 2).fill(1 << 30), vPos = new Float32Array(NCELL * 3);
 
   const propMat = (far) => worldMaterial({ vert: V_PROP, frag: F_PROP, uniforms: { uPropFar: { value: far } } });
-  const matT = propMat(BT * 0.48), matV = propMat(BV * 0.48), matB = propMat(BV * 0.48); matB.side = THREE.DoubleSide;
+  const matT = propMat(FAR_R), matV = propMat(BV * 0.48), matB = propMat(BV * 0.48); matB.side = THREE.DoubleSide;
   function list(kind, cap, mat) {
     const arr = new Float32Array(cap * 8), ib = new THREE.InstancedInterleavedBuffer(arr, 8, 1); ib.setUsage(THREE.DynamicDrawUsage);
     const g = new THREE.InstancedBufferGeometry(), src = M[kind];
@@ -287,7 +333,9 @@ export function createLand({ Q, scene }) {
   }
   const L = {};
   L[K_LEAF] = list(K_LEAF, CAP_HI, matT); L[K_PINE] = list(K_PINE, CAP_HI, matT); L[K_PALM] = list(K_PALM, CAP_HI >> 1, matB); L[K_FAR] = list(K_FAR, CAP_FAR, matT);
-  for (const k of [K_HOUSE, K_CHURCH, K_MILL, K_LIGHT, K_JETTY]) L[k] = list(k, CAPS[k], matV);
+  L[K_CACTUS] = list(K_CACTUS, CAP_HI, matT); L[K_ROCK] = list(K_ROCK, CAP_ROCK, matT);
+  for (const k of [K_HOUSE, K_CHURCH, K_MILL, K_LIGHT, K_JETTY, K_ADOBE, K_ICE]) L[k] = list(k, CAPS[k], matV);
+  const TREE_L = [K_LEAF, K_PINE, K_PALM, K_FAR, K_CACTUS, K_ROCK], VILL_L = [K_HOUSE, K_CHURCH, K_MILL, K_LIGHT, K_JETTY, K_BOAT, K_ADOBE, K_ICE];
   L[K_BOAT] = list(K_BOAT, CAPS[K_BOAT], matB);
   const push = (l, src, o) => { if (l.n >= l.cap) return false; const a = l.arr, k = l.n++ * 8; for (let j = 0; j < 8; j++) a[k + j] = src[o + j]; return true; };
   const flush = (l) => { l.g.instanceCount = l.n; l.mesh.visible = l.n > 0; l.ib.clearUpdateRanges(); l.ib.addUpdateRange(0, max(l.n, 1) * 8); l.ib.needsUpdate = true; };
@@ -301,31 +349,47 @@ export function createLand({ Q, scene }) {
   const vc = { ok: false, x: 0, z: 0, h: 0, r: 0 };
   function villageCentre(cx, cz) {
     vc.ok = false;
-    if (ihash(cx, cz, 77) > 0.62) return vc;
+    const wx = cx & MV, wz = cz & MV;
+    if (ihash(wx, wz, 77) > 0.62) return vc;
     for (let k = 0; k < 5; k++) {
-      const x = (cx + 0.2 + 0.6 * ihash(cx, cz, 100 + k)) * CV, z = (cz + 0.2 + 0.6 * ihash(cx, cz, 200 + k)) * CV, h = terrain(x, z);
-      if (TO[4] > 0.9 && h > 5 && h < 60 && hypot(TO[1], TO[2]) < 0.22) { vc.ok = true; vc.x = x; vc.z = z; vc.h = h; vc.r = 70 + 60 * ihash(cx, cz, 78); return vc; }
+      const x = (cx + 0.2 + 0.6 * ihash(wx, wz, 100 + k)) * CV, z = (cz + 0.2 + 0.6 * ihash(wx, wz, 200 + k)) * CV, h = terrain(x, z);
+      if (TO[4] > 0.9 && h > 5 && h < 110 && hypot(TO[1], TO[2]) < 0.22) { vc.ok = true; vc.x = x; vc.z = z; vc.h = h; vc.r = 70 + 60 * ihash(wx, wz, 78); return vc; }
     }
     return vc;
   }
   const put = (data, o, x, y, z, sc, yaw, kind, seed) => { data[o] = x; data[o + 1] = y; data[o + 2] = z; data[o + 3] = sc; data[o + 4] = yaw; data[o + 5] = kind + min(seed, 0.999); data[o + 6] = -1e4; data[o + 7] = 0; };
 
-  function growTrees(i, kx, kz) {
-    const x0 = tBase[i * 2] + kx * BT, z0 = tBase[i * 2 + 1] + kz * BT; tPos[i * 2] = x0; tPos[i * 2 + 1] = z0;
+  function growTrees(i, gx, gz) {    // slot i now holds the world cell (gx, gz)
+    const wx = gx & MS, wz = gz & MS;
+    const x0 = (gx + 0.15 + 0.7 * ihash(wx, wz, 91)) * S, z0 = (gz + 0.15 + 0.7 * ihash(wz, wx, 92)) * S; tPos[i * 2] = x0; tPos[i * 2 + 1] = z0;
     let n = 0; const h0 = terrain(x0, z0);
     if (TO[4] > 0.35 && h0 > -3) {
-      seedR(i, kx * 7919 + kz, 5);
-      const wood = vnoise(x0 / 330, z0 / 330, 9.1) * 0.75 + vnoise(x0 / 90, z0 / 90, 2.3) * 0.25;
-      const want = floor(max(0, min(1, (wood - 0.30) * 3.2)) * PER + R() * 1.2);
+      seedR(wx, wz, 5);
+      const bw = biome(x0, z0), bM = bw[1], bS = bw[2], bD = bw[3];
+      const wood = pn(x0, z0, 256, 9) * 0.75 + pn(x0, z0, 64, 2) * 0.25;
+      // the tropics and the mountains have woods and clearings; snow country and desert are thin everywhere
+      const thin = bS + bD, lush = floor(max(0, min(1, (wood - 0.30 + 0.12 * bM) * 3.2)) * PER + R() * 1.2);
+      const want = R() < thin ? floor(R() * 2.6 + bS * 1.2 * max(0, min(1, (wood - 0.2) * 4))) : lush;
       const v = villageCentre(floor(x0 / CV), floor(z0 / CV)), vx = v.x, vz = v.z, vr = v.ok ? v.r + 22 : 0;
       for (let k = 0; k < want && n < PER; k++) {
-        const a = R() * TAU, rr_ = sqrt(R()) * 48, x = x0 + cos(a) * rr_, z = z0 + sin(a) * rr_, h = terrain(x, z), sl = hypot(TO[1], TO[2]);
-        const r1 = R(), r2 = R(), r3 = R();
+        const a = R() * TAU, rr_ = sqrt(R()) * 42, x = x0 + cos(a) * rr_, z = z0 + sin(a) * rr_, h = terrain(x, z), sl = hypot(TO[1], TO[2]);
+        const r1 = R(), r2 = R(), r3 = R(), r4 = R();
         if (h < 1.3 || sl > 0.75 || TO[4] < 0.5) continue;
         if (vr && hypot(x - vx, z - vz) < vr) continue;
-        const kind = h < 5.5 ? (r1 < 0.6 ? K_PALM : -1) : (h > 46 + r1 * 30 || vnoise(x / 500, z / 500, 5.5) > 0.62) ? K_PINE : K_LEAF;
+        let kind = -1, vt = 0, sc = 0.75 + 0.6 * r2;
+        if (r4 < bM) {            // mountain: firs up to the tree line, boulders above it, snow on them high up
+          const line = BIOME_SHAPE.snowLine - 30 + r1 * 30;
+          if (h > line) { if (r2 < 0.4) { kind = K_ROCK; sc = 0.7 + 2.4 * r1 * r1; } }
+          else kind = r2 < 0.1 ? K_ROCK : (h < 30 && r1 < 0.45) ? K_LEAF : K_PINE;
+          if (h > BIOME_SHAPE.snowLine - 50 + r3 * 40) vt = V_SNOW;
+        } else if (r4 < bM + bS) { // snow country: snowy firs and boulders
+          kind = r1 < 0.72 ? K_PINE : K_ROCK; vt = V_SNOW; if (kind === K_ROCK) sc = 0.7 + 2 * r2 * r2;
+        } else if (r4 < bM + bS + bD) { // desert: palms by the water, cactus and red boulders inland
+          if (h < 6) kind = r1 < 0.6 ? K_PALM : -1;
+          else { kind = r1 < 0.55 ? K_CACTUS : K_ROCK; vt = V_DESERT; sc = kind === K_ROCK ? 0.8 + 3.2 * r2 * r2 : 0.7 + 0.9 * r2; }
+        } else kind = h < 5.5 ? (r1 < 0.6 ? K_PALM : -1) : (h > 46 + r1 * 30 || pn(x, z, 512, 5) > 0.68) ? K_PINE : K_LEAF;
         if (kind < 0) continue;
-        put(tData, (i * PER + n) * 8, x, h - 0.25, z, 0.75 + 0.6 * r2, a, kind, r3); n++;
+        put(tData, (i * PER + n) * 8, x, h - 0.25, z, sc, a, kind + 16 * vt, r3); n++;
       }
     }
     tN[i] = n;
@@ -335,11 +399,14 @@ export function createLand({ Q, scene }) {
     let n = 0; const base = i * PERV * 8;
     const add = (x, y, z, sc, yaw, kind, seed) => { if (n < PERV) { put(vData, base + n * 8, x, y, z, sc, yaw, kind, seed); n++; } };
     const v = villageCentre(cx, cz); vPos[i * 3] = (cx + 0.5) * CV; vPos[i * 3 + 1] = (cz + 0.5) * CV; vPos[i * 3 + 2] = 0;
-    seedR(cx, cz, 31);
+    seedR(cx & MV, cz & MV, 31);
+    // the country this cell lies in decides how its things look
+    const bw = biome((cx + 0.5) * CV, (cz + 0.5) * CV), bi = bw[1] > 0.5 ? 1 : bw[2] > 0.5 ? 2 : bw[3] > 0.5 ? 3 : 0;
+    const vt = bi === 2 ? 16 * V_SNOW : bi === 3 ? 16 * V_DESERT : 0;
     if (v.ok) {
       const X = v.x, Z = v.z, th = R() * TAU, big = v.r > 100;
       vPos[i * 3] = X; vPos[i * 3 + 1] = Z; vPos[i * 3 + 2] = 1;
-      add(X, v.h - 0.3, Z, 1, th + PI / 2, K_CHURCH, R());
+      add(X, v.h - 0.3, Z, 1, th + PI / 2, K_CHURCH + vt, R());
       // houses along two crossing streets, facing them, and a few strays
       const want = floor(10 + R() * 8 + (big ? 8 : 0));
       for (let k = 0, tries = 0; k < want && tries < 80; tries++) {
@@ -351,12 +418,13 @@ export function createLand({ Q, scene }) {
         for (let m = 0; m < n; m++) { const o = base + m * 8; if (hypot(vData[o] - x, vData[o + 2] - z) < 14) { clash = true; break; } }
         if (clash) continue;
         // the door (+z of the model) looks at the street
-        add(x, h - 0.35, z, 0.9 + 0.35 * s1, atan2(-sin(a) * -side, cos(a) * -side) + (s2 - 0.5) * 0.15, K_HOUSE, s2); k++;
+        const hk = bi === 3 ? K_ADOBE + vt : bi === 1 ? K_HOUSE + 16 * (h > BIOME_SHAPE.snowLine - 30 ? V_SNOW : V_CHALET) : K_HOUSE + vt;
+        add(x, h - 0.35, z, 0.9 + 0.35 * s1, atan2(-sin(a) * -side, cos(a) * -side) + (s2 - 0.5) * 0.15, hk, s2); k++;
       }
       // the windmill on the highest gentle spot around
       let bx = 0, bz = 0, bh = -1;
       for (let k = 0; k < 8; k++) { const a = k / 8 * TAU + th, d = v.r + 55, x = X + cos(a) * d, z = Z + sin(a) * d, h = terrain(x, z); if (h > bh && hypot(TO[1], TO[2]) < 0.4 && TO[4] > 0.7) { bh = h; bx = x; bz = z; } }
-      if (bh > 4) add(bx, bh - 0.3, bz, 1.1, atan2(X - bx, Z - bz), K_MILL, R());
+      if (bh > 4) add(bx, bh - 0.3, bz, 1.1, atan2(X - bx, Z - bz), K_MILL + vt, R());
       // down the slope to the sea: a jetty and boats
       let x = X, z = Z, found = false;
       for (let k = 0; k < 70; k++) { const h = terrain(x, z), g = hypot(TO[1], TO[2]); if (h < 0.5) { found = true; break; } if (g < 1e-4) break; x -= TO[1] / g * 12; z -= TO[2] / g * 12; }
@@ -365,19 +433,24 @@ export function createLand({ Q, scene }) {
         // step back to dry sand, then run the deck out to sea
         for (let k = 0; k < 6 && terrain(x, z) < 0.9; k++) { x -= dx * 3; z -= dz * 3; }
         if (terrain(x + dx * 46, z + dz * 46) < -0.6) {
-          add(x, 0, z, 1, atan2(dx, dz), K_JETTY, R());
+          add(x, 0, z, 1, atan2(dx, dz), K_JETTY + vt, R());
           const nb = 2 + floor(R() * 3);
           for (let k = 0; k < nb; k++) { const al = 22 + R() * 70, la = (R() < 0.5 ? -1 : 1) * (9 + R() * 26), bx2 = x + dx * al - dz * la, bz2 = z + dz * al + dx * la, s = R(), yw = R() * TAU; if (terrain(bx2, bz2) < -1.2) add(bx2, 0, bz2, 0.9 + 0.5 * s, yw, K_BOAT, s); }
         }
       }
       // a lighthouse on the first headland found around the village
-      for (let k = 0; k < 10; k++) {
-        const a = th + k * 2.4, d = 180 + (k % 4) * 90, lx = X + cos(a) * d, lz = Z + sin(a) * d, h = terrain(lx, lz);
-        if (h > 5 && h < 34 && TO[4] > 0.6 && hypot(TO[1], TO[2]) < 0.5 && terrain(lx + cos(a) * 70, lz + sin(a) * 70) < 0 && terrain(lx + cos(a) * 130, lz + sin(a) * 130) < -1) { add(lx, h - 0.4, lz, 1, a, K_LIGHT, R()); break; }
+      for (let k = 0; k < 30; k++) {
+        const a = th + k * 2.4, d = 110 + (k % 6) * 75, lx = X + cos(a) * d, lz = Z + sin(a) * d, h = terrain(lx, lz);
+        if (h > 5 && h < 34 && TO[4] > 0.6 && hypot(TO[1], TO[2]) < 0.5 && terrain(lx + cos(a) * 80, lz + sin(a) * 80) < 0.5 && terrain(lx + cos(a) * 150, lz + sin(a) * 150) < -0.5) { add(lx, h - 0.4, lz, 1, a, K_LIGHT + vt, R()); break; }
       }
     } else {
       // no village: now and then a boat out on the open water, or a lone lighthouse on a rock of coast
       for (let k = 0; k < 3; k++) { const x = (cx + R()) * CV, z = (cz + R()) * CV, s = R(), yw = R() * TAU, h = terrain(x, z); if (h < -4 && TO[4] > 0.12 && s < 0.55) add(x, 0, z, 1 + 0.6 * s, yw, K_BOAT, s); }
+    }
+    // the cold sea carries icebergs, alone and in small packs
+    if (bw[2] > 0.3) {
+      const ni = floor(R() * 2.4 * bw[2]);
+      for (let k = 0; k < ni; k++) { const x = (cx + R()) * CV, z = (cz + R()) * CV, s = R(), yw = R() * TAU, h = terrain(x, z); if (h < -7) add(x, -0.6, z, 0.5 + 3.2 * s * s, yw, K_ICE, s); }
     }
     vN[i] = n;
   }
@@ -385,27 +458,29 @@ export function createLand({ Q, scene }) {
   // ---- compact the slots into the GPU lists
   let dirtyT = true, dirtyV = true, lastX = 1e9, lastZ = 1e9;
   function rebuildTrees(cx, cz) {
-    const hi2 = HI_R * HI_R; for (const k of [K_LEAF, K_PINE, K_PALM, K_FAR]) L[k].n = 0;
+    const hi2 = HI_R * HI_R; for (const k of TREE_L) L[k].n = 0;
     for (let i = 0; i < NSLOT; i++) {
       const n = tN[i]; if (!n) continue;
-      const sx = tPos[i * 2] - cx, sz = tPos[i * 2 + 1] - cz, near = sx * sx + sz * sz < hi2;
+      const sx = tPos[i * 2] - cx, sz = tPos[i * 2 + 1] - cz, d2 = sx * sx + sz * sz, near = d2 < hi2;
+      if (d2 > FAR_R * FAR_R) continue;
       for (let k = 0; k < n; k++) {
-        const o = (i * PER + k) * 8, kind = floor(tData[o + 5] + 0.001);
+        const o = (i * PER + k) * 8, kk = floor(tData[o + 5] + 0.001), kind = kk & 15;
+        if (kind === K_ROCK) { push(L[K_ROCK], tData, o); continue; }
         if (near && push(L[kind], tData, o)) continue;
         // far: the same slot data with the kind folded into the seed (0 .. .5 broadleaf, .5 .. .8 pine, .8 .. 1 palm)
         const l = L[K_FAR]; if (l.n >= l.cap) continue;
-        const a = l.arr, q = l.n++ * 8, sd = tData[o + 5] - kind;
+        const a = l.arr, q = l.n++ * 8, sd = tData[o + 5] - kk;
         for (let j = 0; j < 8; j++) a[q + j] = tData[o + j];
-        a[q + 5] = K_FAR + (kind === K_LEAF ? sd * 0.49 : kind === K_PINE ? 0.51 + sd * 0.28 : 0.81 + sd * 0.18);
+        a[q + 5] = K_FAR + (kk - kind) + (kind === K_LEAF ? sd * 0.49 : kind === K_PINE ? 0.51 + sd * 0.28 : 0.81 + sd * 0.18);
       }
     }
-    for (const k of [K_LEAF, K_PINE, K_PALM, K_FAR]) flush(L[k]);
+    for (const k of TREE_L) flush(L[k]);
     lastX = cx; lastZ = cz; dirtyT = false;
   }
   function rebuildVillages() {
-    for (const k of [K_HOUSE, K_CHURCH, K_MILL, K_LIGHT, K_JETTY, K_BOAT]) L[k].n = 0;
-    for (let i = 0; i < NCELL; i++) for (let k = 0, n = vN[i]; k < n; k++) { const o = (i * PERV + k) * 8; push(L[floor(vData[o + 5] + 0.001)], vData, o); }
-    for (const k of [K_HOUSE, K_CHURCH, K_MILL, K_LIGHT, K_JETTY, K_BOAT]) flush(L[k]);
+    for (const k of VILL_L) L[k].n = 0;
+    for (let i = 0; i < NCELL; i++) for (let k = 0, n = vN[i]; k < n; k++) { const o = (i * PERV + k) * 8; push(L[floor(vData[o + 5] + 0.001) & 15], vData, o); }
+    for (const k of VILL_L) flush(L[k]);
     dirtyV = false;
   }
 
@@ -426,28 +501,32 @@ export function createLand({ Q, scene }) {
   }
 
   // what flies off a flattened thing: [colours...] by kind
-  const BITS = { [K_LEAF]: [1, 2, 1, 5], [K_PINE]: [2, 2, 1, 4], [K_PALM]: [1, 5, 1, 0], [K_HOUSE]: [3, 4, 5, 7, 6], [K_CHURCH]: [4, 6, 5, 7], [K_MILL]: [4, 7, 5, 6], [K_LIGHT]: [3, 4, 7, 5], [K_JETTY]: [0, 0, 4], [K_BOAT]: [4, 6, 7, 3] };
+  const BITS = { [K_LEAF]: [1, 2, 1, 5], [K_PINE]: [2, 2, 1, 4], [K_PALM]: [1, 5, 1, 0], [K_HOUSE]: [3, 4, 5, 7, 6], [K_CHURCH]: [4, 6, 5, 7], [K_MILL]: [4, 7, 5, 6], [K_LIGHT]: [3, 4, 7, 5], [K_JETTY]: [0, 0, 4], [K_BOAT]: [4, 6, 7, 3], [K_CACTUS]: [1, 2, 5, 7], [K_ROCK]: [0, 0, 4], [K_ADOBE]: [0, 4, 5, 7, 3], [K_ICE]: [4, 6, 4] };
+  const isBuilt = (k) => (k >= K_HOUSE && k <= K_BOAT) || k === K_ADOBE;
   let stomps = 0, flattened = 0, bitsLeft = 0;
+  // what stomp() returns (one reused object): how many things went flat, and the seconds until the first springs back
+  const out = { flattened: 0, springBack: 0 };
   function hit(data, o, x, z, r, now) {
-    const dx = data[o] - x, dz = data[o + 2] - z, d = hypot(dx, dz), kind = floor(data[o + 5] + 0.001);
+    const dx = data[o] - x, dz = data[o + 2] - z, d = hypot(dx, dz), kk = floor(data[o + 5] + 0.001), kind = kk & 15;
     if (d < r * 1.15) {
       if (now - data[o + 6] < 1 && data[o + 7] > 0) return false;
-      data[o + 6] = now; data[o + 7] = 1; flattened++;
-      const cols = BITS[kind], nb = min(bitsLeft, kind >= K_HOUSE ? 7 : 4), sc = r * 0.1;
+      data[o + 6] = now; data[o + 7] = 1; flattened++; out.flattened++;
+      { const hold = 3.2 + 3 * (data[o + 5] - kk); if (out.springBack === 0 || hold < out.springBack) out.springBack = hold; }
+      const cols = BITS[kind], nb = min(bitsLeft, isBuilt(kind) ? 7 : 4), sc = r * 0.1;
       for (let k = 0; k < nb; k++) { const a = R() * TAU, sp = (0.7 + R() * 1.3) * r; emit(data[o], data[o + 1] + 2, data[o + 2], now, cos(a) * sp + dx * 0.4, (2.6 + R() * 2.4) * sqrt(r) * 3.2, sin(a) * sp + dz * 0.4, 1, sc * (0.5 + R()), R(), cols[floor(R() * cols.length)], 2.2 + R() * 1.2); }
       bitsLeft -= nb;
       return true;
     }
     if (d < r * 4.2) {
       // the ground wave reaches it a moment later and tosses it up; the closer, the higher
-      const k = 1 - (d - r) / (r * 3.2), h = max(0.25, r * 0.55 * k * k) * (kind >= K_HOUSE ? 0.6 : 1);
+      const k = 1 - (d - r) / (r * 3.2), h = max(0.3, r * 0.95 * k) * (isBuilt(kind) ? 0.75 : 1);
       if (now - data[o + 6] < 0.8) return false;
       data[o + 6] = now + (d - r) / (r * 9); data[o + 7] = -h; return true;
     }
     return false;
   }
   function stomp(x, z, r) {
-    const now = G.uTime.value, y = max(terrain(x, z), 0), reach = r * 4.2; stomps++; bitsLeft = [70, 50, 30][tier];
+    const now = G.uTime.value, y = max(terrain(x, z), 0), reach = r * 4.2; stomps++; bitsLeft = [70, 50, 30][tier]; out.flattened = 0; out.springBack = 0;
     seedR(stomps, floor(x), floor(z));
     for (let i = 0; i < NSLOT; i++) {
       const n = tN[i]; if (!n || hypot(tPos[i * 2] - x, tPos[i * 2 + 1] - z) > reach + 50) continue;
@@ -456,16 +535,24 @@ export function createLand({ Q, scene }) {
     for (let i = 0; i < NCELL; i++) for (let k = 0, n = vN[i]; k < n; k++) if (hit(vData, (i * PERV + k) * 8, x, z, r, now)) dirtyV = true;
     // dust all around the foot, a second slower ring, and the ground ring
     const wet = y < 0.3, nd = [22, 16, 10][tier];
-    for (let k = 0; k < nd; k++) { const a = (k + R()) / nd * TAU, sp = r * (1.3 + R() * 1.1); emit(x + cos(a) * r * 0.8, y + r * 0.08, z + sin(a) * r * 0.8, now, cos(a) * sp, r * 0.25, sin(a) * sp, 0, r * (0.42 + 0.3 * R()), R(), wet ? 4 : 0, 1.5 + R() * 1.1); }
+    for (let k = 0; k < nd; k++) { const a = (k + R()) / nd * TAU, sp = r * (1.3 + R() * 1.1); emit(x + cos(a) * r * 0.8, y + r * 0.08, z + sin(a) * r * 0.8, now, cos(a) * sp, r * 0.25, sin(a) * sp, 0, r * (0.6 + 0.35 * R()), R(), wet ? 4 : 0, 1.5 + R() * 1.1); }
     for (let k = 0; k < nd / 2; k++) { const a = R() * TAU, d = R() * r * 0.7; emit(x + cos(a) * d, y + r * 0.1, z + sin(a) * d, now + 0.05, cos(a) * r * 0.3, r * 0.9, sin(a) * r * 0.3, 0, r * 0.5, R(), wet ? 4 : 0, 1.9 + R()); }
     emit(x, y + 0.35 + r * 0.02, z, now, 0, 0, 0, 2, r, R(), 0, 0.9);
     // a little confetti of grass even on a bare meadow
     for (let k = 0; k < 8 && bitsLeft > 0; k++, bitsLeft--) { const a = R() * TAU, sp = (0.5 + R()) * r; emit(x + cos(a) * r * 0.9, y + 0.5, z + sin(a) * r * 0.9, now, cos(a) * sp, (2 + R() * 2) * sqrt(r) * 3, sin(a) * sp, 1, r * 0.06 * (0.6 + R()), R(), wet ? 4 : 1, 1.6 + R()); }
     fxUntil = now + 4;
+    return out;
   }
 
   // ---- per frame
-  let pending = true;
+  let pending = true, camX = 0, camZ = 0;
+  function goRound(dx, dz) {
+    const cs = round(dx / S), cs2 = round(dz / S), cv = round(dx / CV), cv2 = round(dz / CV);
+    for (let i = 0; i < NSLOT; i++) { if (tCell[i * 2] === 1 << 30) continue; tCell[i * 2] += cs; tCell[i * 2 + 1] += cs2; tPos[i * 2] += dx; tPos[i * 2 + 1] += dz; for (let k = 0, n = tN[i]; k < n; k++) { const o = (i * PER + k) * 8; tData[o] += dx; tData[o + 2] += dz; } }
+    for (let i = 0; i < NCELL; i++) { if (vCell[i * 2] === 1 << 30) continue; vCell[i * 2] += cv; vCell[i * 2 + 1] += cv2; vPos[i * 3] += dx; vPos[i * 3 + 1] += dz; for (let k = 0, n = vN[i]; k < n; k++) { const o = (i * PERV + k) * 8; vData[o] += dx; vData[o + 2] += dz; } }
+    for (let i = 0; i < NFX; i++) { fxA[i * 12] += dx; fxA[i * 12 + 2] += dz; }
+    fxDirty = true; dirtyT = dirtyV = true; lastX += dx; lastZ += dz;
+  }
   function update(dt, camera, P, env) {
     const now = G.uTime.value;
     group.visible = !(env.under && env.alt < -12) && env.alt < 9000;
@@ -473,10 +560,14 @@ export function createLand({ Q, scene }) {
     fx.visible = now < fxUntil;
     if (!group.visible) return;
     const cx = camera.position.x, cz = camera.position.z;
+    if (abs(cx - camX) > W / 2 || abs(cz - camZ) > W / 2) goRound(round((cx - camX) / W) * W, round((cz - camZ) / W) * W);
+    camX = cx; camZ = cz;
     // slots that wrapped get new contents (a budget per frame keeps fast flight smooth)
     let budget = pending ? 1e9 : 260; pending = false;
+    const tcx = floor(cx / S), tcz = floor(cz / S), hs = NS >> 1;
     for (let i = 0; i < NSLOT; i++) {
-      const kx = floor((cx - tBase[i * 2]) / BT + 0.5), kz = floor((cz - tBase[i * 2 + 1]) / BT + 0.5);
+      // the world cell of this slot nearest the camera: same residue modulo NS
+      const ix = i % NS, iz = (i - ix) / NS, kx = tcx + ((ix - tcx + hs) & (NS - 1)) - hs, kz = tcz + ((iz - tcz + hs) & (NS - 1)) - hs;
       if (kx !== tCell[i * 2] || kz !== tCell[i * 2 + 1]) {
         if (budget-- <= 0) { pending = true; break; }
         tCell[i * 2] = kx; tCell[i * 2 + 1] = kz; const was = tN[i]; growTrees(i, kx, kz); if (was || tN[i]) dirtyT = true;
@@ -495,7 +586,7 @@ export function createLand({ Q, scene }) {
   function stats() {
     let tris = NFX * 2, calls = 1, things = 0;
     for (const k in L) { tris += L[k].n * L[k].tris; if (L[k].n) calls++; things += L[k].n; }
-    return { tris, calls, things, farTrees: L[K_FAR].n, nearTrees: L[K_LEAF].n + L[K_PINE].n + L[K_PALM].n, houses: L[K_HOUSE].n, churches: L[K_CHURCH].n, mills: L[K_MILL].n, lighthouses: L[K_LIGHT].n, jetties: L[K_JETTY].n, boats: L[K_BOAT].n, stomps, flattened };
+    return { tris, calls, things, farTrees: L[K_FAR].n, nearTrees: L[K_LEAF].n + L[K_PINE].n + L[K_PALM].n, cacti: L[K_CACTUS].n, rocks: L[K_ROCK].n, icebergs: L[K_ICE].n, houses: L[K_HOUSE].n + L[K_ADOBE].n, churches: L[K_CHURCH].n, mills: L[K_MILL].n, lighthouses: L[K_LIGHT].n, jetties: L[K_JETTY].n, boats: L[K_BOAT].n, stomps, flattened };
   }
   // for tests and captures: where the nearest village is
   function nearestVillage(x, z) {

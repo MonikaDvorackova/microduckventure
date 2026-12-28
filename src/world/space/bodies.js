@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLSL_COMMON, worldMaterial } from '../../core/shaderlib.js';
 import { OUT, SPACE_GLSL, DEPTH_GLSL, KM } from './common.js';
+import { SURF_GLSL } from './surface.js';
 
 const sstep = (a, b, x) => { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
 // How thick the ring of rocks is at r km from the moon's centre (0..1). The same formula places the rocks
@@ -28,8 +29,9 @@ uniform vec4 uBody;     // centre as seen from the camera, radius
 uniform mat3 uAxes;     // the hull's half extents along three axes
 out vec3 vRay;
 void main() {
-  vRay = uBody.xyz + uAxes * position;
   float d = length(uBody.xyz), k = squeeze(d) / d;
+  // from very far the hull keeps a few pixels, for the point a world is then
+  vRay = uBody.xyz + uAxes * position * max(1., 44. * d / (projectionMatrix[1][1] * uRes.y * uBody.w));
   vec4 c = projectionMatrix * vec4(mat3(viewMatrix) * (vRay * k), 1.);
   c.z = min(c.z, c.w * .999999);   // the pixels write their own depth: the hull must only not be clipped
   gl_Position = c;
@@ -63,60 +65,135 @@ vec3 triBump(vec3 p, vec3 w) {
   return vec3(0., a.y, a.x) * w.x + vec3(b.x, 0., b.y) * w.y + vec3(c.x, c.y, 0.) * w.z;
 }`;
 
-// ---------------------------------------------------------------- a moon
-const F_MOON = /* glsl */`
-${GLSL_COMMON}${SPACE_GLSL}${DEPTH_GLSL}${OUT}${SURFACE}
+// ---------------------------------------------------------------- a world to land on (moons, small planets)
+// One shader for all of them: the colours, the caps, the bands, the glow and the hollows are numbers (common.js,
+// layout). From far away a world is a steady point of its colour; from close its hollows are real (surface.js).
+const F_WORLD = /* glsl */`
+${GLSL_COMMON}${SPACE_GLSL}${DEPTH_GLSL}${OUT}${SURFACE}${SURF_GLSL}
 in vec3 vRay;
 uniform vec4 uBody;
-uniform float uAlt;     // the camera's height above the ball, metres
-uniform vec4 uTint;     // rgb = the ground's colour, w = kind (0 grey with dark seas, 1 rust with frost at the poles)
+uniform float uAlt;     // the camera's height above the ball, metres (below 0: the camera is down in a hollow)
+uniform vec3 uPh, uPl;  // the camera from the ball's centre, in the universe's axes: a multiple of 64 m, and the rest
+uniform float uShineK;  // how much of the Earth's light reaches this world
+uniform vec4 uTint;     // rgb = the ground's colour, w = how much the second colour shows in wide patches
+uniform vec4 uTint2;    // rgb = the second colour
+uniform vec4 uCap;      // rgb = the polar caps, w = the latitude they start at (2 = none)
+uniform vec4 uGlow;     // rgb, strength: cracks and the floor of hollows shine by themselves
+uniform vec4 uAir;      // rgb, strength: a thin shell of air
+uniform vec4 uLook;     // x = stripes along the latitudes, y = how many, z = gloss, w = painted craters
+uniform vec4 uFloor;    // rgb = what the floor of a hollow does to the ground's colour
 void main() {
   vec3 rd = normalize(vRay), oc = -uBody.xyz;
-  float b = dot(oc, rd), r = uBody.w;
+  float b = dot(oc, rd), r = uBody.w, dc = length(oc);
   vec3 perp = oc - b * rd; float dp = length(perp);
   float cov = sat(.5 + (r - dp) / max(fwidth(dp), 1e-3));
-  if (cov <= 0. || b > 0.) discard;
-  // where the ray meets the ball. uAlt is the camera's height above it, worked out in double precision: with
-  // it the distance stays exact when the camera stands 2 m above a ball 16 km across
-  float c0 = uAlt * (2. * r + uAlt);
-  float t = c0 / max(-b + sqrt(max(b * b - c0, 0.)), 1e-6);
-  vec3 ng = normalize(oc + rd * t);
+  bool inside = uAlt < 0.;
   // the ground's pattern is fixed to the body, in the universe's axes, however the game's frame is turned
   vec4 fq = vec4(-uFQ.xyz, uFQ.w);
-  vec3 n = qrot(fq, ng);
-  vec3 w = triW(n);
-  float sea = ss(.50, .64, tri(uMap, n * .33 + .17, w).r);
-  vec4 cr = craters(n * 3.1 + 7.3) + craters(n * 8.9 + 2.1) * vec4(vec3(.8), .7);
-  vec4 dt = tri(uDetailTex, n * 5., w);
-  vec3 g = cr.xyz * (1. - .5 * sea) + triBump(n * 5., w) * .5 + triBump(n * 21., w) * .35;
-  float fine = 1.;
-  // from close: smaller craters, then the grain of the ground itself. The grain is read in metres from a point
-  // near the camera (uFine), not from the ball's centre, so it stays sharp under the duck's feet.
-  float k1 = 1. - ss(.25, 1.6, t / r);
-  if (k1 > 0.) {
-    vec4 c2 = craters(n * 31. + 4.7) * vec4(vec3(.7), .6) + craters(n * 113. + 1.9) * vec4(vec3(.5), .45);
-    g += c2.xyz * k1; cr.w += c2.w * k1;
-    float k2 = 1. - ss(500., 2600., t);
-    if (k2 > 0.) {
-      vec3 pu = uFine + qrot(fq, rd * t);
-      vec4 d1 = tri(uDetailTex, pu * (1. / 64.), w), d2 = tri(uDetailTex, pu * (1. / 8.), w);
-      float k3 = 1. - ss(40., 260., t);
-      g += (triBump(pu * (1. / 64.), w) * .55 + triBump(pu * (1. / 8.), w) * .5 * k3) * k2;
-      fine = mix(1., (.72 + .56 * d1.b) * mix(1., .78 + .44 * d2.b, k3), k2);
+  vec3 rdu = qrot(fq, rd), sunU = qrot(fq, uSun);
+  float pix = 2. / (projectionMatrix[1][1] * uRes.y), pr = r / (dc * pix);   // a pixel as an angle; the ball's radius in pixels
+  vec3 col = vec3(0.), em = vec3(0.); float al = 0., t = dc;
+  if (inside || (cov > 0. && b < 0.)) {
+    // where the ray meets the ball. uAlt is the camera's height above it, worked out in double precision: with
+    // it the distance stays exact when the camera stands 2 m above a ball 16 km across
+    float c0 = uAlt * (2. * r + uAlt);
+    t = inside ? 0. : c0 / max(-b + sqrt(max(b * b - c0, 0.)), 1e-6);
+    vec3 n = normalize(uPh + (uPl + rdu * t)), n0 = n, nrm = n;
+    float sh = 1., zf = 0., rim = 0.; al = cov;
+    // the hollows (surface.js): the ray goes on through the mouth of one to its wall
+    for (int l = 0; l < 2; l++) {
+      vec4 P = l == 0 ? uCrA : uCrB;
+      if (!inside && P.w * 1.11 * r / P.x < 1.5 * max(t, 1.) * pix) continue;   // all too small to see from here
+      vec3 m; vec2 aq;
+      if (!hollowAt(n0, l, r, m, aq)) continue;
+      vec4 cv = carve(aq, r);
+      vec3 d0 = (uPh - m * cv.y) + uPl;                                        // the camera from the second ball's centre
+      float w0 = (length(d0 + rdu * t) - cv.x) / aq.x;                         // below 0: the ball's own ground is not there
+      float wv = inside ? 1. : ss(1.5, 5., aq.x / (max(t, 1.) * pix));         // fades in as it grows on screen
+      if (w0 < 0.) {
+        float bb = dot(d0, rdu), s1 = -bb + sqrt(max(bb * bb - dot(d0, d0) + cv.x * cv.x, 0.));
+        vec3 e = d0 + rdu * s1; float below = dot(e, -m) - cv.z;
+        if (below > 0.) {
+          if (wv > .5) t = s1;
+          nrm = normalize(mix(n, -e / cv.x, wv)); zf = wv * sat(below / cv.w);
+          // the sun reaches this point if its ray leaves the second ball above the rim
+          float ds = dot(-e, sunU);
+          sh = mix(1., ds > 0. ? ss(-.03, .03, (cv.z - dot(e + sunU * (2. * ds), -m)) / cv.x) : 0., wv);
+          n = normalize(uPh + (uPl + rdu * t));
+        } else if (wv > .5) al = 0.;                                           // out through the mouth again: the sky
+        break;
+      }
+      rim = max(rim, wv * ss(.28, 0., w0));
+    }
+    vec3 w = triW(n);
+    float sea = ss(.50, .64, tri(uMap, n * .33 + .17, w).r) * uTint.w;
+    vec4 cr = (craters(n * 3.1 + 7.3) + craters(n * 8.9 + 2.1) * vec4(vec3(.8), .7)) * uLook.w;
+    vec4 dt = tri(uDetailTex, n * 5., w);
+    vec3 g = cr.xyz * (1. - .5 * sea) + triBump(n * 5., w) * .5 + triBump(n * 21., w) * .35;
+    float fine = 1.;
+    // from close: on a big world, smaller painted craters (on a small one the real hollows are that size);
+    // then the grain of the ground itself. The grain is read in metres from a point near the camera (uFine),
+    // not from the ball's centre, so it stays sharp under the duck's feet.
+    float k1 = 1. - ss(.25, 1.6, t / r);
+    if (k1 > 0.) {
+      float kb = k1 * ss(20000., 60000., r) * uLook.w;
+      if (kb > 0.) { vec4 c2 = craters(n * 31. + 4.7) * vec4(vec3(.7), .6) + craters(n * 113. + 1.9) * vec4(vec3(.5), .45); g += c2.xyz * kb; cr.w += c2.w * kb; }
+      float k2 = 1. - ss(500., 2600., t);
+      if (k2 > 0.) {
+        vec3 pu = uFine + rdu * t;
+        vec4 d1 = tri(uDetailTex, pu * (1. / 64.), w), d2 = tri(uDetailTex, pu * (1. / 8.), w);
+        float k3 = 1. - ss(40., 260., t);
+        g += (triBump(pu * (1. / 64.), w) * .55 + triBump(pu * (1. / 8.), w) * .5 * k3) * k2;
+        fine = mix(1., (.72 + .56 * d1.b) * mix(1., .78 + .44 * d2.b, k3), k2);
+      }
+    }
+    vec3 N = normalize(nrm - (g - n * dot(g, n)) * .85);
+    float tex = (.62 + .55 * dt.b) * fine;
+    vec3 alb = uTint.rgb * tex * (1. + cr.w);
+    alb = mix(alb, alb * uTint2.rgb, sea * .85);
+    if (uLook.x > 0.) {
+      float sw = tri(uMap, n * .7 + .3, w).g - .5;
+      alb = mix(alb, uTint2.rgb * tex, uLook.x * ss(-.25, .25, sin((n.y + sw * .16) * uLook.y + sw * 1.2)));
+    }
+    alb = mix(alb, uCap.rgb * (.8 + .3 * dt.b) * fine, ss(uCap.w, uCap.w + .14, abs(n.y) + (dt.a - .5) * .25));
+    alb *= mix(vec3(1.), uFloor.rgb, zf) * (1. + .3 * rim);
+    if (uGlow.w > 0.) {
+      // fire in the cracks (where two slow noises cross their middle) and pooled on the floor of the hollows
+      float v1 = tri(uMap, n * 1.7 + .61, w).a, v2 = tri(uMap, n * 6.3 + .2, w).g;
+      em = uGlow.rgb * uGlow.w * (1.7 * ss(.035, 0., abs(v1 - .5)) * ss(.3, .6, v2) + .9 * ss(.02, 0., abs(v2 - .5)) * k1 + 1.3 * ss(.76, .9, zf) * fine * fine);
+    }
+    // the sun is cut off by the ground's own horizon: no light creeps past the edge of the day side
+    sh *= ss(-.04, .10, dot(n0, sunU));
+    // the duck's shadow on the ground (a soft round one: the duck is small, the sun is far), and the dark under it
+    vec3 dk = uDuck.xyz - uCam - rd * t; float da = dot(dk, uSun);
+    if (da > 0. && da < 400. * uDuck.w) { float dd = length(dk - uSun * da), rs = uDuck.w * (.75 + .04 * da / uDuck.w); sh *= 1. - .62 * ss(rs, rs * .35, dd) / (1. + .02 * da / uDuck.w); }
+    float under = 1. - .42 * ss(2.2 * uDuck.w, .5 * uDuck.w, length(dk));
+    float dn = .5 - .5 * N.y;     // the Earth is always straight down, in the universe's axes
+    vec3 E = SUNC * 2.4;
+    col = alb * (E * max(dot(N, sunU), 0.) * sh + SHINE * (1.5 * uShineK * uShineK * dn * sqrt(dn)) + vec3(.016, .019, .028) + uGlow.rgb * (uGlow.w * .05)) * under;
+    col += E * uLook.z * sh * pow(max(dot(N, normalize(sunU - rdu)), 0.), 48.) + em;
+    col += uAir.rgb * (uAir.w * .8 * pow(1. - max(dot(n, -rdu), 0.), 3.) * ss(-.2, .5, dot(n0, sunU)));
+  }
+  vec4 o = vec4(col, 1.) * al;
+  if (!inside && b < 0.) {
+    // its air, glowing past the edge on the sunlit side
+    if (uAir.w > 0.) {
+      float ha = uAir.w * .5 * exp(-max(dp - r, 0.) / (.045 * r)) * ss(-.5, .4, dot(perp / max(dp, 1e-3), uSun));
+      o += (1. - o.a) * vec4(uAir.rgb * 1.6, 1.) * ha;
+    }
+    // too far to be a disc: a steady point of its colour (the stars twinkle, a world does not)
+    float wd = 1. - ss(2.5, 7., pr);
+    if (wd > 0.) {
+      float rho = dp / (dc * pix), core = exp(-rho * rho / 7.), halo = .2 * exp(-rho * rho / 90.);
+      vec3 hue = mix(uTint.rgb / max(max(uTint.r, uTint.g), max(uTint.b, .05)), uGlow.rgb, .7 * step(.01, uGlow.w));
+      vec3 dcol = hue * (.5 + .9 * (.5 + .5 * dot(oc / dc, uSun)) + uGlow.w);
+      o = mix(o, vec4(dcol, 1.) * o.a, wd * .8);
+      o += (1. - o.a) * vec4(dcol, 1.) * wd * min(core + halo, 1.);
     }
   }
-  vec3 N = qrot(uFQ, normalize(n - (g - n * dot(g, n)) * .85));
-  vec3 alb = uTint.rgb * (.62 + .55 * dt.b) * (1. + cr.w) * fine;
-  if (uTint.w < .5) alb = mix(alb, alb * vec3(.42, .44, .50), sea * .85);
-  else alb = mix(alb * mix(vec3(1.), vec3(.55, .42, .40), sea), vec3(.82, .86, .92), ss(.72, .86, n.y + (dt.a - .5) * .25));
-  // the sun is cut off by the ground's own horizon: no light creeps past the edge of the day side
-  float sh = ss(-.04, .10, dot(ng, uSun));
-  // the duck's shadow on the ground (a soft round one: the duck is small, the sun is far)
-  vec3 dk = uDuck.xyz - uCam - rd * t; float da = dot(dk, uSun);
-  if (da > 0. && da < 400. * uDuck.w) { float dd = length(dk - uSun * da), rs = uDuck.w * (.75 + .04 * da / uDuck.w); sh *= 1. - .62 * ss(rs, rs * .35, dd) / (1. + .02 * da / uDuck.w); }
-  vec3 c = alb * spaceLight(N, sh);
-  gl_FragDepth = depthAt(rd * squeeze(t));
-  fragColor = vec4(min(throughAir(c, rd), vec3(40.)), 1.) * cov;
+  if (o.a < .002) discard;
+  gl_FragDepth = al > .5 ? depthAt(rd * squeeze(t)) : .9999999;
+  fragColor = vec4(min(throughAir(o.rgb / o.a, rd), vec3(40.)), 1.) * o.a;
 }`;
 
 // ---------------------------------------------------------------- the ringed giant
@@ -193,6 +270,7 @@ ${GLSL_COMMON}${SPACE_GLSL}${RING_GLSL}${OUT}
 in vec3 vRay;
 uniform vec3 uRingU, uRingV, uRingN;
 uniform vec2 uTurn;     // the ring turns: cos, sin of its angle
+uniform vec4 uCut;      // a small world that floats in the ring: its centre from the camera, its radius
 const float T = 1.0;    // half thickness, km
 const mat2 M1 = mat2(.8, .6, -.6, .8), M2 = mat2(.28, .96, -.96, .28);
 void main() {
@@ -208,6 +286,7 @@ void main() {
   // the moon in the way
   float bm = dot(oc, rd), rm = uMoon.w * .001; vec3 pm = oc - bm * rd; float hm = rm * rm - dot(pm, pm);
   if (hm > 0. && bm < 0.) t1 = min(t1, -bm - sqrt(hm));
+  { vec3 o2 = -uCut.xyz * .001; float b2 = dot(o2, rd), r2 = uCut.w * .001; vec3 p2 = o2 - b2 * rd; float h2 = r2 * r2 - dot(p2, p2); if (h2 > 0. && b2 < 0.) t1 = min(t1, -b2 - sqrt(h2)); }
   if (t1 <= t0) discard;
   float dt = (t1 - t0) / 6., j = ign(gl_FragCoord.xy), od = 0., tc = 0.;
   for (int i = 0; i < 6; i++) {
@@ -241,20 +320,31 @@ export function createBodies({ Q }, U, L) {
   const meshes = [], items = [];
   const add = (geo, mat, order) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = order; meshes.push(m); return m; };
   // each body keeps its centre in the universe; uBody is that centre as seen from the camera, set every frame
-  const seen = (c, r, alt) => { const u = { value: new THREE.Vector4(0, 0, 0, r) }; items.push({ c, u, alt, r }); return u; };
-  const moon = (B, tint, kind, order) => { const uAlt = { value: 1e6 }; return add(hull, worldMaterial({ vert: VERT, frag: F_MOON, side: THREE.BackSide, ...over, uniforms: { ...U,
-    uBody: seen(B.c, B.r, uAlt), uAlt, uAxes: { value: new THREE.Matrix3().multiplyScalar(B.r * 1.27) }, uTint: { value: new THREE.Vector4(tint[0], tint[1], tint[2], kind) } } }), order); };
+  const seen = (c, r, more) => { const u = { value: new THREE.Vector4(0, 0, 0, r) }; items.push({ c, u, r, mesh: null, ...more }); return u; };
+  const RE = 600 * KM;   // the Earth's radius (main.js bends its world as a ball of 600 km)
+  const world = (wd) => {
+    const k = wd.look, v4 = (a, w) => new THREE.Vector4(a ? a[0] : 0, a ? a[1] : 0, a ? a[2] : 0, a && a.length > 3 ? a[3] : w), Lt = wd.lat;
+    const uAlt = { value: 1e6 }, uPh = { value: new THREE.Vector3() }, uPl = { value: new THREE.Vector3() };
+    const m = add(hull, worldMaterial({ vert: VERT, frag: F_WORLD, side: THREE.BackSide, ...over, uniforms: { ...U,
+      uBody: seen(wd.c, wd.r, { uAlt, uPh, uPl }), uAlt, uPh, uPl, uAxes: { value: new THREE.Matrix3().multiplyScalar(wd.r * (k.air ? 1.62 : 1.27)) },
+      uShineK: { value: RE / (RE + Math.max(wd.c.y, 0)) },
+      uTint: { value: v4(k.tint, 0) }, uTint2: { value: v4(k.tint2, 0) }, uCap: { value: v4(k.cap || [0, 0, 0, 2], 2) }, uGlow: { value: v4(k.glow, 0) },
+      uAir: { value: v4(k.air, 0) }, uLook: { value: v4(k.bands || [0, 0, 0, 1], 1) }, uFloor: { value: v4(k.floor || [0.75, 0.75, 0.75], 0) },
+      uCrA: { value: new THREE.Vector4(...Lt.A) }, uCrB: { value: new THREE.Vector4(...Lt.B) }, uCrQ: { value: new THREE.Vector4(...Lt.Q) }, uSeed: { value: Lt.seed } } }), -21);
+    items[items.length - 1].mesh = m;
+  };
   // the giant's hull: a box around its rings, flat along its axis (its axes are set in update: they turn with the frame)
   const Gt = L.giant, gAxes = new THREE.Matrix3(), gPole = new THREE.Vector3();
   add(box, worldMaterial({ vert: VERT, frag: F_GIANT, side: THREE.BackSide, ...over, uniforms: { ...U,
     uBody: seen(Gt.c, Gt.r), uAxes: { value: gAxes }, uPole: { value: gPole }, uRings: { value: new THREE.Vector2(Gt.r0, Gt.r1) } } }), -22);
-  moon(L.moon2, [0.52, 0.27, 0.17], 1, -21);
-  moon(L.moon, [0.47, 0.45, 0.43], 0, -20);
+  items[items.length - 1].mesh = meshes[meshes.length - 1];
+  for (const wd of L.worlds) world(wd);
+  const balls = items.slice();   // the giant and the worlds: drawn from the farthest to the nearest
   // the ring sheet
   const R = L.ring, M = L.moon, rU = new THREE.Vector3(), rV = new THREE.Vector3(), rN = new THREE.Vector3(), slabAxes = new THREE.Matrix3();
   const ringU = { uRingU: { value: rU }, uRingV: { value: rV }, uRingN: { value: rN }, uRing: { value: new THREE.Vector4(R.r0 / KM, R.r1 / KM, R.lane / KM, R.laneW / KM) }, uTurn: { value: new THREE.Vector2(1, 0) } };
   add(box, worldMaterial({ vert: VERT, frag: F_SLAB, side: THREE.BackSide, ...over, depthTest: false, depthWrite: false, uniforms: { ...U, ...ringU,
-    uBody: seen(M.c, M.r), uAxes: { value: slabAxes } } }), -19);
+    uBody: seen(M.c, M.r), uAxes: { value: slabAxes }, uCut: items.find((it) => it.c === L.worlds[2].c).u } }), -19);
 
   const v = new THREE.Vector3(), ax = new THREE.Vector3(), az = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);
   const cols = (m, a, ea, b, eb, c, ec) => m.set(a.x * ea, b.x * eb, c.x * ec, a.y * ea, b.y * eb, c.y * ec, a.z * ea, b.z * eb, c.z * ec);
@@ -262,9 +352,17 @@ export function createBodies({ Q }, U, L) {
   // F: the frame (common.js), camU: the camera in the universe
   function update(F, camU) {
     for (const it of items) {
-      v.copy(it.c).sub(camU); if (it.alt) it.alt.value = Math.max(v.length() - it.r, 0.01);
+      v.copy(it.c).sub(camU); it.d = v.length();
+      if (it.uAlt) {
+        // the camera from the world's centre, in two parts that single precision holds exactly; its height above the ball
+        const al = it.d - it.r; it.uAlt.value = Math.abs(al) < 0.01 ? 0.01 : al;
+        const hx = -Math.round(v.x / 64) * 64, hy = -Math.round(v.y / 64) * 64, hz = -Math.round(v.z / 64) * 64;
+        it.uPh.value.set(hx, hy, hz); it.uPl.value.set(-v.x - hx, -v.y - hy, -v.z - hz);
+      }
       F.dirToGame(v); it.u.value.set(v.x, v.y, v.z, it.r);
     }
+    balls.sort((p, q) => q.d - p.d);
+    for (let i = 0; i < balls.length; i++) balls[i].mesh.renderOrder = -28 + 8 * i / balls.length;
     if (rev === F.rev) return;
     rev = F.rev;
     F.dirToGame(gPole.copy(Gt.n));
@@ -274,5 +372,5 @@ export function createBodies({ Q }, U, L) {
     // (columns v, n, u: a right-handed set, or the hull's faces would turn inside out and vanish from inside)
     cols(slabAxes, rV, R.r1 * 1.01, rN, 1.05 * KM, rU, R.r1 * 1.01);
   }
-  return { meshes, ringU, update, calls: 4, tris: 20 + 20 + 12 + 12 };
+  return { meshes, ringU, update, calls: 2 + L.worlds.length, tris: 24 + 20 * L.worlds.length };
 }

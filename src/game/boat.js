@@ -22,7 +22,7 @@ const OUT = /* glsl */`layout(location = 0) out highp vec4 fragColor;`;
 const V_BOAT = /* glsl */`
 ${GLSL_COMMON}
 in vec4 aC;      // colour, how open to the sky
-in vec2 aM;      // part (0 hull, 1 sail, 2 pennant, 3 rudder), stuff (0 paint, 1 wood, 2 canvas, 3 metal, 4 lamp)
+in vec2 aM;      // part (0 hull, 1 sail, 2 pennant, 3 rudder), stuff (0 paint, 1 wood, 2 canvas, 3 metal, 4 lamp, 5 spar)
 uniform vec4 uSail;    // boom angle, fill (signed), flutter, rudder angle
 uniform vec2 uWind;    // how hard the pennant streams, its phase
 out vec3 vWp; out vec3 vN; out vec3 vL; out vec4 vC; flat out float vK;
@@ -60,7 +60,7 @@ const LIT = /* glsl */`
 vec3 lit(vec3 alb, vec3 n, vec3 wp, float open, float gloss, float thru) {
   vec3 V = normalize(uCam - wp), L = uSun, E = sunE(wp.y); float nl = dot(n, L), d = length(uCam - wp);
   vec3 ca = wp.y > 0. ? vec3(1.) : .25 + caus(wp, d) * .8;
-  vec3 am = (amb(wp, n, 1.) + sideLight(wp, n, .7)) * (.35 + .65 * open);
+  vec3 am = (amb(wp, n, 1.) + sideLight(wp, n, .7) + (wp.y < 0. ? amb(wp, vec3(0., 1., 0.), 1.) * .55 : vec3(0.))) * (.35 + .65 * open);
   vec3 c = alb * (E * ca * (sat(nl) * (.3 + .7 * open) + thru * sat(-nl * .8 + .25)) + am);
   vec3 H = normalize(V + L); float fr = pow(1. - sat(dot(n, V)), 4.);
   c += E * ca * pow(sat(dot(n, H)), mix(12., 90., gloss)) * gloss * sat(nl * 3.) * open;
@@ -81,8 +81,10 @@ void main() {
   } else if (k == 2) { // canvas: a fine weave, the sun shining through it
     float wv = texture(uDetailTex, vL.xy * 1.7).b; alb *= .88 + .22 * wv; gloss = .04; thru = .62;
   } else if (k == 3) gloss = 1.;
+  else if (k == 5) { gloss = .3; thru = .5; }                  // the sail's spars: bright from both sides
   vec3 c = lit(alb, n, vWp, vC.a, gloss, thru);
-  if (k == 4) c += alb * 3.2;
+  if (k == 4) c = alb * 4.;
+  c += alb * .42 * ss(.02, -.1, vWp.y);                         // the painted bottom keeps its colour in the blue, as the corals do
   fragColor = fin(applyMedium(c, vWp));
 }`;
 
@@ -104,7 +106,7 @@ void main() {
   vec3 n = normalize(vN); vec3 c = lit(vC.rgb, n, vWp, 1., 1., 0.);
   // a glint that climbs the chain: this way up
   float g = pow(.5 + .5 * sin(vWp.y * 1.4 - uTime * 3.), 14.);
-  c += vC.rgb * (.22 + 1.5 * g) * step(vWp.y, 0.);
+  c += vC.rgb * (.5 + 2.6 * g) * step(vWp.y, 0.);
   fragColor = fin(applyMedium(c, vWp));
 }`;
 
@@ -130,10 +132,10 @@ void main() {
   float w = .70 * pow(sin(3.14159 * clamp(.12 + u * .62, 0., 1.)), .8) * ss(-.04, .2, u);
   vec2 e = vec2(abs(vL.x) - w, max(max(-u, u - 1.) * 3.2, 0.));
   float d = e.y > 0. ? length(vec2(max(e.x, 0.), e.y)) : e.x;
-  float dark = exp(-max(d, 0.) * 3.2) * .55 * (1. - uGo.x * .6);
+  float dark = exp(-max(d, 0.) * 3.2) * .55 * (1. - uGo.x * .95);
   // at rest a thin breathing line; under way a bow wave that opens towards the stern
-  float open = .10 + .03 * sin(uTime * 1.7 + vL.y * 2.) + uGo.x * (.12 + .55 * sat(u));
-  float k = ss(open, open * .15, d) * (.42 + .7 * uGo.x) + uGo.x * .8 * ss(.3, .0, abs(d - open * .8));
+  float open = .10 + .03 * sin(uTime * 1.7 + vL.y * 2.) + uGo.x * (.04 + .48 * sat(u));
+  float k = ss(open, open * .1, d) * (.42 + .22 * uGo.x) + uGo.x * .42 * ss(.16, .0, abs(d - open * .8));
   k *= ss(1.75, 1.2, u) * ss(-.5, -.1, u);
   float f = foam(vec2(vL.x, vL.y - uGo.y) * 1.6, sat(k));
   float show = uGo.w * ss(.7, .15, uGo.z);
@@ -158,8 +160,8 @@ uniform float uLife;
 in vec3 vWp; in vec4 vQ;
 void main() {
   float t = sat(vQ.y / uLife), x = abs(vQ.x);
-  float arm = ss(.5, .86, x) * ss(1., .9, x) * (1. - t) * 1.05;        // the two arms of the V
-  float mid = ss(.75, .1, x * (1. + 1.6 * t)) * (1. - t) * (1. - t) * 1.15;   // the churned water behind the stern
+  float arm = ss(.5, .86, x) * ss(1., .9, x) * (1. - t) * .88;        // the two arms of the V
+  float mid = ss(.75, .1, x * (1. + 1.6 * t)) * (1. - t) * (1. - t) * .8;   // the churned water behind the stern
   float k = max(arm, mid) * vQ.z * ss(0., .04, vQ.y + .02);
   float a = foam(vWp.xz / pow(vQ.w, .7) * 1.1, sat(k)) * (.35 + .6 * (1. - t)) * vQ.z;
   if (a < .004) discard;
@@ -234,12 +236,12 @@ class Pile {
 
 // colours (linear)
 const CORAL = [0.80, 0.13, 0.055], CREAM = [0.86, 0.78, 0.60], TEAL = [0.03, 0.34, 0.36], HONEY = [0.62, 0.30, 0.095], OAK = [0.46, 0.25, 0.10],
-  ORANGE = [0.92, 0.33, 0.03], CANVAS = [0.90, 0.82, 0.66], BRASS = [0.85, 0.55, 0.16], STEEL = [0.50, 0.56, 0.60], LAMP = [1.0, 0.72, 0.28];
+  ORANGE = [0.98, 0.27, 0.012], CANVAS = [0.90, 0.82, 0.66], BRASS = [0.70, 0.36, 0.05], STEEL = [0.50, 0.56, 0.60], LAMP = [1.0, 0.42, 0.06];
 
 // the lines of the hull: u 0 at the stem, 1 at the transom
 const zAt = (u, v) => BOW + 0.03 + (STERN - BOW - 0.03) * u + (1 - v) * 0.42 * pow(1 - u, 3) - 0.1 * (1 - v) * pow(u, 4);   // the stem is raked
 const beam = (u) => 0.76 * pow(sin(PI * min(0.02 + 0.66 * u, 1)), 0.72);
-const sheer = (u) => 0.40 + 0.62 * pow(1 - u, 2.6) + 0.16 * pow(u, 3);
+const sheer = (u) => 0.35 + 0.66 * pow(1 - u, 2.6) + 0.16 * pow(u, 3);
 const keel = (u) => -0.46 + 0.34 * pow(1 - u, 4) + 0.10 * pow(u, 3);
 // v 0 at the keel, 1 at the rail; g = grown outwards by g metres
 const hull = (u, v, s, g = 0) => { const a = v * 1.42; return [s * (beam(u) * pow(sin(a) / sin(1.42), 0.72) + g), keel(u) + (sheer(u) - keel(u)) * (1 - pow(cos(v * PI / 2), 1.15)), zAt(u, v)]; };
@@ -254,8 +256,8 @@ function buildBoat(tier) {
     const lap = (w) => 0.034 * (1 - w) + 0.004;
     B.sheet((u, w) => hull(u, vs[i] + (vs[i + 1] - vs[i]) * w, s, i ? lap(w) * min(1, u * 9) : 0), NU, i ? 1 : 3, { col: paint[i], from: core, ao: (u, w) => (i ? 0.78 + 0.22 * (1 - w * w) : 0.85) });
     if (i) B.sheet((u, w) => hull(u, vs[i], s, (0.004 + 0.034 * w) * min(1, u * 9)), NU, 1, { col: paint[i].map((x) => x * 0.35), from: (p) => [p[0], p[1] + 1, p[2]], ao: () => 0.15 });
-    // inside, bare wood
   }
+  // inside: bare wood
   const deckY = 0;
   for (const s of [-1, 1]) B.sheet((u, w) => { const uu = 0.05 + 0.94 * u, lo = inside(uu, deckY - 0.02), top = hull(uu, 1, 1), y = lo[1] + (top[1] - lo[1]) * w, q = inside(uu, y); return [s * max(q[0] - TR, 0.004), y, q[2]]; }, NU, 3, { col: (u, w) => (w > 0.6 ? HONEY : OAK), k: 1, from: core, inn: true, ao: (u, w) => 0.4 + 0.6 * w });
   // the deck: planks with a dark seam between them
@@ -267,7 +269,7 @@ function buildBoat(tier) {
   B.sheet((u, w) => { const uu = 0.03 + 0.96 * u, q = inside(uu, deckY - 0.012); return [q[0] * (2 * w - 1), deckY - 0.012, q[2]]; }, 10, 2, { col: [0.08, 0.04, 0.02], from: (p) => [p[0], p[1] - 1, p[2]], ao: () => 0.3 });
   // the transom, both faces
   const tran = (u, w, dz) => { const h = hull(1, w, 1); return [h[0] * (2 * u - 1) * 0.995, h[1] + 0.09 * w * w * (1 - pow(2 * u - 1, 2)), h[2] + dz]; };
-  B.sheet((u, w) => tran(u, w, 0.012), 8, 6, { col: (u, w) => (w < 0.5 ? CORAL : w < 0.80 ? CREAM : TEAL), from: () => [0, 0, 0] });
+  for (const [w0, w1, col] of [[0, vs[3], CORAL], [vs[3], vs[5], CREAM], [vs[5], 1, TEAL]]) B.sheet((u, w) => tran(u, w0 + (w1 - w0) * w, 0.012), 8, 3, { col, from: () => [0, 0, 0] });
   B.sheet((u, w) => tran(u, 0.2 + 0.8 * w, -0.05), 8, 3, { col: OAK, k: 1, from: () => [0, 0.3, 9], ao: (u, w) => 0.4 + 0.6 * w });
   const crest = (u) => tran(u, 1, -0.02); B.tube(crest, () => 0.045, 10, 7, { col: HONEY, k: 1 });
   // the rail along both sides, and the stem: a post that rises and curls forward
@@ -276,7 +278,7 @@ function buildBoat(tier) {
   B.tube(stem, (t) => 0.062 - 0.022 * sstep(0.6, 1, t), 22, 8, { col: HONEY, k: 1 });
   { const e = stem(1); B.ball(e, 0.075, { col: BRASS, k: 3 }); }
   // the keel, deep enough to be a boat when seen from below
-  B.sheet((u, w) => { const a = w * TAU, uu = 0.06 + 0.92 * u, h = hull(uu, 0, 0); return [0.032 * cos(a), h[1] - 0.05 + 0.09 * sin(a) * (0.6 + 0.4 * u), h[2]]; }, 12, 6, { col: HONEY, k: 1, from: (p) => [0, p[1] + (p[1] > -0.4 ? 0 : 0), p[2]] });
+  B.sheet((u, w) => { const a = w * TAU, uu = 0.06 + 0.92 * u, h = hull(uu, 0, 0); return [0.032 * cos(a), h[1] - 0.05 + 0.09 * sin(a) * (0.6 + 0.4 * u), h[2]]; }, 12, 6, { col: HONEY, k: 1, from: (p, u) => [0, hull(0.06 + 0.92 * u, 0, 0)[1] - 0.05, p[2]] });
   // ribs of the hull inside, a seat behind the duck and one at the mast
   for (const uu of [0.27, 0.45, 0.63, 0.81]) for (const s of [-1, 1]) B.tube((t) => { const lo = 0.02, y = lo + (hull(uu, 1, 1)[1] - lo - 0.03) * t, q = inside(uu, y); return [s * (q[0] - TR - 0.005), y, q[2]]; }, () => 0.026, 4, 5, { col: HONEY, k: 1, ao: (t) => 0.5 + 0.5 * t });
   const seat = (z0, z1, y) => { const w = (z) => { const u = clamp((z - BOW) / (STERN - BOW), 0.02, 0.98); return inside(u, y)[0] - 0.05; };
@@ -298,14 +300,15 @@ function buildBoat(tier) {
   { const h = hull(0.97, 1, -1), x = h[0] + 0.03, y = h[1], z = h[2]; B.tube((t) => [x, y + 0.46 * t, z], () => 0.016, 1, 5, { col: BRASS, k: 3 }); B.ball([x, y + 0.53, z], 0.068, { col: LAMP, k: 4 }); B.ring([x, y + 0.53, z], 0.07, 0.012, 1, { col: BRASS, k: 3 }, 10, 4); B.ring([x, y + 0.60, z], 0.03, 0.022, 1, { col: BRASS, k: 3 }, 8, 4); }
 
   // the sail, in its own flat frame: x along the boom, y up, z out of the canvas. Three toes, a web between them
-  const A0 = 0.07, A1 = 1.5, RT = [1.86, 2.14, 2.02], toe = (i) => A0 + (A1 - A0) * i / 2;
-  const edge = (t) => { const q = t * 2, i = min(floor(q), 1), f = q - i, r = RT[i] + (RT[i + 1] - RT[i]) * f; return r * (1 - 0.17 * pow(sin(PI * f), 0.8)); };
+  const A0 = 0.07, A1 = 1.5, RT = [1.86, 2.32, 2.06], toe = (i) => A0 + (A1 - A0) * i / 2;
+  const edge = (t) => { const q = t * 2, i = min(floor(q), 1), f = q - i, r = RT[i] + (RT[i + 1] - RT[i]) * f; return r * (1 - 0.25 * pow(sin(PI * f), 0.85)); };
   const NF = tier > 1 ? 16 : 28, NR = tier > 1 ? 7 : 11;
-  B.sheet((u, v) => { const a = A0 + (A1 - A0) * u, r = edge(u) * (0.03 + 0.97 * v); return [cos(a) * r, sin(a) * r, 0]; }, NF, NR, { part: 1, k: 2, col: (u, v) => (v > 0.90 ? CORAL : v > 0.8 && v < 0.88 ? CORAL : CANVAS) });
+  for (const [v0, v1, n, col] of [[0.02, 0.76, NR - 4, CANVAS], [0.76, 0.81, 1, CORAL], [0.81, 0.86, 1, CANVAS], [0.86, 1, 2, CORAL]])
+    B.sheet((u, v) => { const a = A0 + (A1 - A0) * u, r = edge(u) * (v0 + (v1 - v0) * v); return [cos(a) * r, sin(a) * r, 0]; }, NF, n, { part: 1, k: 2, col });
   for (let i = 0; i < 3; i++) { // the toes: orange spars, a round tip on each
     const a = toe(i), L = RT[i] + 0.06;
-    B.tube((t) => [cos(a) * L * t, sin(a) * L * t, 0], (t) => 0.038 - 0.012 * t, 12, 6, { part: 1, k: 0, col: ORANGE });
-    B.ball([cos(a) * L, sin(a) * L, 0], 0.052, { part: 1, k: 0, col: ORANGE }, 8);
+    B.tube((t) => [cos(a) * L * t, sin(a) * L * t, 0], (t) => 0.046 - 0.014 * t, 12, 6, { part: 1, k: 5, col: ORANGE });
+    B.ball([cos(a) * L, sin(a) * L, 0], 0.07, { part: 1, k: 5, col: ORANGE }, 8);
   }
   // the pennant: x along it (0..1), y its half height, forked
   B.sheet((u, v) => [u * (1 - 0.22 * (1 - abs(2 * v - 1)) * u), (2 * v - 1) * (0.13 - 0.05 * u), 0], 10, 2, { part: 2, k: 2, col: ORANGE });
@@ -318,13 +321,13 @@ function buildBoat(tier) {
 }
 
 function buildChain(tier) {
-  const B = new Pile(), pitch = 0.27, n = floor((BOAT.chain - 0.55) / pitch), nt = tier > 1 ? 8 : 12, ns = tier > 1 ? 4 : 5;
+  const B = new Pile(), pitch = 0.27, n = floor((BOAT.chain - 0.55) / pitch), nt = tier > 1 ? 8 : 10, ns = 4;
   for (let i = 0; i < n; i++) { // links, turned a quarter each time
     const y = -0.1 - i * pitch, g = (t) => { const a = t * TAU, s = sin(a), c = cos(a) * 0.075, h = 0.095 * s + 0.075 * clamp(s * 4, -1, 1); return i % 2 ? [c, y + h, 0] : [0, y + h, c]; };
     B.sheet((u, v) => { const c = g(u), a = u * TAU, b = v * TAU, r = 0.03, ox = cos(a) * cos(b) * r, oy = sin(a) * cos(b) * r, oz = sin(b) * r; return i % 2 ? [c[0] + ox, c[1] + oy, oz] : [oz, c[1] + oy, c[2] + ox]; }, nt, ns, { col: STEEL, from: (p, u) => g(u) });
   }
   // a small anchor
-  const y = -0.1 - n * pitch, o = { col: BRASS };
+  const y = -0.1 - n * pitch, o = { col: [1, 0.62, 0.12] };
   B.ring([0, y - 0.02, 0], 0.11, 0.03, 2, o, 14, 6);
   B.tube((t) => [0, y - 0.12 - 0.78 * t, 0], () => 0.045, 2, 7, o);
   B.tube((t) => [-0.24 + 0.48 * t, y - 0.27, 0], () => 0.034, 2, 6, o);
@@ -359,7 +362,7 @@ export function createBoat({ scene, Q }) {
   const wake = new THREE.Mesh(wakeGeo, worldMaterial({ vert: V_WAKE, frag: F_WAKE, uniforms: { uLife: { value: LIFE } }, ...blend })); wake.frustumCulled = false; wake.renderOrder = 12; wake.visible = false; scene.add(wake);
   const H = new Float32Array(NW * 7); let nH = 0, stepT = 0; // the history, newest first: x, z, right x, right z, age, strength, size
   // the spray
-  const N = tier > 1 ? 50 : tier ? 90 : 140, dropGeo = new THREE.InstancedBufferGeometry(), uSize = { value: 1 };
+  const N = tier > 1 ? 80 : tier ? 150 : 260, dropGeo = new THREE.InstancedBufferGeometry(), uSize = { value: 1 };
   dropGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); dropGeo.setIndex([0, 1, 2, 0, 2, 3]);
   const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(N * 6), 6); buf.setUsage(THREE.DynamicDrawUsage);
   dropGeo.setAttribute('iP', new THREE.InterleavedBufferAttribute(buf, 4, 0)); dropGeo.setAttribute('iL', new THREE.InterleavedBufferAttribute(buf, 2, 4)); dropGeo.instanceCount = N;
@@ -410,9 +413,9 @@ export function createBoat({ scene, Q }) {
       moveWake(dt, 1, 0, 0, 0, 0, -1); moveDrops(dt, 1); return;
     }
     // under way
-    const S = P.size, k = pow(S, 0.4), hs = hypot(P.vel.x, P.vel.z), sp = sstep(0, 1, hs / (42 * k)), deck = P.pos.y - BOAT.deck * S, lift = (deck - BOAT.float * S) / S, calm = 1 - sstep(3 * k, 16 * k, hs);
+    const S = P.size, k = pow(S, 0.4), hs = hypot(P.vel.x, P.vel.z), sp = sstep(0, 1, hs / (42 * k)), deck = P.pos.y - BOAT.deck * S, sea = P.swell || 0, lift = (deck - sea - BOAT.float * S) / S, calm = 1 - sstep(3 * k, 16 * k, hs);
     const fx = sin(P.yaw), fz = -cos(P.yaw), rx = -fz, rz = fx, yr = clamp(P.yawRate || 0, -2.5, 2.5);
-    group.position.set(P.pos.x, deck, P.pos.z); group.scale.setScalar(S); group.rotation.set(0, -P.yaw, 0);
+    group.position.set(P.pos.x, deck, P.pos.z); group.scale.setScalar(S); group.rotation.set(0, -P.yaw - (P.spin || 0), 0);
     // it leans into the turn, lifts its nose with speed, and follows its path through a hop
     st.roll = damp(st.roll, -yr * (0.05 + 0.10 * sp), 6, dt);
     const airborne = lift > 0.22, hop = airborne || abs(P.vel.y) > 1.5 * k ? clamp(atan2(P.vel.y, max(hs, 12 * k)) * 0.8, -0.32, 0.38) : 0;
@@ -425,13 +428,13 @@ export function createBoat({ scene, Q }) {
     st.boom = damp(st.boom, st.side * (0.62 + 0.38 * sp), 3.2, dt); st.fill = damp(st.fill, clamp(st.boom * 2.2, -1, 1) * (0.32 + 0.68 * sp + 0.12 * P.boost), 5, dt);
     st.rud = damp(st.rud, clamp(-yr * 0.35, -0.6, 0.6), 9, dt); st.phase += dt * (4 + 16 * sp); st.way = (st.way + hs * dt / S) % 1000;
     uSail.value.set(st.boom, st.fill, 0.4 + 0.5 * sp, st.rud); uWind.value.set(0.3 + 0.7 * sstep(0, 0.35, sp), st.phase); uGo.value.set(sp, st.way, max(lift, 0), 1);
-    collar.position.y = (0.015 - deck) / S; uSize.value = S;
+    collar.position.y = (0.015 + sea - deck) / S; uSize.value = S;
     // the wake starts under the stern
     moveWake(dt, S, P.pos.x - fx * 1.0 * S, P.pos.z - fz * 1.0 * S, rx, rz, airborne ? 0 : sstep(0.03, 0.4, sp));
     // bow spray, thrown out to both sides; a crown of it when the boat comes down from a hop
     const R = Math.random, put = (out, up, size, keep, zz) => { const s = R() < 0.5 ? -1 : 1, w = (0.25 + 0.35 * R()) * S, b = zz * S; drop(P.pos.x - fx * b + rx * s * w, 0.08 * S, P.pos.z - fz * b + rz * s * w, P.vel.x * keep + rx * s * out * k, up * k, P.vel.z * keep + rz * s * out * k, size * S, 0.4 + 0.4 * R()); };
-    if (!airborne && sp > 0.12) { acc += dt * N * 1.3 * sp; while (acc >= 1) { acc -= 1; put(2.2 + 3.6 * R(), (1.6 + 3 * R()) * (0.5 + 0.6 * sp), 0.09 + 0.17 * R(), 0.9 - 0.09 * R(), -1.35 + 0.7 * R()); } } else acc = 0;
-    if (st.air && !airborne) { const n = floor(N * 0.4), h = clamp(-st.vy / (6 * k), 0.4, 1.2); for (let i = 0; i < n; i++) put((2 + 5 * R()) * h, (2.5 + 4.5 * R()) * h, 0.12 + 0.24 * R(), 0.92 - 0.1 * R(), -1.5 + 2.8 * R()); }
+    if (!airborne && sp > 0.12) { acc += dt * N * 1.3 * sp; while (acc >= 1) { acc -= 1; put(2.2 + 3.6 * R(), (1.6 + 3 * R()) * (0.5 + 0.6 * sp), 0.035 + 0.085 * R() * R() + 0.02 * R(), 0.94 - 0.12 * R(), -1.35 + 0.7 * R()); } } else acc = 0;
+    if (st.air && !airborne) { const n = floor(N * 0.4), h = clamp(-st.vy / (6 * k), 0.4, 1.2); for (let i = 0; i < n; i++) put((2 + 5 * R()) * h, (2.5 + 4.5 * R()) * h, 0.05 + 0.13 * R() * R(), 0.92 - 0.1 * R(), -1.5 + 2.8 * R()); }
     st.air = airborne; st.vy = P.vel.y; moveDrops(dt, S);
   }
   const tris = { boat: boatGeo.index.count / 3, chain: chainGeo.index.count / 3, wake: wakeGeo.index.count / 3, spray: N * 2, collar: 2, lid: lidGeo.index.count / 3 };

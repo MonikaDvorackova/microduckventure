@@ -26,12 +26,14 @@ class Contact {
 }
 
 export class Petting {
-  constructor({ duck, fur, picker, camera, canvas, stage, body = null }) {
-    Object.assign(this, { duck, fur, picker, camera, canvas, stage, body });
+  constructor({ duck, fur, picker, camera, canvas, stage, brain = null }) {
+    Object.assign(this, { duck, fur, picker, camera, canvas, stage, brain });
+    this.inv = new THREE.Matrix4(); this.tmp = new THREE.Vector3(); this.hover = null; this.headCentre = new THREE.Vector3();
     this.contacts = new Map(); this.list = [];
+    this.hitOf = new Map();            // pointer id -> what is under it this frame (or null)
     this.ray = new THREE.Ray(); this.ndc = new THREE.Vector2(); this.rc = new THREE.Raycaster();
     this.mode = 'pet';                 // 'pet' | 'paint'
-    this.onStroke = null;              // paint hook: (contact, hit, pointer)
+    this.onPointer = null;             // hook: (pointer, hit) for every pointer, every frame (painting)
     this.spin = { id: null, x: 0 };
     this.stats = { strokeMetres: 0 };
   }
@@ -43,27 +45,48 @@ export class Petting {
     return this.rc.ray;
   }
 
+  /**
+   * True when a press at (x, y) lands close beside the duck: a thumb that starts a stroke just off the fur must not
+   * turn the cushion. A finger gets a wide margin (about a sixth of the screen's short side), a mouse a small one.
+   */
+  near(x, y, type) {
+    const r = this.canvas.getBoundingClientRect(), m = type === 'mouse' ? 22 : Math.max(46, Math.min(84, 0.16 * Math.min(r.width, r.height)));
+    for (const k of [1, 0.5]) for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + (k < 1 ? 0.39 : 0); if (this.picker.cast(this.rayAt(x + Math.cos(a) * m * k, y + Math.sin(a) * m * k))) return true; }
+    return false;
+  }
+
   update(dt, pointers) {
-    const seen = new Set(), stage = this.stage;
+    const seen = new Set(), stage = this.stage; let hover = null;
+    this.hitOf.clear();
     this.duck.root.updateWorldMatrix(true, true);
     let spinning = false;
     for (const p of pointers) {
       const hit = this.picker.cast(this.rayAt(p.x, p.y));
+      this.hitOf.set(p.id, hit);
       const tr = p.track;
-      if (p.down && tr.startedOn === null) tr.startedOn = hit ? 'duck' : 'room';
+      // where the press itself landed decides (not the smoothed position, which still trails a fast mouse)
+      if (p.down && tr.startedOn === null) tr.startedOn = (tr.x0 !== undefined ? this.picker.cast(this.rayAt(tr.x0, tr.y0)) : hit) || this.near(tr.x0 !== undefined ? tr.x0 : p.x, tr.x0 !== undefined ? tr.y0 : p.y, p.type) ? 'duck' : 'room';
       // a drag that starts beside the duck turns the cushion
       if (p.down && tr.startedOn === 'room') {
         if (this.spin.id === p.id) { const dx = p.x - this.spin.x; stage.yaw += dx * 0.0085; stage.yawV = follow(stage.yawV, dx * 0.0085 / dt, dt, 0.05); }
         this.spin.id = p.id; this.spin.x = p.x; spinning = true; continue;
       }
-      if (this.mode !== 'pet') { if (this.onStroke) this.onStroke(p, hit); continue; }
+      if (this.onPointer) this.onPointer(p, hit);
+      if (this.mode === 'paint' && p.type === 'mouse' && !p.down) { const c0 = this.contacts.get(p.id); if (c0) c0.touching = false; continue; }   // a hovering brush does not touch
       let c = this.contacts.get(p.id);
-      if (!hit) { if (c) c.touching = false; continue; }
+      if (!hit) {
+        if (c) c.touching = false;
+        if (p.type === 'mouse' && this.brain) hover = this.hoverOf(this.rc.ray);
+        continue;
+      }
       if (!c) { c = new Contact(p.id, p.type); this.contacts.set(p.id, c); }
       seen.add(p.id);
-      const jump = !c.touching || c.mesh !== hit.mesh || c.pos.distanceTo(hit.point) > 0.05;
+      // travel is measured on the surface (in the part's own frame): a head that moves under a still finger is stroked too
+      const loc = this.tmp.copy(hit.point).applyMatrix4(this.inv.copy(hit.mesh.matrixWorld).invert());
+      const jump = !c.touching || c.mesh !== hit.mesh || c.local.distanceTo(loc) > 0.05;
       if (jump) { c.travel.set(0, 0, 0); c.vel.set(0, 0, 0); c.held = 0; }
-      else c.travel.copy(hit.point).sub(c.pos);
+      else { c.travel.copy(loc).sub(c.local); const l = c.travel.length(); c.travel.transformDirection(hit.mesh.matrixWorld).multiplyScalar(l); }
+      c.local.copy(loc);
       c.pos.copy(hit.point); c.normal.copy(hit.normal); c.mesh = hit.mesh; c.node = hit.node; c.zone = hit.zone; c.touching = true;
       c.want = p.force === null || p.force === undefined ? (p.down || p.type !== 'mouse' ? HELD : 0.72) : 0.86 + 0.13 * p.force;
     }
@@ -96,7 +119,18 @@ export class Petting {
       if (!on && c.pressure < 0.01 && Math.abs(c.load) < 0.01 && c.drag.length() < 1e-5) { this.contacts.delete(id); continue; }
       list.push(c);
     }
-    if (this.body) this.body.update(dt, list);
+    if (this.brain) this.brain.update(dt, list, hover);
     this.fur.update(dt, list);
+  }
+
+  /** A hand near the duck but not on it: where it is, seen from the head (the duck looks at it). */
+  hoverOf(ray) {
+    const b = this.brain.body, head = b.headNode.getWorldPosition(this.headCentre);
+    const p = ray.closestPointToPoint(head, new THREE.Vector3());
+    const dist = p.distanceTo(head); if (dist > 0.30) return null;
+    p.addScaledVector(ray.direction, -0.10);                        // a hand floats in front of the duck, not through it
+    b.rootNode.worldToLocal(p); const h = b.rootNode.worldToLocal(head.clone()); p.sub(h);
+    const k = 1 - smooth(0.14, 0.30, dist);
+    return { yaw: Math.atan2(p.x, Math.max(0.02, p.z)) * k, pitch: -Math.atan2(p.y, Math.hypot(p.x, p.z)) * k * 0.7 };
   }
 }

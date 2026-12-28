@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { GLSL_COMMON, worldMaterial } from '../../core/shaderlib.js';
-import { rr, rseed, vnoise, TAU, cos, sin, sqrt, pow } from '../../core/math.js';
+import { rr, rseed, vnoise, TAU, cos, sin, sqrt, pow, min, max } from '../../core/math.js';
+import { biome } from '../land/biome.js';
+import { terrain, O as TO } from '../terrain.js';
 
 const OUT = /* glsl */`layout(location = 0) out highp vec4 fragColor;`;
 
@@ -9,7 +11,7 @@ ${GLSL_COMMON}
 in vec4 iA;      // cloud: x, z inside the wrapping square, base height, seed
 in vec4 iB;      // puff: offset from the cloud's centre (xyz), radius
 in vec4 iC;      // puff: offset / cloud size (xyz, the lump's normal), whiteness
-uniform float uB; uniform float uFarC;
+uniform float uB; uniform float uFarC; uniform vec2 uNear;   // uNear: largest radius / distance, alpha floor inside a puff
 out vec2 vUv; out vec3 vWp; out vec3 vLump; out vec3 vR; out vec3 vU; flat out vec3 vS;
 void main() {
   vec2 base = iA.xy + vec2(uTime * 5., uTime * 1.5);                 // the wind
@@ -18,7 +20,10 @@ void main() {
   float d = distance(ctr, uCam), R = iB.w;
   float far = uFarC * (.65 + .35 * uDet);
   // far: melt into the haze. near: thin out as the camera flies into the puff (never a hard pop)
-  float fade = ss(far, far * .72, d) * (.25 + .75 * ss(R * .2, R * 1.1 + 30., d)) * ss(2., R * .25 + 6., d);
+  float fade = ss(far, far * .72, d) * (uNear.y + (1. - uNear.y) * ss(R * .2, R * 1.1 + 30., d)) * ss(2., R * .25 + 6., d);
+  // bound the fill cost by construction: a puff never looks bigger than uNear.x radians of half-angle,
+  // so inside a cloud each one covers a bounded part of the screen (it shrinks into mist as it passes)
+  R = min(R, d * uNear.x);
   if (fade <= .003) { gl_Position = vec4(2., 2., 2., 1.); return; }
   vR = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
   vU = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
@@ -84,11 +89,49 @@ void main() {
   fragColor = vec4(vec3(2.4, 2.5, 2.6) * a, a);
 }`;
 
+// weather near the camera: snow falling over the snow country (and high in the mountains), sand blowing low over
+// the desert. One box of specks that wraps around the camera; each speck is stretched along its own motion as the
+// camera sees it, so flying fast through snow draws streaks.
+const V_WX = /* glsl */`
+${GLSL_COMMON}
+in vec4 iS;
+uniform vec3 uWx;      // snow 0..1, sand 0..1, box side (m)
+out vec2 vUv; out float vA; flat out float vSand;
+void main() {
+  float sand = step(uWx.x, uWx.y), amt = max(uWx.x, uWx.y), box = uWx.z;
+  if (iS.w > amt || uCam.y <= 0.) { gl_Position = vec4(2., 2., 2., 1.); return; }
+  float sd = fract(iS.w * 37.7);
+  vec3 vel = sand > .5 ? vec3(19. + 9. * sd, -.4, 6.) : vec3(2.2 + sin(uTime * .7 + sd * 40.) * 1.2, -4.2 - 2.6 * sd, .9 + cos(uTime * .6 + sd * 30.) * 1.2);
+  vec3 q = iS.xyz * box + vel * uTime;
+  if (sand > .5) q.y = iS.y * iS.y * box * .5 + sin(uTime * 2. + sd * 50.) * .4;      // sand stays low: thick near the bottom of the box
+  vec3 rel = (fract((q - uCam) / box) - .5) * box;
+  if (sand > .5) rel.y = q.y - box * .12;
+  vec3 p = uCam + rel; float d = length(rel);
+  vec3 rv = vel - uDuckVel; float sp = length(rv);
+  float size = (sand > .5 ? .03 : .03 + .035 * sd) + d * .0016;
+  float len = max(size, sp * (sand > .5 ? .012 : .012));
+  vec3 dir = rv / max(sp, .01), side = normalize(cross(dir, rel) + vec3(1e-5));
+  vec3 wp = p + dir * position.y * len + side * position.x * size;
+  vA = ss(box * .5, box * .36, d) * ss(2.5, 8., d) * step(.3, p.y) * (sand > .5 ? .34 : .8) * min(1., size / len * 3. + .25);
+  vUv = position.xy; vSand = sand;
+  gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.);
+}`;
+const F_WX = /* glsl */`
+${GLSL_COMMON}${OUT}
+in vec2 vUv; in float vA; flat in float vSand;
+void main() {
+  float a = ss(1., .2, length(vUv)) * vA;
+  if (a < .004) discard;
+  vec3 c = vSand > .5 ? vec3(1.7, 1.25, .72) : vec3(2.5, 2.6, 2.8);
+  fragColor = vec4(c * sunE(1.).g * .5 * a, a);
+}`;
+
 export function createSky({ Q, scene }) {
   const group = new THREE.Group(); scene.add(group);
   const tier = Q ? Q.tier : 0;
-  const NCLOUD = [400, 210, 100][tier], NPUFF = [10, 8, 6][tier], B = [20000, 14000, 10000][tier];
-  const NWISP = [420, 260, 140][tier];
+  // B divides the world's period (65,536 m), so the clouds are the same after a trip round the world
+  const NCLOUD = [270, 180, 40][tier], NPUFF = [10, 6, 5][tier], B = [16384, 16384, 8192][tier];
+  const NWISP = [420, 260, 140][tier], NWX = [1500, 800, 400][tier];
   const quad = new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), qi = new Uint16Array([0, 1, 2, 0, 2, 3]);
 
   // ---- clouds
@@ -126,7 +169,7 @@ export function createSky({ Q, scene }) {
   cg.setAttribute('iC', new THREE.InstancedBufferAttribute(iC, 4));
   cg.instanceCount = k; cg.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
   const cloudMat = worldMaterial({
-    vert: V_CLOUD, frag: F_CLOUD, uniforms: { uB: { value: B }, uFarC: { value: B * 0.48 } },
+    vert: V_CLOUD, frag: F_CLOUD, uniforms: { uB: { value: B }, uFarC: { value: B * 0.48 }, uNear: { value: new THREE.Vector2([0.9, 0.45, 0.4][tier], [0.25, 0, 0][tier]) } },
     transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
   });
@@ -145,12 +188,36 @@ export function createSky({ Q, scene }) {
   });
   const wisps = new THREE.Mesh(wg, wispMat); wisps.frustumCulled = false; wisps.renderOrder = 21; group.add(wisps);
 
+  // ---- snow and sand
+  const iW = new Float32Array(NWX * 4); for (let i = 0; i < NWX * 4; i++) iW[i] = rr(0, 1);
+  const xg = new THREE.InstancedBufferGeometry();
+  xg.setAttribute('position', new THREE.BufferAttribute(quad, 3)); xg.setIndex(new THREE.BufferAttribute(qi, 1));
+  xg.setAttribute('iS', new THREE.InstancedBufferAttribute(iW, 4));
+  xg.instanceCount = NWX; xg.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
+  const uWx = { value: new THREE.Vector3(0, 0, 64) };
+  const wxMat = worldMaterial({
+    vert: V_WX, frag: F_WX, uniforms: { uWx },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+  });
+  const wx = new THREE.Mesh(xg, wxMat); wx.frustumCulled = false; wx.renderOrder = 22; wx.visible = false; group.add(wx);
+  let wxOn = 0;
+
   function update(dt, camera, P, env) {
+    {
+      // snow below 1.4 km over the snow country, and above the snow line in the mountains; sand below 250 m over the desert
+      const b = biome(camera.position.x, camera.position.z), a = env.alt, lo = (t0, t1) => max(0, min(1, (t1 - a) / (t1 - t0)));
+      const snow = max(b[2], b[1] * max(0, min(1, (a - 150) / 80))) * lo(900, 1400), gh = terrain(camera.position.x, camera.position.z);
+      // sand blows only over the land, within about 70 m of the ground
+      const sand = b[3] * TO[4] * max(0, min(1, (gh + 90 - a) / 40)) * 0.85;
+      uWx.value.x = snow; uWx.value.y = sand; wxOn = max(snow, sand);
+    }
     group.visible = !env.under && env.space < 0.999;
     if (!group.visible) return;
     // the puffs are out of sight above about 14 km (they fade with distance); the streaks belong to fast flight
     clouds.visible = env.alt < B * 0.7;
     wisps.visible = P.speed > 50 && env.space < 0.98;
+    wx.visible = wxOn > 0.02;
   }
-  return { group, update, stats: () => ({ clouds: made, puffs: k, wisps: NWISP, tris: (k + NWISP) * 2, calls: 2 }) };
+  return { group, update, stats: () => ({ clouds: made, puffs: k, wisps: NWISP, tris: (k + NWISP + (wxOn > 0.02 ? NWX : 0)) * 2, calls: 2 + (wxOn > 0.02 ? 1 : 0), snow: uWx.value.x, sand: uWx.value.y }) };
 }

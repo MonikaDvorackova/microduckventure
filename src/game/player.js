@@ -13,28 +13,59 @@ export const GIANT = 40;                     // the giant duck stands 50 m
 const STAND = 0.117 * DUCK_SCALE;            // trunk height above the soles
 const R = 0.7;                               // collision radius while swimming or flying
 // speeds in m/s: [cruise, boost]. The jetpack's speeds grow with altitude (thin air, then none).
-export const SPEED = { walk: [6.2, 11], swim: [15, 46], fly: [48, 165], jet: [150, 600] };
+export const SPEED = { walk: [6.2, 16], swim: [15, 46], boat: [24, 62], fly: [48, 165], jet: [150, 600] };
+export const FLOAT = 0.705;                  // the trunk's height above the water when the duck stands in its boat (deck 0.12 above the water)
 export const jetGain = (alt) => min(1 + max(alt, 0) / 2500, 40);
 
 export function createPlayer({ duck, camera, events = {}, solids = () => null }) {
   const pos = new THREE.Vector3(0, 0, 0), vel = new THREE.Vector3();
   const P = {
     pos, vel, yaw: 0, pitch: 0, roll: 0, yawRate: 0, pitchRate: 0, mode: 'walk', grounded: true, airborne: false,
-    can: { swim: false, fly: false, jet: false },
-    speed: 0, top: 11, boost: 0, moving: 0, turn: 0, climb: 0, prone: 0, restT: 0, boostHeld: false, runT: 0,
+    can: { swim: false, boat: false, fly: false, jet: false }, // what the duck may do NOW: the parts it has, capped by the vehicle the player chose
+    hops: 0, spin: 0, spinRate: 0, // the boat's hops since the water, and how far it has spun in the air
+    water: 0, swell: 0, pop: 0, ride: null, // the boat's playground (ramps.js): height of what it rides, the swell's part of it, how hard a hop kicks here, and the hook that sets them
+    dry: false, grav: 1, // on another world (the game sets them): no sea at y = 0, and its gravity next to the Earth's
+    gear: 1, gearMax: 3, gearT: 9, gearOn: false, vmax: Infinity, // gears in space (see the jet's speed below); vmax: the game's cap on them near a world
+    speed: 0, top: 11, surge: 0, hover: false, boost: 0, moving: 0, turn: 0, climb: 0, prone: 0, restT: 0, skimT: 0, boostHeld: false, runT: 0,
     size: 1, sizeT: 1, under: true,
-    cam: { yaw: 0, pitch: -0.12, dist: 4.6, lag: 0, fov: 58, shake: 0, pos: new THREE.Vector3(), look: new THREE.Vector3() },
+    // fx: for films (the trailer): dist multiplies the distance, fov adds degrees, yaw and pitch orbit the duck, up lifts the camera (in duck sizes)
+    cam: { yaw: 0, pitch: -0.12, dist: 4.6, lag: 0, fov: 58, shake: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), fx: { dist: 1, fov: 0, yaw: 0, pitch: 0, up: 0 } },
     fwd: new THREE.Vector3(0, 0, -1), frozen: 0,
   };
   duck.root.scale.setScalar(DUCK_SCALE);
   duck.model.position.y = 0; // the root sits at the trunk; the player places it
   const qY = new THREE.Quaternion(), qX = new THREE.Quaternion(), qZ = new THREE.Quaternion(), qP = new THREE.Quaternion();
   const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
-  const v = new THREE.Vector3(), n = new THREE.Vector3(), want = new THREE.Vector3();
+  const v = new THREE.Vector3(), n = new THREE.Vector3(), want = new THREE.Vector3(), prev = new THREE.Vector3();
 
   const ground = (x, z) => terrain(x, z);
   function place(x, z, y) { pos.set(x, y === undefined ? ground(x, z) + STAND * P.size : y, z); vel.set(0, 0, 0); P.cam.pos.set(x, pos.y + 2, z + 5); P.cam.lag = 0; }
   function setSize(s, now) { P.sizeT = s; if (now) P.size = s; }
+  // the duck is moved by (dx, dz) without anything being seen to move (the periodic Earth's wrap)
+  // up a chain whose top is at (tx, tz) on the surface, then a hop onto the deck at (cx, cz), ending aboard and facing yaw
+  function board(tx, tz, cx, cz, yaw) {
+    const a = pos.clone(), b = new THREE.Vector3(tx, -0.25 * P.size, tz), c = new THREE.Vector3(cx, FLOAT * P.size, cz);
+    P.path = { a, b, c, yaw, t: 0, T: 0.75 + min(1.1, a.distanceTo(b) / 9), out: false }; setMode('climb'); P.grounded = false;
+  }
+  const wv = new THREE.Vector3(), wu = new THREE.Vector3(), wa = new THREE.Vector3(), wb = new THREE.Vector3();
+  function turnDir(yaw, pitch, q, out) { const cp = cos(pitch); return out.set(sin(yaw) * cp, sin(pitch), -cos(yaw) * cp).applyQuaternion(q); }
+  function warp(q, t) {
+    const C = P.cam;
+    pos.applyQuaternion(q).add(t); prev.applyQuaternion(q).add(t); vel.applyQuaternion(q);
+    C.pos.applyQuaternion(q).add(t); C.look.applyQuaternion(q).add(t);
+    if (P.path) { P.path.a.applyQuaternion(q).add(t); P.path.b.applyQuaternion(q).add(t); P.path.c.applyQuaternion(q).add(t); }
+    turnDir(P.yaw, P.pitch, q, wv); P.pitch = Math.asin(clamp(wv.y, -1, 1)); if (abs(wv.x) + abs(wv.z) > 1e-6) P.yaw = atan2(wv.x, -wv.z);
+    turnDir(C.yaw, C.pitch, q, wv); C.pitch = Math.asin(clamp(wv.y, -1, 1)); if (abs(wv.x) + abs(wv.z) > 1e-6) C.yaw = atan2(wv.x, -wv.z);
+    // the roll: the angle, about the line of sight, from the new up to the old up as it is now
+    wu.set(0, 1, 0).applyQuaternion(q);
+    wa.copy(wu).addScaledVector(wv, -wu.dot(wv)); wb.set(0, 1, 0).addScaledVector(wv, -wv.y);
+    if (wa.lengthSq() > 1e-8 && wb.lengthSq() > 1e-8) { const r = atan2(wv.dot(wu.crossVectors(wb, wa)), wa.dot(wb)); C.roll = (C.roll || 0) - r; }
+    duck.root.position.copy(pos); camera.position.applyQuaternion(q).add(t);
+  }
+  function shift(dx, dz) {
+    pos.x += dx; pos.z += dz; prev.x += dx; prev.z += dz; P.cam.pos.x += dx; P.cam.pos.z += dz; P.cam.look.x += dx; P.cam.look.z += dz;
+    camera.position.x += dx; camera.position.z += dz; duck.root.position.x += dx; duck.root.position.z += dz;
+  }
 
   // keeps a sphere out of the ground and out of solid things (the wreck, space rocks): pushes it out along the
   // surface normal and removes the speed into it
@@ -49,14 +80,28 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       const vn = vel.dot(n); if (vn < 0) vel.addScaledVector(n, -vn);
       hit = true;
     }
+    // solid spheres: a swept test, so that at rocket speed (hundreds of metres a frame) nothing is tunnelled
+    // through: where on this frame's path was the duck closest to the sphere?
     const L = solids();
-    if (L) for (let i = 0; i < L.length; i++) {
-      const s = L[i], dx = pos.x - s.x, dy = pos.y - s.y, dz = pos.z - s.z, rr = s.r + r, d2 = dx * dx + dy * dy + dz * dz;
-      if (d2 >= rr * rr || d2 < 1e-6) continue;
-      const d = Math.sqrt(d2); n.set(dx / d, dy / d, dz / d);
-      pos.addScaledVector(n, rr - d);
-      const vn = vel.dot(n); if (vn < 0) vel.addScaledVector(n, -vn * 1.3); // a soft bounce
-      hit = true;
+    if (L) {
+      const dx = pos.x - prev.x, dy = pos.y - prev.y, dz = pos.z - prev.z, dd = dx * dx + dy * dy + dz * dz;
+      for (let i = 0; i < L.length; i++) {
+        const s = L[i], rr = s.r + r;
+        const ex = pos.x - s.x, ey = pos.y - s.y, ez = pos.z - s.z, e2 = ex * ex + ey * ey + ez * ez;
+        if (e2 < rr * rr) { // ended inside: push out along the radius (this is what lets the duck slide round a rock)
+          const d = Math.sqrt(e2); if (d > 1e-4) n.set(ex / d, ey / d, ez / d); else n.set(0, 1, 0);
+          pos.addScaledVector(n, rr - d);
+        } else { // ended outside: did the path cut through it?
+          let t = dd > 1e-9 ? ((s.x - prev.x) * dx + (s.y - prev.y) * dy + (s.z - prev.z) * dz) / dd : 1;
+          if (t <= 0 || t >= 1) continue;
+          const qx = prev.x + dx * t - s.x, qy = prev.y + dy * t - s.y, qz = prev.z + dz * t - s.z, d2 = qx * qx + qy * qy + qz * qz;
+          if (d2 >= rr * rr * 0.9) continue; // a graze is let through
+          const d = Math.sqrt(d2); if (d > 1e-4) n.set(qx / d, qy / d, qz / d); else n.set(-dx, -dy, -dz).normalize();
+          pos.set(s.x + n.x * rr, s.y + n.y * rr, s.z + n.z * rr);
+        }
+        const vn = vel.dot(n); if (vn < 0) vel.addScaledVector(n, -vn * 1.3); // a soft bounce
+        // (not a place to stand: only the ground is. A duck that touched a rock in space was set walking in the void)
+      }
     }
     return hit;
   }
@@ -66,103 +111,206 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
   function update(dt, I) {
     if (P.frozen > 0) { P.frozen -= dt; I = { x: 0, y: 0, go: 0, boost: 0 }; }
     if (P.size !== P.sizeT) { P.size = damp(P.size, P.sizeT, 1.4, dt); if (abs(P.size - P.sizeT) < 0.01 * P.sizeT) P.size = P.sizeT; }
-    const S = P.size, Sw = pow(S, 0.68), Sf = pow(S, 0.4), slow = pow(S, 0.3), big = S > 1.5;
+    const S = P.size, Sw = pow(S, 0.36), Sf = pow(S, 0.4), slow = pow(S, 0.3), big = S > 1.5;
     duck.root.scale.setScalar(DUCK_SCALE * S);
-    const inWater = pos.y < 0, deep = pos.y + 0.55 * S < 0; // deep: the head is under water too
+    const inWater = pos.y < 0 && !P.dry, deep = pos.y + 0.55 * S < 0 && !P.dry; // deep: the head is under water too
     const boostStart = I.boost && !P.boostHeld; P.boostHeld = !!I.boost;
     P.boost = damp(P.boost, I.boost ? 1 : 0, I.boost ? 9 : 4, dt);
     const C = P.cam;
 
+    // The player chooses the vehicle (the game sets P.can from it): a mode that is no longer allowed ends here.
+    // Out of the boat with wings is a take-off; else into the water. No wings any more is a fall; no flippers is feet.
+    if (P.mode === 'jet' && !P.can.jet) setMode(P.can.fly ? 'fly' : 'swim');
+    if (P.mode === 'fly' && !P.can.fly) setMode('swim');
+    if (P.mode === 'boat' && !P.can.boat) { if (P.can.fly) { setMode('fly'); pos.y = max(pos.y, 1); vel.y = max(vel.y, 11); P.pitch = max(P.pitch, 0.35); C.lag += 1; events.onBoost?.(); } else setMode('swim'); }
+    if (P.mode === 'swim' && !P.can.swim) { setMode('walk'); P.grounded = false; }
+    if (P.mode === 'climb' && !P.path) setMode('swim');
+
     if (P.mode === 'walk') {
-      // ---- on the ground: the stick is a direction on the screen; the duck turns to it and waddles
-      const cy = C.yaw, mag = min(1, hypot(I.x, I.y));
-      const dx = sin(cy) * I.y + cos(cy) * I.x, dz = -cos(cy) * I.y + sin(cy) * I.x;
-      const sp = SPEED.walk[I.boost ? 1 : 0] * mag * Sw;
-      if (mag > 0.05) {
-        const ty = atan2(dx, -dz); let d = ty - P.yaw; d = atan2(sin(d), cos(d));
-        const turn = clamp(d * 9, -7, 7) / slow; P.yaw += turn * dt; P.turn = damp(P.turn, clamp(d * 1.5, -1, 1), 8, dt);
-      } else P.turn = damp(P.turn, 0, 8, dt);
-      want.set(mag > 0.05 ? dx / mag * sp : 0, 0, mag > 0.05 ? dz / mag * sp : 0);
+      const back = I.y < -0.6 && !I.boost, mag = I.go ? 1 : 0; P.hover = false;
+      P.yawRate = damp(P.yawRate, I.x * 2.2 / pow(S, 0.15), 9, dt); P.yaw += P.yawRate * dt;
+      P.turn = damp(P.turn, clamp(I.x, -1, 1), 8, dt);
+      const sp = SPEED.walk[I.boost ? 1 : 0] * mag * Sw * (back ? -0.5 : 1);
+      want.set(sin(P.yaw) * sp, 0, -cos(P.yaw) * sp);
       vel.x = damp(vel.x, want.x, 12 / slow, dt); vel.z = damp(vel.z, want.z, 12 / slow, dt);
-      // steep rock stops the walk: slide along it instead of climbing it (a giant steps over most things)
       ground(pos.x + vel.x * dt, pos.z + vel.z * dt);
-      const gx = TO[1], gz = TO[2], gl = hypot(gx, gz);
-      if (gl > (big ? 2.6 : 1.25) && vel.x * gx + vel.z * gz > 0) { const k = (vel.x * gx + vel.z * gz) / (gl * gl); vel.x -= gx * k; vel.z -= gz * k; }
-      pos.x += vel.x * dt; pos.z += vel.z * dt;
-      const h = ground(pos.x, pos.z) + STAND * S, g = (deep ? 7 : 24) * pow(S, 0.5);
+      const gx = TO[1], gz = TO[2], gl = hypot(gx, gz); let stepK = 1;
+      if (big) { const vh = hypot(vel.x, vel.z), up = vh > 0.01 ? (vel.x * gx + vel.z * gz) / vh : 0; if (up > 1) stepK = 1 / up; }
+      else if (gl > 1.25 && vel.x * gx + vel.z * gz > 0) { const k = (vel.x * gx + vel.z * gz) / (gl * gl); vel.x -= gx * k; vel.z -= gz * k; }
+      pos.x += vel.x * dt * stepK; pos.z += vel.z * dt * stepK;
+      // the little duck walks round solid things (rocks, the wreck); the giant steps over them
+      const L = big ? null : solids();
+      if (L) for (let i = 0; i < L.length; i++) {
+        const s = L[i], rr = s.r + 0.28 * S, dy = pos.y + 0.3 * S - s.y; if (abs(dy) >= rr) continue;
+        const rh = Math.sqrt(rr * rr - dy * dy), ex = pos.x - s.x, ez = pos.z - s.z, e = hypot(ex, ez);
+        if (e < rh && e > 1e-4) { pos.x = s.x + ex / e * rh; pos.z = s.z + ez / e * rh; }
+      }
+      const h = ground(pos.x, pos.z) + STAND * S, g = (deep ? 7 : 24) * pow(S, 0.5) * P.grav;
+      // Space: a jump (slow and high under water, where the duck half floats; a giant's jump shakes the ground when
+      // it lands). A second press in the air pushes off into a swim (with webbed feet) or a flight (with wings).
+      const swimOff = deep && P.can.swim && !big && I.go;
+      if (I.jump && !swimOff) {
+        if (P.grounded) { vel.y = (deep ? 6.2 : 9.5) * pow(S, 0.66); P.grounded = false; events.onJump?.(deep); }
+        else if (!deep && P.can.fly) { setMode('fly'); P.pitch = 0.45; vel.set(sin(P.yaw) * 26 * Sf, max(vel.y, 15 * Sf), -cos(P.yaw) * 26 * Sf); events.onBoost?.(); C.lag += 1.2; }
+      }
       // little floaty hops when running under water
-      if (P.grounded && I.boost && mag > 0.3 && deep && !big) { vel.y = 3.4; P.grounded = false; events.onHop?.(); }
-      if (!P.grounded) { vel.y -= g * dt; pos.y += vel.y * dt; if (pos.y <= h) { pos.y = h; const hard = min(1, -vel.y / (12 * Sw)); vel.y = 0; P.grounded = true; events.onStep?.(0.5 + 0.5 * hard, true); if (big) C.shake = 1; } }
+      if (P.mode === 'walk' && !swimOff && P.grounded && I.boost && mag > 0.3 && deep && !big) { vel.y = 3.4; P.grounded = false; events.onHop?.(); }
+      if (P.mode !== 'walk') { /* pushed off this frame: the swim or the flight takes over */ }
+      else if (!P.grounded) { vel.y -= g * dt; pos.y += vel.y * dt; if (pos.y <= h) { pos.y = h; const hard = min(1, -vel.y / (12 * Sw)); vel.y = 0; P.grounded = true; events.onStep?.(0.5 + 0.5 * hard, true); if (big) C.shake = 1; } }
       else { pos.y = damp(pos.y, h, 30 / slow, dt); if (pos.y < h - 0.02 * S) pos.y = h - 0.02 * S; }
       P.pitch = damp(P.pitch, 0, 8, dt); P.moving = damp(P.moving, mag * (I.boost ? 1 : 0.6), 10, dt);
       P.climb = 0; P.prone = damp(P.prone, 0, 10 / slow, dt);
       P.top = SPEED.walk[1] * Sw;
-      // push off: with webbed feet a boost under water starts a swim; with wings a running start takes off
-      P.runT = I.boost && mag > 0.3 && P.grounded && !deep && P.can.fly ? P.runT + dt : 0;
-      if (boostStart && deep && P.can.swim && !big) { setMode('swim'); P.pitch = 0.55; vel.y = 7; vel.x += sin(P.yaw) * 6; vel.z -= cos(P.yaw) * 6; P.grounded = false; events.onBoost?.(); C.lag += 1; }
-      else if (P.runT > (big ? 1.1 : 0.55)) { setMode('fly'); P.runT = 0; P.pitch = 0.45; vel.set(sin(P.yaw) * 26 * Sf, 15 * Sf, -cos(P.yaw) * 26 * Sf); P.grounded = false; events.onBoost?.(); C.lag += 1.2; }
+      // push off: with webbed feet the duck under water is a swimmer, so anything that means go leaves the floor
+      // (a boost kicks off hard); with wings a running start takes off
+      // (a giant is there to walk and run on the land: it lifts off only when it is also told to climb)
+      const climb = (I.inv ? -I.y : I.y) > 0.3;
+      P.runT = P.mode === 'walk' && I.boost && mag > 0.3 && P.grounded && !deep && P.can.fly && climb ? P.runT + dt : 0; // a boost runs; boost + up takes off, at any size
+      if (P.mode !== 'walk') { /* took off with a second press of Space */ }
+      else if (swimOff) {
+        setMode('swim'); P.grounded = false;
+        if (I.boost) { P.pitch = 0.55; vel.y = max(vel.y, 7); vel.x += sin(P.yaw) * 6; vel.z -= cos(P.yaw) * 6; events.onBoost?.(); C.lag += 1; }
+        else { P.pitch = max(P.pitch, 0.3); vel.y = max(vel.y, 3.5); vel.x += sin(P.yaw) * 3; vel.z -= cos(P.yaw) * 3; }
+      }
+      else if (P.runT > (big ? 0.5 : 0.4)) { setMode('fly'); P.runT = 0; P.pitch = 0.45; vel.set(sin(P.yaw) * 26 * Sf, 15 * Sf, -cos(P.yaw) * 26 * Sf); P.grounded = false; events.onBoost?.(); C.lag += 1.2; }
+    } else if (P.mode === 'climb') {
+      const q = P.path, up = 0.62; q.t = min(1, q.t + dt / q.T); prev.copy(pos);
+      if (q.t < up) { const k = q.t / up; pos.lerpVectors(q.a, q.b, k * k * (3 - 2 * k)); pos.y += 0.12 * sin(k * 22) * (1 - k); P.pitch = damp(P.pitch, 1.25, 9, dt); }
+      else { const h = (q.t - up) / (1 - up); if (!q.out) { q.out = true; events.onSplash?.(0.45, true); } pos.lerpVectors(q.b, q.c, h); pos.y += 1.5 * S * sin(PI * h); P.pitch = damp(P.pitch, 0.5 - h, 9, dt); }
+      if (q.out) { let d = q.yaw - P.yaw; d = atan2(sin(d), cos(d)); P.yaw += d * min(1, dt * 7); }
+      vel.set(0, 0, 0); P.yawRate = 0; P.pitchRate = 0; P.turn = damp(P.turn, 0, 8, dt); P.climb = 0; P.hover = false;
+      P.moving = damp(P.moving, 1, 6, dt); P.prone = damp(P.prone, q.t < up ? 1 : 0, 8, dt); P.top = SPEED.swim[1];
+      if (q.t >= 1) { P.path = null; setMode('boat'); pos.copy(q.c); events.onBoard?.(); }
+    } else if (P.mode === 'boat') {
+      // ---- the boat rides the surface. The same hands: left and right turn, go sails, a boost sails fast; the second
+      // action is a hop. It cannot go where the water is too shallow: pushed against a shore, the duck steps out.
+      const sp = SPEED.boat, onWater = pos.y <= (FLOAT + P.water + 0.06) * S, v0 = hypot(vel.x, vel.z), sf_ = min(1, v0 / sp[0]);
+      P.yawRate = damp(P.yawRate, onWater ? I.x * (0.75 + 0.95 * sf_) : 0, 6, dt); P.yaw += P.yawRate * dt;
+      P.pitch = damp(P.pitch, 0, 8, dt); P.fwd.set(sin(P.yaw), 0, -cos(P.yaw));
+      P.surge = max(0, P.surge - dt / 1.7);
+      const target = (I.boost ? sp[1] : I.go ? sp[0] : 0) * (1 + 0.38 * min(P.surge, 1.5)), k = I.boost ? 2.3 : I.go ? 1.8 : 0.8;
+      if (onWater) {
+        // along its keel the boat answers the sail; sideways it slides, and slides more in a fast, hard turn
+        const fv = vel.x * P.fwd.x + vel.z * P.fwd.z, lx = vel.x - P.fwd.x * fv, lz = vel.z - P.fwd.z * fv;
+        const f2 = damp(fv, target, k, dt), grip = Math.exp(-(I.boost && abs(I.x) > 0.5 ? 1.15 : 2.6) * dt);
+        vel.x = P.fwd.x * f2 + lx * grip; vel.z = P.fwd.z * f2 + lz * grip;
+      } else {
+        P.spinRate = damp(P.spinRate, I.x * 9, 9, dt); P.spin += P.spinRate * dt;
+      }
+      if (boostStart && onWater) { vel.x += P.fwd.x * sp[1] * 0.25; vel.z += P.fwd.z * sp[1] * 0.25; events.onBoost?.(); C.shake = 1; C.lag += 1.2; }
+      P.top = sp[1];
+      // the shore: no sailing where the bottom is less than half a metre down
+      const hs = ground(pos.x + vel.x * dt + P.fwd.x * 1.6, pos.z + vel.z * dt + P.fwd.z * 1.6);
+      if (hs > -0.5) {
+        const gx = TO[1], gz = TO[2], gl = hypot(gx, gz) || 1, into = (vel.x * gx + vel.z * gz) / gl;
+        if (into > 0) { vel.x -= gx / gl * into; vel.z -= gz / gl * into; }
+        vel.x *= 1 - min(1, 3 * dt); vel.z *= 1 - min(1, 3 * dt);
+        // (the boat stays a boat against a shore: the duck steps out by choosing another vehicle, never by itself)
+        P.restT += I.go ? dt : 0; if (P.restT > 1) { P.restT = -8; events.onShore?.(); }
+      } else P.restT = 0;
+      prev.copy(pos); pos.x += vel.x * dt; pos.z += vel.z * dt;
+      // the hop, and one more in the air; a swell or a ramp under the boat may carry it (held) or make the hop higher (P.pop)
+      let held = P.ride ? P.ride(dt, onWater) : false; const y0 = FLOAT * S + P.water, off = onWater || (P.pop > 0 && !P.hops);
+      if (onWater) { P.hops = 0; P.spinRate = 0; P.spin = damp(P.spin, 0, 10, dt); }
+      if (I.jump && (off || P.hops < 2)) { vel.y = max(P.pop, (I.boost ? 10.5 : 8.5) * (off ? 1 : 0.9), off ? 0 : vel.y); P.hops = off ? 1 : 2; held = false; if (off) P.spin = 0; events.onJump?.(false); }
+      if (held) { /* its height is set by what it rides */ }
+      else if (!onWater || vel.y !== 0) {
+        vel.y -= 24 * dt; pos.y += vel.y * dt;
+        if (pos.y <= y0 && vel.y < 0) {
+          if (vel.y < -3) events.onSplash?.(min(1, -vel.y / 14), false);
+          const turns = Math.floor(abs(P.spin) / (2 * PI) + 0.18); if (turns > 0) { P.surge = max(P.surge, 1 + 0.5 * turns); events.onTrick?.(turns); }
+          P.spin -= 2 * PI * Math.round(P.spin / (2 * PI)); pos.y = y0; vel.y = 0; // what is left of the turn eases out on the water
+        } else if (pos.y < y0) pos.y = y0; // a hop taken on a rising slope slides up it
+      }
+      else pos.y = damp(pos.y, y0, 12, dt);
+      P.turn = damp(P.turn, clamp(P.yawRate / 1.5, -1, 1), 8, dt); P.climb = 0;
+      P.moving = damp(P.moving, 0, 6, dt); P.prone = damp(P.prone, 0, 9, dt); P.hover = false;
     } else {
       // ---- swimming and flying: the stick steers the heading, the duck goes where it points
       const air = !inWater, flying = P.mode === 'fly' || P.mode === 'jet';
+      // the brake (Space, STOP): held, the duck stops, whatever it rides; it then stays put, hovering if it is in the
+      // air, until it is told to go again. Steering still turns it, so a stopped duck can be aimed at something.
+      const brake = !!I.brake, go = I.go && !brake, boost = I.boost && !brake;
+      if (brake) P.hover = true; else if (I.go || I.boost) P.hover = false;
       const gain = (P.mode === 'jet' ? jetGain(pos.y) : 1) * Sf;
       const sp = SPEED[P.mode];
       const agile = (P.mode === 'swim' ? 1 : P.mode === 'fly' ? 0.85 : 0.7) / pow(S, 0.15);
       const free = air && !flying; // a leap out of the water without wings: a ballistic arc
       P.yawRate = damp(P.yawRate, I.x * 2.0 * agile * (free ? 0.4 : 1), 9, dt);
       P.pitchRate = damp(P.pitchRate, I.y * 1.6 * agile * (free ? 0.2 : 1), 9, dt);
-      P.yaw += P.yawRate * dt; P.pitch = clamp(P.pitch + P.pitchRate * dt, -1.4, 1.4);
-      if (abs(I.y) < 0.05 && !free) P.pitch = damp(P.pitch, flying && !I.go && pos.y < 12000 ? -0.12 : 0, I.go ? (P.mode === 'jet' ? 0.15 : 0.9) : 0.5, dt);
+      P.yaw += P.yawRate * dt; P.pitch = clamp(P.pitch + P.pitchRate * dt, -1.55, 1.55);
       const cp = cos(P.pitch); P.fwd.set(sin(P.yaw) * cp, sin(P.pitch), -cos(P.yaw) * cp);
-      const target = (I.boost ? sp[1] : I.go ? sp[0] : flying ? sp[0] * 0.5 : 0) * gain;
-      P.top = sp[1] * gain;
+      P.surge = max(0, P.surge - dt / 1.7);
+      const high = P.mode === 'jet' && pos.y > 12000;
+      if (boost) { if (!P.gearOn) { P.gearOn = true; if (high && P.gearT < 0.6 && P.gear < P.gearMax) { P.gear++; events.onGear?.(P.gear); C.shake = 1; C.lag += 2.5; } } P.gearT = 0; }
+      else { P.gearOn = false; P.gearT += dt; if (P.gearT > 1.5 || brake) P.gear = 1; }
+      if (!high) P.gear = 1;
+      const gearK = P.gear > 1 ? max(1, min(pow(3, P.gear - 1), P.vmax / (sp[1] * gain))) : 1;
+      const target = (boost ? sp[1] * gearK : go ? sp[0] : flying && !P.hover ? sp[0] * 0.5 : 0) * gain * (1 + 0.38 * min(P.surge, 1.5));
+      P.top = sp[1] * gain * gearK;
+      const capped = P.mode === 'jet' && (P.dry || high) && target > max(P.vmax, 120 * Sf);
       if (free) {
         vel.y -= 22 * dt; vel.x *= 1 - 0.2 * dt; vel.z *= 1 - 0.2 * dt;
         P.pitch = damp(P.pitch, atan2(vel.y, hypot(vel.x, vel.z)), 6, dt);
       } else {
-        want.copy(P.fwd).multiplyScalar(target);
-        const k = I.boost ? 3.2 : I.go ? 2.6 : flying ? 0.9 : 1.5;
+        want.copy(P.fwd).multiplyScalar(capped ? max(P.vmax, 120 * Sf) : target);
+        const k = brake ? 4.5 : capped ? 4 : boost ? 3.2 : go ? 2.6 : P.hover ? 3 : flying ? 0.9 : 1.5;
         vel.x = damp(vel.x, want.x, k, dt); vel.y = damp(vel.y, want.y, k, dt); vel.z = damp(vel.z, want.z, k, dt);
         // the kick: a boost answers at once, and the camera is left behind for a moment
-        if (boostStart) { vel.addScaledVector(P.fwd, sp[1] * gain * 0.3); events.onBoost?.(); C.shake = 1; C.lag += 1.5; }
+        if (boostStart && !brake) { vel.addScaledVector(P.fwd, sp[1] * gain * 0.3); events.onBoost?.(); C.shake = 1; C.lag += 1.5; }
       }
-      const y0 = pos.y;
+      const y0 = pos.y; prev.copy(pos);
       pos.addScaledVector(vel, dt);
       const hit = collide(R * S);
       // the surface
       if (y0 < 0 && pos.y >= 0) {
-        if (P.can.fly && (vel.y > 4 || I.boost)) { setMode('fly'); events.onSplash?.(min(1, hypot(vel.x, vel.y, vel.z) / 40), true); }
+        if (P.can.fly && (vel.y > 4 || boost)) { setMode('fly'); events.onSplash?.(min(1, hypot(vel.x, vel.y, vel.z) / 40), true); }
         else if (vel.y > 7) { events.onSplash?.(min(1, vel.y / 30), true); vel.y = min(vel.y, 15); const hs = hypot(vel.x, vel.z); if (hs > 22) { vel.x *= 22 / hs; vel.z *= 22 / hs; } } // a leap: a dolphin jump, not a rocket
         else { pos.y = -0.7; vel.y = min(vel.y, 0); P.pitch = min(P.pitch, 0.1); }
       } else if (y0 >= 0 && pos.y < 0) {
-        events.onSplash?.(min(1, hypot(vel.x, vel.y, vel.z) / 40), false);
-        if (flying) setMode('swim');
-        vel.multiplyScalar(0.8);
+        const sIn = hypot(vel.x, vel.y, vel.z);
+        if (big && flying && (boost || sIn > 70 * Sf)) {
+          if (vel.y < -6 * Sf) events.onSplash?.(1, false);
+          pos.y = 0.02; vel.y = min(-vel.y * 0.3, 0.2 * sIn); P.pitch = max(P.pitch, 0.06);
+        } else { events.onSplash?.(min(1, sIn / 40), false); if (flying) setMode('swim'); vel.multiplyScalar(0.8); }
       }
       if (P.mode === 'swim' && big) { setMode('walk'); P.grounded = false; vel.multiplyScalar(0.3); } // a giant stands in the sea
-      if (P.mode === 'swim' && pos.y > -0.7 && pos.y < 0.4 && vel.y < 7 && !P.airborne) { pos.y = -0.7; vel.y = min(vel.y, 0); P.pitch = min(P.pitch, 0.12); }
+      const up = I.y > 0.25 && go; // told to climb
+      // the boat is the chosen vehicle: a swimmer that comes up to the surface climbs in
+      if (P.mode === 'swim' && P.can.boat && !big && pos.y > -1.0 && pos.y < 0.5 && ground(pos.x, pos.z) < -1.2) { setMode('boat'); pos.y = max(pos.y, 0); vel.y = clamp(vel.y, 3.5, 11); P.pitch = 0; events.onBoard?.(); } // a fast swimmer breaches: the boat lands with a splash
+      if (P.mode === 'swim' && P.can.fly && pos.y > -1.5 && ((boost && P.pitch > -0.1) || (up && pos.y > -0.9))) { setMode('fly'); pos.y = max(pos.y, 0.3); vel.y = max(vel.y, 12); P.pitch = max(P.pitch, 0.35); events.onSplash?.(0.8, true); C.lag += 1; }
+      else if (P.mode === 'swim' && pos.y > -0.7 && pos.y < 0.4 && vel.y < 7 && !P.airborne) { pos.y = -0.7; vel.y = min(vel.y, 0); P.pitch = min(P.pitch, 0.12); }
       // jet: once the jetpack is on, a boost in the air is a rocket; it stays a rocket until the duck has slowed
-      if (P.mode === 'fly' && P.can.jet && I.boost) setMode('jet');
-      else if (P.mode === 'jet' && !I.boost && (hypot(vel.x, vel.y, vel.z) < SPEED.fly[1] * Sf * 1.2 || pos.y < 300)) setMode('fly');
+      if (P.mode === 'fly' && P.can.jet && boost) setMode('jet');
+      else if (P.mode === 'jet' && !boost && (hypot(vel.x, vel.y, vel.z) < SPEED.fly[1] * Sf * 1.2 || pos.y < 300)) setMode('fly');
+      if (flying && brake && pos.y < 12000) {
+        const hg = ground(pos.x, pos.z);
+        if ((hg > -0.3 * S || P.dry) && pos.y - hg < (R + 1.6) * S && hypot(vel.x, vel.y, vel.z) < 9 * Sw) { setMode('walk'); P.grounded = false; P.restT = 0; events.onStep?.(1, true); }
+      }
+      // (a flier that skims the land for a second is told once how to land)
+      if (flying && hit && pos.y > 0.5 && !brake) { P.skimT += dt; if (P.skimT > 1) { P.skimT = -20; events.onSkim?.(); } } else if (P.skimT > 0) P.skimT = max(0, P.skimT - dt * 2);
       // touching down: slow on the ground with no thumb down means standing up
-      if (hit && pos.y < 12000) {
+      if (P.mode !== 'walk' && hit && pos.y < 12000) {
         const s = hypot(vel.x, vel.y, vel.z);
-        if (!I.go && s < 4 * Sw) { P.restT += dt; if (P.restT > 0.35) { setMode('walk'); P.grounded = true; P.restT = 0; } }
-        else if (flying && pos.y > 0.5 && s < 70 * Sf && P.pitch < 0.1) { setMode('walk'); P.grounded = true; vel.multiplyScalar(0.3); events.onStep?.(1, true); }
+        if (!go && s < 4 * Sw) { P.restT += dt; if (P.restT > 0.35) { setMode('walk'); P.grounded = true; P.restT = 0; } }
+        else if (!flying && pos.y > 0.3 * S) { setMode('walk'); P.grounded = true; vel.multiplyScalar(0.3); events.onStep?.(1, true); }
         else P.restT = 0;
       } else P.restT = 0;
       P.turn = damp(P.turn, clamp(P.yawRate / 2, -1, 1), 10, dt);
       P.climb = damp(P.climb, clamp(P.pitchRate / 1.6, -1, 1), 10, dt);
-      P.moving = damp(P.moving, I.go ? 1 : 0, 6, dt);
-      P.prone = damp(P.prone, 1, 7, dt);
+      P.moving = damp(P.moving, go ? 1 : 0, 6, dt);
+      // a duck stopped in the air hangs half upright, wings beating
+      P.prone = damp(P.prone, flying && P.hover ? 1 - 0.5 * sstep(40 * Sf, 6 * Sf, hypot(vel.x, vel.y, vel.z)) : 1, flying && P.hover ? 4 : 7, dt);
     }
     P.speed = hypot(vel.x, vel.y, vel.z);
-    P.airborne = pos.y > 0 && P.mode !== 'walk';
-    P.under = (P.mode === 'walk' ? pos.y + 0.55 * S : pos.y) < 0;
+    P.airborne = pos.y > 0 && P.mode !== 'walk' && P.mode !== 'boat' && P.mode !== 'climb';
+    P.under = (P.mode === 'walk' ? pos.y + 0.55 * S : pos.y) < 0 && !P.dry;
 
     // ---- the duck's body: heading, pitch, bank into the turn, prone when swimming or flying
-    const bank = P.mode === 'walk' ? -P.turn * 0.12 : -clamp(P.yawRate * 0.42, -0.9, 0.9);
+    const bank = P.mode === 'walk' ? -P.turn * 0.12 : P.mode === 'boat' ? -clamp(P.yawRate * 0.16, -0.2, 0.2) : -clamp(P.yawRate * 0.42, -0.9, 0.9);
     P.roll = damp(P.roll, bank, 7, dt);
-    qY.setFromAxisAngle(AY, PI - P.yaw); qX.setFromAxisAngle(AX, -P.pitch); qZ.setFromAxisAngle(AZ, -P.roll); qP.setFromAxisAngle(AX, P.prone * 1.12);
+    if (P.mode !== 'boat') P.spin = 0;
+    qY.setFromAxisAngle(AY, PI - P.yaw - P.spin); qX.setFromAxisAngle(AX, -P.pitch); qZ.setFromAxisAngle(AZ, -P.roll); qP.setFromAxisAngle(AX, P.prone * 1.12);
     duck.root.quaternion.copy(qY).multiply(qX).multiply(qZ).multiply(qP);
     duck.root.position.copy(pos);
 
@@ -170,33 +318,38 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     const portrait = camera.aspect < 1, walk = P.mode === 'walk';
     const sf = sstep(0, 1, P.speed / (P.top || 1));
     if (walk) {
-      // drifts round behind the duck while it walks
-      if (P.moving > 0.1) { let d = P.yaw - C.yaw; d = atan2(sin(d), cos(d)); C.yaw += d * min(1, dt * 1.4); }
+      // stays behind the duck as it turns
+      { let d = P.yaw - C.yaw; d = atan2(sin(d), cos(d)); C.yaw += d * min(1, dt * 4); }
       C.pitch = damp(C.pitch, big ? -0.3 : -0.2, 3, dt);
     } else {
       let d = P.yaw - C.yaw; d = atan2(sin(d), cos(d)); C.yaw += d * min(1, dt * (4.5 + 3 * sf));
-      C.pitch = damp(C.pitch, P.pitch * 0.85 - 0.1, 4 + 2 * sf, dt);
+      C.pitch = damp(C.pitch, P.mode === 'boat' || (P.path && P.path.out) ? -0.2 : P.mode === 'climb' ? 0.22 : P.pitch * 0.85 - 0.1, 4 + 2 * sf, dt);
     }
-    const baseDist = (walk ? 4.6 : P.mode === 'swim' ? 3.9 : P.mode === 'fly' ? 4.5 : 5.0) * (portrait ? 1.12 : 1) * S;
-    C.dist = damp(C.dist, baseDist * (1 + 0.05 * sf), 3, dt);
+    const boat = P.mode === 'boat' || P.mode === 'climb';
+    const baseDist = (walk ? 4.6 : boat ? 5.6 : P.mode === 'swim' ? 3.9 : P.mode === 'fly' ? 4.5 : 5.0) * (portrait ? 1.12 : 1) * S;
+    // as the view opens with speed the camera moves in, so the duck keeps its size while the world stretches past
+    C.dist = damp(C.dist, baseDist * (walk ? 1 : 1 - 0.3 * sf), 3, dt);
     C.lag = damp(min(C.lag, 2.4), 0, 2.4, dt);
     const baseFov = portrait ? 68 : 56;
-    C.fov = damp(C.fov, baseFov + 13 * sf * sf + 7 * P.boost, 3.5, dt);
+    C.fov = damp(C.fov, baseFov + 13 * sf * sf + 7 * P.boost + 6 * min(P.surge, 1), 3.5, dt);
     C.shake = damp(C.shake, P.boost * 0.35, 5, dt);
-    const ccp = cos(C.pitch);
-    v.set(sin(C.yaw) * ccp, sin(C.pitch), -cos(C.yaw) * ccp); // where the camera looks
+    const X = C.fx, cyw = C.yaw + X.yaw, cpt = clamp(C.pitch + X.pitch, -1.5, 1.5), ccp = cos(cpt);
+    v.set(sin(cyw) * ccp, sin(cpt), -cos(cyw) * ccp); // where the camera looks
     C.look.copy(pos); C.look.y += (walk ? 0.55 : 0.25) * S;
     C.look.addScaledVector(v, (1.2 + 2.5 * sf) * S);
-    want.copy(pos).addScaledVector(v, -(C.dist + C.lag * S)); want.y += ((walk ? 1.5 : 0.9) + 0.4 * sf) * S;
+    want.copy(pos).addScaledVector(v, -(C.dist * X.dist + C.lag * S)); want.y += ((walk ? 1.5 : boat ? 1.7 : 0.9) + 0.4 * sf + X.up) * S;
     C.pos.copy(want);
     // keep the camera out of the ground and off the waterline
     const gh = ground(C.pos.x, C.pos.z) + 0.5 * pow(S, 0.5); if (C.pos.y < gh) C.pos.y = gh;
-    if (P.under) { if (C.pos.y > -1.1) C.pos.y = -1.1; } else if (C.pos.y < 0.5) C.pos.y = 0.5;
+    if (P.under) { if (C.pos.y > -1.1) C.pos.y = -1.1; } else if (C.pos.y < 0.5 && !P.dry) C.pos.y = 0.5;
     camera.position.copy(C.pos);
     if (C.shake > 0.01) { const t = performance.now() * 0.001, a = 0.02 * C.shake * S; camera.position.x += sin(t * 71) * a; camera.position.y += sin(t * 83 + 1) * a; }
     camera.lookAt(C.look);
-    if (abs(camera.fov - C.fov) > 0.01) { camera.fov = C.fov; camera.updateProjectionMatrix(); }
+    // the camera leans into a turn with the duck (a little: the horizon tilts, the turn is felt)
+    C.roll = damp(C.roll || 0, walk ? 0 : clamp(-P.yawRate * 0.11, -0.24, 0.24), 4, dt);
+    if (abs(C.roll) > 1e-3) camera.rotateZ(C.roll);
+    if (abs(camera.fov - (C.fov + X.fov)) > 0.01) { camera.fov = C.fov + X.fov; camera.updateProjectionMatrix(); }
     return P;
   }
-  return { P, update, place, setMode, setSize, STAND };
+  return { P, update, place, setMode, setSize, shift, warp, board, STAND };
 }

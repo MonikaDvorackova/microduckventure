@@ -15,7 +15,7 @@ export function buildVoices(ac, dest) {
   const master = gain(1, dest);
 
   // ---- brushing: noise through a band that opens with speed
-  const brushGain = gain(0, master), brushHi = biquad('lowpass', 5200, 0.5, brushGain), brushBand = biquad('bandpass', 2600, 0.8, brushHi);
+  const brushGain = gain(0, master), brushHi = biquad('lowpass', 4400, 0.5, brushGain), brushBand = biquad('bandpass', 2200, 0.8, brushHi);
   const brushSrc = loop(0.89); brushSrc.connect(brushBand);
   // a softer, lower layer: the pile itself moving
   const pileGain = gain(0, master), pile = biquad('bandpass', 620, 0.6, pileGain); loop(0.7).connect(pile);
@@ -23,11 +23,13 @@ export function buildVoices(ac, dest) {
   // ---- purr: a 26 Hz pulse on low noise and a low tone, breathing
   const purrGain = gain(0, master);
   const body1 = biquad('bandpass', 128, 2.2, purrGain), body2 = biquad('bandpass', 262, 2.6, purrGain);
-  const am = gain(0); am.connect(body1); am.connect(body2);
+  // a phone's speaker gives almost nothing under 300 Hz: the purr's rattle also lives around 560 and 900 Hz
+  const body3 = biquad('bandpass', 560, 2.0, gain(0.8, purrGain)), body4 = biquad('bandpass', 900, 2.4, gain(0.4, purrGain));
+  const am = gain(0); am.connect(body1); am.connect(body2); am.connect(body3); am.connect(body4);
   const lfo = ac.createOscillator(); lfo.type = 'sawtooth'; lfo.frequency.value = 26; lfo.start();
   const lfoDepth = gain(0.5, am.gain); lfo.connect(lfoDepth);
   const offset = ac.createConstantSource(); offset.offset.value = 0.5; offset.connect(am.gain); offset.start();
-  const rumble = biquad('lowpass', 210, 0.7, am); loop(0.5).connect(rumble);
+  const rumble = biquad('lowpass', 1100, 0.6, am); loop(0.5).connect(rumble);
   const hum = ac.createOscillator(); hum.type = 'triangle'; hum.frequency.value = 54; hum.start(); hum.connect(gain(0.35, am));
 
   function tone(type, f0, f1, t0, dur, level, to = master) {
@@ -47,7 +49,7 @@ export function buildVoices(ac, dest) {
       brushGain.gain.setTargetAtTime(level * (0.45 + 0.55 * soft), t, 0.03); brushGain.gain.setTargetAtTime(0, t + 0.115, 0.026);
       pileGain.gain.setTargetAtTime(level * 0.9 * soft, t, 0.04); pileGain.gain.setTargetAtTime(0, t + 0.13, 0.04);
       brushSrc.playbackRate.setTargetAtTime(0.89 + 0.15 * speed, t, 0.068);
-      brushBand.frequency.setTargetAtTime((soft > 0.5 ? 2300 : 4200) + 1500 * speed, t, 0.05);
+      brushBand.frequency.setTargetAtTime((soft > 0.5 ? 1700 : 3600) + 1100 * speed, t, 0.05);
     },
     /** Per frame. pressure 0..1, joy 0..1, airflow -1..1 (the breath). */
     purr(pressure, joy, airflow, immediate = false) {
@@ -58,14 +60,14 @@ export function buildVoices(ac, dest) {
     },
     silence() { const t = ac.currentTime; for (const g of [brushGain, pileGain, purrGain]) { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.03); } },
     /** A short happy peep; joy lifts its pitch. */
-    chirp(joy = 0.7, at = ac.currentTime) { const f = 1250 + 500 * joy; tone('sine', f, f * 1.55, at, 0.085, 0.05); tone('sine', f * 2, f * 3.1, at, 0.07, 0.012); },
+    chirp(joy = 0.7, at = ac.currentTime) { const f = 1250 + 500 * joy; tone('sine', f, f * 1.55, at, 0.085, 0.09); tone('sine', f * 2, f * 3.1, at, 0.07, 0.02); },
     pop(at = ac.currentTime) { tone('sine', 520, 790, at, 0.07, 0.07); },
     /** Two quacks: a rasped sawtooth through three formants, each note falling. pitch scales everything. */
-    quack(pitch = 1, at = ac.currentTime) {
+    quack(pitch = 1, at = ac.currentTime, notes = 2) {
       const bus = gain(0.5, master);
       const f1 = biquad('bandpass', 950 * pitch, 3.2, bus), f2 = biquad('bandpass', 1750 * pitch, 5, bus), f3 = biquad('bandpass', 2750 * pitch, 6, gain(0.6, bus));
       const pre = gain(1); pre.connect(f1); pre.connect(f2); pre.connect(f3);
-      for (const [dt, dur, lvl, f] of [[0, 0.15, 0.9, 330], [0.19, 0.21, 1.0, 300]]) {
+      for (const [dt, dur, lvl, f] of [[0, 0.15, 0.9, 330], [0.19, 0.21, 1.0, 300]].slice(0, notes)) {
         const t0 = at + dt, o = ac.createOscillator(), env = gain(0, pre), rasp = ac.createOscillator(), raspG = gain(0.42, env.gain);
         o.type = 'sawtooth'; o.frequency.setValueAtTime(f * pitch * 1.08, t0); o.frequency.linearRampToValueAtTime(f * pitch * 1.16, t0 + dur * 0.25); o.frequency.exponentialRampToValueAtTime(f * pitch * 0.72, t0 + dur);
         rasp.type = 'square'; rasp.frequency.value = 64 * pitch; rasp.connect(raspG);
@@ -104,7 +106,7 @@ export class RoomSound {
   }
   chirp(joy) { if (this.on && this.v) this.v.chirp(joy); }
   pop() { if (this.on && this.v) this.v.pop(); }
-  quack(pitch) { if (this.on && this.v) this.v.quack(pitch); }
+  quack(pitch, notes = 2) { if (this.on && this.v) this.v.quack(pitch, undefined, notes); }
   silence() { if (this.v) this.v.silence(); }
   dispose() { this.silence(); if (this.own) this.own.close(); this.v = null; }
 }

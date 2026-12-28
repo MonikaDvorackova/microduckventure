@@ -16,11 +16,11 @@ const mat2 M1 = mat2(.8, .6, -.6, .8), M2 = mat2(.28, .96, -.96, .28);
 // the galaxy's plane
 const vec3 GN = vec3(.3906, .5208, .7591), GU = vec3(.8885, 0., -.4590), GV = vec3(-.2390, .8537, -.4627);
 
-// clouds: big weather, billows, small puffs (q in thousands of km)
+// clouds: where the weather is (big, smooth), then billows and puffs inside it (q in thousands of km)
 float cloudD(vec2 q) {
-  return texture(uMap, q * 1.9 + vec2(uTime * 2e-5, .21)).g * .50
-       + texture(uMap, M1 * q * 6.3 + .37).b * .32
-       + texture(uMap, M2 * q * 23. - vec2(.11, uTime * 7e-5)).a * .18;
+  float cov = texture(uMap, q * 1.7 + vec2(uTime * 2e-5, .21)).g;
+  float bil = texture(uMap, M1 * q * 6.1 + .37).b * .62 + texture(uMap, M2 * q * 21. - vec2(.11, uTime * 7e-5)).b * .38;
+  return ss(.40, .72, cov) * (.30 + .9 * bil) + (cov - .5) * .25;
 }
 
 // the game's deep sea colour (shaderlib's seaDeep), with the sun given in the same axes as the ray
@@ -37,7 +37,7 @@ vec3 spaceSky(vec3 rd, vec3 uSun) {
   vec3 su = normalize(cross(uSun, vec3(0., 0., 1.))), sv = cross(uSun, su);
   float a = atan(dot(rd, sv), dot(rd, su));
   c += vec3(1., .86, .62) * (pow(abs(cos(a * 3.)), 90.) * pow(mu, 120.) * .9 + pow(abs(sin(a * 3.)), 300.) * pow(mu, 400.) * .6);
-  c *= uSpace;
+  c *= uSp.z;
   float lat = dot(rd, GN), lon = atan(dot(rd, GV), dot(rd, GU)) / TAU;
   vec2 gu = vec2(lon * 4., lat * 1.2);
   vec4 n1 = textureLod(uMap, gu, 1.), n2 = textureLod(uMap, gu * 3. + .4, 0.);
@@ -46,7 +46,7 @@ vec3 spaceSky(vec3 rd, vec3 uSun) {
   float glow = band * (.25 + 1.1 * n1.r * n2.a) * (1. - .8 * lane);
   vec3 g = vec3(.34, .42, .74) * glow * .16 + vec3(.95, .62, .45) * band * band * n2.r * (1. - lane) * .035;
   g += vec3(.60, .13, .42) * pow(ss(.56, .9, n1.g), 2.) * (.25 + band) * .07 + vec3(.06, .36, .42) * pow(ss(.6, .92, n1.a), 2.) * .05;
-  return c + g * ss(.3, 1., uSpace);
+  return c + g * ss(.3, 1., uSp.z);
 }
 
 void main() {
@@ -65,10 +65,12 @@ void main() {
   float g1 = exp(-mm / 9.) / (1. + 11. * upk), g2 = exp(-mm / 2.3) / (1. + 30. * upk);
   vec3 nl = normalize(vec3(-rd.y * rd.x, s2, -rd.y * rd.z) * down + vec3(0., 1. - down, 0.) + vec3(0., 1e-4, 0.));
   float lit = ss(-.3, .5, dot(nl, sun));
-  vec3 rim = (vec3(.10, .46, 1.55) * g1 + vec3(.85, 1.55, 2.1) * g2) * lit * uSpace;
+  vec3 rim = (vec3(.10, .46, 1.55) * g1 + vec3(.85, 1.55, 2.1) * g2) * lit * uSp.z;
   // ---- outside the disc: sky things, and sky where the game painted flat sea
-  vec3 sky = uSp.z > 0. ? spaceSky(rd) : vec3(0.);
-  vec4 o = vec4(sky + rim + skyCol(normalize(vec3(rd.x, 1e-3, rd.z))) * uSp.y * down, uSp.y * down);
+  // the game's sky has its bright horizon where a flat world ends; from up here the edge of the world lies lower,
+  // so the sky is drawn again with its heights counted from the true edge (the sun's place hardly moves)
+  vec3 sky = uSp.z > 0. ? spaceSky(rd, sun) : vec3(0.);
+  vec4 o = vec4(sky + rim + skyDip(rg) * uSp.y, uSp.y);
   // ---- inside the disc
   float disc = max(R * R - b * b, 0.);
   float t = max(-H * rd.y - sqrt(disc), 0.);              // km to the ground
@@ -110,19 +112,22 @@ void main() {
     float isLand = ss(-.6, .6, h);
     // the sun on the water
     vec3 rf = reflect(rd, n); float sp = max(dot(rf, sun), 0.);
-    vec3 glint = vec3(1., .93, .8) * (pow(sp, 900.) * 22. + pow(sp, 90.) * 1.3 + pow(sp, 9.) * .10);
-    vec3 c = mix(sea * (.22 + .78 * day) + glint * (1. - sh * .5), land, isLand);
+    vec3 glint = vec3(1., .93, .8) * (pow(sp, 1400.) * 9. + pow(sp, 160.) * .55 + pow(sp, 16.) * .07);
+    // far from home the open ocean runs deeper and bluer
+    float deep = ss(.52, .30, kb) * mix(1., ss(60000., 200000., dC), low);
+    sea *= mix(vec3(1.), vec3(.50, .66, .92), deep);
+    vec3 c = mix(sea * (.30 + .70 * pow(max(ndl, 0.), .8)) + glint * (1. - sh * .5), land, isLand);
     // clouds, lit from the sun's side, and their shadows on what is below
-    vec2 wq = q + (texture(uMap, q * 2.3 + .5).rg - .5) * .085;
+    vec2 wq = q + (texture(uMap, q * 1.1 + .5).rg - .5) * .07;
     float open = .16 * ss(70000., 15000., dC) * low;      // a clear sky under the duck as it comes down
     float cd = cloudD(wq) - open;
-    float cl = ss(.50, .66, cd);
+    float cl = ss(.40, .62, cd);
 #ifdef CLOUD_SHADE
     float cd2 = cloudD(wq + sun.xz * 4.5e-3) - open;
-    c *= 1. - .5 * ss(.50, .66, cd2);
-    float thick = ss(.5, .8, cd), shade = sat((cd2 - cd) * 6. + .5);
+    c *= 1. - .5 * ss(.40, .62, cd2);
+    float thick = ss(.45, .95, cd), shade = sat((cd2 - cd) * 5. + .5);
 #else
-    float thick = ss(.5, .8, cd), shade = .5;
+    float thick = ss(.45, .95, cd), shade = .5;
 #endif
     vec3 cc = (E * (.50 + .24 * thick) * (1.12 - .5 * shade) + A * .55) * mix(vec3(1.), vec3(.93, .96, 1.), thick);
     c = mix(c, cc, cl * (.55 + .45 * thick));
@@ -134,7 +139,7 @@ void main() {
     pl = vec4(c, 1.) * uSp.x;
   }
   // the air's veil over the game's own sea while the planet has not taken over yet
-  float hv = hz * uSpace * .9;
+  float hv = hz * uSp.z * .9;
   vec4 inn = pl + (1. - pl.a) * vec4(hazeC * hv, hv);
   fragColor = mix(o, inn, edge);
   // ---- the silver veil: thin bright wisps at the very top of the air (31 km), the last thing between the duck

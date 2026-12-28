@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { G } from '../../core/shaderlib.js';
-import { O as TO } from '../terrain.js';
 import { layout, makeMap, terrainTile, makeUniforms, createFrame, EARTH_W } from './common.js';
 import { createBackdrop } from './backdrop.js';
 import { createStars } from './stars.js';
@@ -8,10 +7,15 @@ import { createBodies } from './bodies.js';
 import { createRocks } from './rocks.js';
 import { createDust } from './dust.js';
 import { createGlow } from './glow.js';
+import { createGround, radiusAt, hollowAt } from './surface.js';
 
 const sstep = (a, b, x) => { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
 const wrapE = (v) => v - EARTH_W * Math.floor((v + EARTH_W * 0.5) / EARTH_W);   // into one period of the Earth, around 0
-export const Y0 = 20;   // in a world's frame the ground under the duck is at y = Y0 (well clear of the game's sea level, 0)
+const EARTH_R = 600000;   // the Earth's radius once its curve is full (main.js: uCurve = 1 / (2 * 600 km) above 12 km)
+// In a world's frame the ball's ground under the duck is at y = Y0, and y - Y0 is the height above it. Y0 is well
+// above the game's sea level (0): the deepest hollow (150 m, on the Cheese Moon) stays far above it.
+export const Y0 = 256;
+const DEEP = 131072;      // far from everything, the game's height is brought down by whole steps of this (metres)
 
 export function createSpace(ctx) {
   const { Q, scene } = ctx;
@@ -19,10 +23,10 @@ export function createSpace(ctx) {
   const group = new THREE.Group(); group.visible = false; scene.add(group);
   const L = layout(), U = makeUniforms(L), F = createFrame();
   U.uMap.value = makeMap();
-  // spheres the duck bounces off, in the game's coordinates: the moons and the giant, then the boulders and the
+  // spheres the duck bounces off, in the game's coordinates: the worlds and the giant, then the boulders and the
   // nearest ring rocks (rocks.js)
-  const big3 = [L.moon, L.moon2, L.giant];
-  const bodies = big3.map((B) => ({ x: B.c.x, y: B.c.y, z: B.c.z, r: B.r }));
+  const balls = [...L.worlds, L.giant];
+  const bodies = balls.map((B) => ({ x: B.c.x, y: B.c.y, z: B.c.z, r: B.r }));
   const backdrop = createBackdrop(ctx, U, terrainTile(Q.tier > 1 ? 1 : 4));
   const stars = createStars(ctx, U, L);
   const big = createBodies(ctx, U, L);
@@ -31,7 +35,7 @@ export function createSpace(ctx) {
   const glow = createGlow(ctx, U, L);
   group.add(backdrop.mesh, stars.mesh, ...big.meshes, ...rocks.meshes, dust.mesh, glow.mesh);
 
-  const goal = L.goal.clone();   // where the star floats, in the game's coordinates (this object is moved in place)
+  const goal = L.goal.clone();   // where the star waits, in the game's coordinates (this object is moved in place)
   const dbg = { cover: -1, small: -1, off: false };   // tests: force the planet's cross-fade and the small islands (0..1; -1 = by altitude); off hides space
   let beacon = 0.4, heat = 0, warm = 1;
   const camU = new THREE.Vector3(), pU = new THREE.Vector3(), homeU = new THREE.Vector3(), v = new THREE.Vector3(), v2 = new THREE.Vector3();
@@ -39,29 +43,43 @@ export function createSpace(ctx) {
   // what is handed to warp() and warped(): never used as scratch elsewhere (the game may keep reading them)
   const wq = new THREE.Quaternion(), wt = new THREE.Vector3();
 
-  // ---- the worlds the duck can land on: balls, in the universe's coordinates
+  // ---- the worlds the duck can land on (common.js, layout): balls with hollows, in the universe's coordinates
   // g: gravity next to the Earth's (the jump); air: 0 = none (wings find nothing to push on; stars from the ground)
-  const world = (id, name, B, g, body) => {
-    const wd = { id, name, c: B.c, r: B.r, g, air: 0, body, hIn: Math.min(Math.max(B.r, 6000), 120000), alt: 1e9 };
+  const worlds = L.worlds.map((B, i) => {
+    const wd = { id: B.id, name: B.name, c: B.c, r: B.r, g: B.g, air: 0, lat: B.lat, look: B.look, body: bodies[i], hIn: Math.min(Math.max(B.r, 16000), 120000), alt: 1e9, cg: B.c.clone() };   // hIn: the game's coordinates become this world's below that height (16 km at least: the game needs the room to slow the duck down)
     wd.hOut = wd.hIn * 1.25;
-    // the ground as the game's flat-world code wants it: height at (x, z), slopes left in terrain.js's O
-    wd.ground = (x, z) => { const r = wd.r, s2 = r * r - x * x - z * z, s = Math.sqrt(s2 > 1 ? s2 : 1); TO[0] = Y0 + s - r; TO[1] = -x / s; TO[2] = -z / s; TO[3] = 1; TO[4] = 0; return TO[0]; };
+    // the ground as the game's flat-world code wants it: the height at (x, z), slopes left in terrain.js's O
+    wd.ground = createGround(wd, F, THREE.Vector3);
     return wd;
-  };
-  const worlds = [world('moon', 'Ring Moon', L.moon, 0.3, bodies[0]), world('moon2', 'Red Moon', L.moon2, 0.2, bodies[1])];
+  });
   let cur = null;
 
-  // ---- places worth an arrow: home, then every world, found or not (the game draws the arrows and saves them)
+  // ---- places worth an arrow: home, then every world and the giant, found or not (the game draws the arrows
+  // and saves which are found)
   const place = (id, name, kind, u, r) => ({ id, name, kind, pos: new THREE.Vector3(), r, found: false, u });
-  const places = [place('home', 'Home', 'home', null, 3000), place('moon', 'Ring Moon', 'moon', L.moon.c, L.moon.r),
-    place('moon2', 'Red Moon', 'moon', L.moon2.c, L.moon2.r), place('giant', 'Ringed Giant', 'giant', L.giant.c, L.giant.r)];
+  const places = [place('home', 'Home', 'home', null, 3000), ...L.worlds.map((B) => place(B.id, B.name, B.r >= 100000 ? 'planet' : 'moon', B.c, B.r)),
+    place('giant', 'Ringed Giant', 'giant', L.giant.c, L.giant.r)];
   places[0].found = true;
-  // the reactor's spot: on the ringed moon's ground, on its sunlit side that faces home
-  const reactorU = L.moon.c.clone().multiplyScalar(-1).normalize().addScaledVector(L.ring.n, 0.4).normalize().multiplyScalar(L.moon.r + 1.5).add(L.moon.c);
+  // the reactor's spot: on the ringed moon's ground, on its side that faces home
+  const reactorU = L.moon.c.clone().multiplyScalar(-1).normalize().addScaledVector(L.ring.n, 0.4).normalize();
+  reactorU.multiplyScalar(radiusAt(reactorU.x, reactorU.y, reactorU.z, L.moon.r, L.worlds[0].lat) + 1.5).add(L.moon.c);   // on the ground, be it the floor of a hollow
   const spots = { reactor: reactorU.clone() };
+  // the star (what makes the duck a giant) waits on the Ring Moon too, 6 m above the floor of the big hollow
+  // nearest the point that faces home: to take it the duck has to come down on another world
+  const starU = new THREE.Vector3();
+  { const wd = L.worlds[0], n = L.moon.c.clone().multiplyScalar(-1).normalize(), e1 = new THREE.Vector3(n.z, 0, -n.x).normalize(), e2 = new THREE.Vector3().crossVectors(n, e1);
+    let bd = 1e30;
+    for (let i = -8; i <= 8; i++) for (let j = -8; j <= 8; j++) {
+      v.copy(n).multiplyScalar(wd.r).addScaledVector(e1, i * 200).addScaledVector(e2, j * 200).normalize();
+      const H = hollowAt(v.x, v.y, v.z, wd.r, wd.lat, 0); if (!H) continue;
+      const d = Math.hypot(H.mx - n.x, H.my - n.y, H.mz - n.z) * wd.r;
+      if (d < bd && H.a > 60) { bd = d; starU.set(H.mx, H.my, H.mz); }
+    }
+    if (bd > 1e29) starU.copy(n);
+    starU.multiplyScalar(radiusAt(starU.x, starU.y, starU.z, wd.r, wd.lat) + 6).add(wd.c); }
 
   const api = {
-    group, update, goal, bodies, warped, travel, world: null, earthAlt: 0, clearance: 1e9, places, spots, worlds,
+    group, update, goal, goalWorld: 'moon', bodies, warped, travel, world: null, earthAlt: 0, clearance: 1e9, places, spots, worlds,
     onFound: null,
     setFound(ids) { for (const p of places) if (ids && ids.includes(p.id)) p.found = true; },
     // the game wrapped the duck round its periodic Earth: everything here moves with it
@@ -76,9 +94,10 @@ export function createSpace(ctx) {
 
   // what the game reads, in its coordinates of this instant
   function handOver() {
-    for (let i = 0; i < 3; i++) { const b = bodies[i]; F.toGame(hv.copy(big3[i].c)); b.x = hv.x; b.y = hv.y; b.z = hv.z; b.r = big3[i].r; }
+    for (let i = 0; i < balls.length; i++) { const b = bodies[i]; F.toGame(hv.copy(balls[i].c)); b.x = hv.x; b.y = hv.y; b.z = hv.z; b.r = balls[i].r; }
+    for (const wd of worlds) wd.cg.set(wd.body.x, wd.body.y, wd.body.z);
     if (cur) { cur.body.r = 0; cur.body.y = -1e9; }   // the world the duck is at is the ground, not a sphere to bounce off
-    F.toGame(goal.copy(L.goal));
+    F.toGame(goal.copy(starU));
     F.toGame(spots.reactor.copy(reactorU));
     for (const p of places) {
       if (p.u) F.toGame(p.pos.copy(p.u));
@@ -106,31 +125,44 @@ export function createSpace(ctx) {
     api.earthAlt = pU.y;
     let best = null, bd = 1e30;
     for (const wd of worlds) { const d = pU.distanceTo(wd.c) - wd.r; wd.alt = d; if (d < bd) { bd = d; best = wd; } }
-    const dg = pU.distanceTo(L.giant.c) - L.giant.r;
-    api.clearance = Math.max(0, Math.min(bd, dg, cur ? 1e30 : pU.y));
+    api.clearance = Math.max(0, Math.min(bd, pU.distanceTo(L.giant.c) - L.giant.r, pU.y));
     if (warp) {
-      if (!cur) {
-        if (best && bd < best.hIn) { cur = best; api.world = best; rebase(best, P, warp); }
-      } else if (cur.alt > cur.hOut) {
+      if (bd < best.hIn && best !== cur && (!cur || bd < cur.alt)) { cur = best; api.world = best; rebase(best, P, warp); }   // coming close to a world (from space, or from another world)
+      else if (cur && cur.alt > cur.hOut) {
         // back to the Earth's frame: the universe's axes, x and z inside one period of the Earth
         wq.copy(F.qi); wt.copy(F.t).applyQuaternion(wq).multiplyScalar(-1);
         wt.x += wrapE(pU.x) - pU.x; wt.z += wrapE(pU.z) - pU.z;
         cur = null; api.world = null; warp(wq, wt);
-      } else {
-        const lim = 0.006 * (cur.r + cur.alt);
+      } else if (cur) {
+        const lim = Math.max(0.006 * (cur.r + cur.alt), 1.5);
         if (P.pos.x * P.pos.x + P.pos.z * P.pos.z > lim * lim) rebase(cur, P, warp);
+      } else if (!F.turned && (P.pos.y > 240000 || (F.t.y < -1 && P.pos.y < 90000))) {
+        // Far from everything: the game's height is kept between 90 and 240 km, by whole steps (the picture does
+        // not change). The game's numbers stay small enough for single precision, and its own rules for "high
+        // up" still hold. The true height above the Earth is space.earthAlt.
+        const ty = -DEEP * Math.max(0, Math.floor((pU.y - 100000) / DEEP));
+        if (Math.abs(ty - F.t.y) > 1) warp(wq.identity(), wt.set(0, ty - F.t.y, 0));
       }
     }
     handOver();
-    // found: the duck has come within a radius of its ground
+    // found: the duck has come within a radius of its ground (a small world: within 3 km)
     for (let i = 1; i < places.length; i++) {
       const p = places[i]; if (p.found) continue;
-      if (pU.distanceTo(p.u) - p.r < p.r) { p.found = true; if (api.onFound) api.onFound(p); }
+      if (pU.distanceTo(p.u) - p.r < Math.max(p.r, 3000)) { p.found = true; if (api.onFound) api.onFound(p); }
     }
   }
 
   function update(dt, camera, P, env) {
-    F.toUniverse(camU.copy(camera.position));
+    // The game wraps the duck round its periodic Earth after it has set the camera: on that frame the camera is
+    // still where it was, a whole number of periods away from its own place (P.cam.pos, which the game did move).
+    // Space is seen from where the camera belongs (what is drawn here only takes the camera's turn from its
+    // matrix); without this every wrap flashed the moons and the giant 65 km out of place for one frame.
+    camU.copy(camera.position);
+    if (P.cam && P.cam.pos) {
+      const ex = P.cam.pos.x - camU.x, ez = P.cam.pos.z - camU.z, kx = Math.round(ex / EARTH_W), kz = Math.round(ez / EARTH_W);
+      if ((kx || kz) && Math.abs(ex - kx * EARTH_W) < 4 && Math.abs(ez - kz * EARTH_W) < 4) { camU.x += kx * EARTH_W; camU.z += kz * EARTH_W; }
+    }
+    F.toUniverse(camU);
     const ak = camU.y / 1000;     // the camera's height above the Earth's ground, km
     // The very first frame (drawn behind the loading screen) draws everything once, whatever the altitude: the
     // GPU builds a shader's pipeline at its first draw, and that must not happen in the middle of the climb.
@@ -145,7 +177,7 @@ export function createSpace(ctx) {
     U.uSp2.value.set(dbg.small >= 0 ? dbg.small : 1 - sstep(180, 420, ak), beacon, 0, 0);
     // home, as seen from the camera. The game's Earth repeats every EARTH_W metres: the nearest home is the one,
     // and it fades out before the next one would take over (the game's arrow still points to it).
-    if (env.home && !cur) F.toUniverse(homeU.copy(env.home));
+    if (env.home && !F.turned) F.toUniverse(homeU.copy(env.home));
     { const dx = wrapE(homeU.x - camU.x), dz = wrapE(homeU.z - camU.z);
       U.uHome.value.set(dx, 0, dz, 1 - sstep(26000, 31500, Math.max(Math.abs(dx), Math.abs(dz)))); }
     // seen from the camera, worked out here in double precision
@@ -153,13 +185,20 @@ export function createSpace(ctx) {
     U.uUcam.value.copy(camU);
     U.uEcam.value.set(wrapE(camU.x), 0, wrapE(camU.z));
     U.uFine.value.set(camU.x - 512 * Math.round(camU.x / 512), camU.y - 512 * Math.round(camU.y / 512), camU.z - 512 * Math.round(camU.z / 512));
-    const RE = 0.5 / G.uCurve.value, ke = RE / (RE + Math.max(camU.y, 0));
+    // the Earth's ball, as the game bends its own sea and islands (uCurve, set from the camera's height); by a
+    // moon the game's coordinates are the moon's, and the Earth is its full self
+    const RE = F.turned || G.uCurve.value < 1e-9 ? EARTH_R : 0.5 / G.uCurve.value, ke = RE / (RE + Math.max(camU.y, 0));
     F.dirToGame(v.set(0, -1, 0)); U.uEarth.value.set(v.x, v.y, v.z, ke);
     U.uBall.value.set(RE / 1000, ak, 0, 0);
     U.uLim.value = camera.far * 0.92;
     U.uVel.value.copy(P.vel);
     big.update(F, camU);
-    const ang = rocks.update(camera, P, time, camU);
+    // the world nearest the camera: its shadow falls on the stones on its ground, which are made of it
+    let nw = null, nd = 1e30;
+    for (const wd of worlds) { const d = camU.distanceTo(wd.c) - wd.r; if (d < nd) { nd = d; nw = wd; } }
+    F.dirToGame(v.copy(nw.c).sub(camU)); U.uNear.value.set(v.x, v.y, v.z, nw.r);
+    { const k = nw.look.stoneTint || nw.look.tint; U.uStone.value.set(k[0] * 0.92, k[1] * 0.92, k[2] * 0.92, 0); }
+    const ang = rocks.update(camera, P, time, camU, nd < 2000 ? nw : null);
     big.ringU.uTurn.value.set(Math.cos(ang), Math.sin(ang));
     // the dive home through the top of the air heats the dust into sparks
     F.dirToUniverse(v.copy(P.vel));
@@ -169,6 +208,7 @@ export function createSpace(ctx) {
     glow.update(time, F, camU, camU.y, beacon, cover);
     if (warming) { rocks.warm(); dust.mesh.visible = true; }
   }
+  handOver();   // places, spots and spheres are right from the start, before the game ever moves its coordinates
   const loadMs = performance.now() - t0;
   return api;
 }

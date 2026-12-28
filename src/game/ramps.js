@@ -6,10 +6,10 @@ import { sin, cos, min, max, abs, pow, floor, hypot, ihash, clamp, sstep, atan2,
 
 const CELL = WORLD / 128, SIDE = 4, PERIOD = CELL * SIDE, NS = SIDE * SIDE, NP = WORLD / PERIOD; // 16 slots that wrap around the boat: always there within 1 km
 // the ramp: length, width, height of the lip, how it curves up (1 = a flat plank)
-const L = 14, W = 8, LIP = 3, EXP = 1.75, KEEL = 0.36, LIPV = LIP * EXP / L; // KEEL: the hull rides this much over the planks
+const L = 14, W = 8, LIP = 3, EXP = 1.65, KEEL = 0.36, LIPV = LIP * EXP / L; // KEEL: the hull rides this much over the planks
 const STEP = 0.8, MAXV = 27, G24 = 24;
 // the swell: height, metres from crest to foot ahead and behind, half length of the crest, how far and how long it travels
-const SH = 2.2, FRONT = 14, BACK = 22, HALF = 85, BOW = 1 / 900, RUN = 340, LIFE = 38;
+const SH = 3, FRONT = 18, BACK = 27, HALF = 85, BOW = 1 / 900, RUN = 340, LIFE = 38;
 
 const OUT = /* glsl */`layout(location = 0) out highp vec4 fragColor;`;
 const V_RAMP = /* glsl */`
@@ -22,7 +22,7 @@ void main() {
   vec3 p = position, n = normal;               // x across, y up, z along the way up
   if (aC.w > 1.5 && aC.w < 2.5) {              // the pennants stream and flap
     float a = abs(p.x) - ${(W / 2).toFixed(2)}, f = sin(uTime * 7. - a * 3.2 + iR.x) * .16 * a;
-    p.z += f; n = normalize(vec3(-.5 * cos(uTime * 7. - a * 3.2 + iR.x), 0., 1.));
+    p.x -= sign(p.x) * a * .3; p.z += f + a * .75; n = normalize(vec3(-.5 * cos(uTime * 7. - a * 3.2 + iR.x) - sign(p.x) * .9, 0., 1.)); // slanting, so that no side sees both edge on
   }
   p *= iR.w; if (aC.w < 2.5 || aC.w > 3.5) p.y += iR.y;
   vec3 d = vec3(iD.x, 0., iD.y), r = vec3(-iD.y, 0., iD.x), w = vec3(iR.x, 0., iR.z) + r * p.x + d * p.z; w.y = p.y;
@@ -81,15 +81,18 @@ void main() {
   vec3 n = normalize(vN * vec3(1.6, 1., 1.6) + vec3(-s.x * .5, 0., -s.y * .5));
   vec3 R = reflect(V, n); R.y = abs(R.y) + .02; R = normalize(R);
   float F = .025 + .975 * pow(1. - max(dot(-V, n), 0.), 5.), gl = max(dot(R, uSun), 0.), h = vL.z;
-  // the body of the wave: deep blue at the foot, green where the light comes through the thin crest
-  vec3 body = mix(seaDeep(V) * .8, vec3(.05, .46, .46) * 1.5, ss(.25, 1., h) * .75);
-  vec3 c = mix(body, skyCol(R) * .85, F) + vec3(1., .93, .8) * pow(gl, 300.) * 8.;
+  // the body of the wave: its standing face is darker than the flat sea around it (it mirrors less sky), and turns
+  // green where the light comes through the thin crest
+  float face = ss(.02, .22, length(vN.xz));
+  vec3 body = mix(mix(seaDeep(V) * .8, vec3(.012, .20, .33), face), vec3(.05, .62, .56), ss(.45, 1., h) * .8);
+  vec3 c = mix(body, skyCol(R) * .85, F * (1. - .55 * face)) + vec3(1., .93, .8) * pow(gl, 300.) * 8.;
   // foam: a broken line along the crest, spilling down the front, and streaks left on the back
   float m = texture(uDetailTex, vWp.xz * .11).b * .55 + texture(uDetailTex, vWp.zx * .37 + .3).b * .45;
-  float line = ss(-2.2, -.2, vL.y) * ss(5.5, .3, vL.y), back = ss(-15., -1., vL.y) * ss(.5, -1., vL.y) * .34;
-  float k = max(line, back) * ss(.35, .8, h), f = ss(.80 - .62 * k, .95 - .50 * k, m) * sat(k * 3.);
+  float fing = texture(uDetailTex, vec2(vL.x * .045, vL.y * .006 + .3)).b;   // it spills in fingers, longer here, shorter there
+  float line = ss(-1.6, -.2, vL.y) * ss(2. + 9. * fing, .4, vL.y), back = ss(-17., -1., vL.y) * ss(.5, -1., vL.y) * .30;
+  float k = max(line * .8, back) * ss(.3, .7, h), f = ss(.80 - .62 * k, .95 - .50 * k, m) * sat(k * 3.);
   c = mix(c, vec3(.86, .95, 1.) * 1.9, f);
-  float al = max(ss(.0, .45, h) * .88, f);
+  float al = max(ss(.0, .22, h) * .93, f);
   if (al < .004) discard;
   fragColor = vec4(min(applyMedium(c, vWp), vec3(40.)), al);
 }`;
@@ -122,9 +125,9 @@ function rampGeometry() {
   for (const s of [-1, 1]) for (const z of [-2.6, 1.6, 5.4]) drum(s * (h + 0.35), z, 0.5, 1.1, TEAL);
   // two tall poles at the lip, a long pennant on each: what is seen from far away
   for (const s of [-1, 1]) {
-    const x = s * (h + 0.1), z = L / 2 - 0.3, r = 0.1, T = LIP + 6.4;
+    const x = s * (h + 0.1), z = L / 2 - 0.3, r = 0.13, T = LIP + 8.5;
     for (let i = 0; i < 5; i++) { const a = i / 5 * TAU, b = (i + 1) / 5 * TAU, m = (a + b) / 2; quad([x + cos(a) * r, 0, z + sin(a) * r], [x + cos(b) * r, 0, z + sin(b) * r], [x + cos(b) * r, T, z + sin(b) * r], [x + cos(a) * r, T, z + sin(a) * r], [cos(m), 0, sin(m)], CREAM, 1); }
-    for (let i = 0; i < 6; i++) { const a = i / 6, b = (i + 1) / 6, X = (t) => x + s * 3.6 * t, y = T - 0.95, e = (t) => 0.9 * (1 - t); quad([X(a), y + e(a), z], [X(b), y + e(b), z], [X(b), y - e(b), z], [X(a), y - e(a), z], [0, 0, 1], FLAG, 2); }
+    for (let i = 0; i < 6; i++) { const a = i / 6, b = (i + 1) / 6, X = (t) => x + s * 5.4 * t, y = T - 1.5, e = (t) => 1.45 * (1 - t); quad([X(a), y + e(a), z], [X(b), y + e(b), z], [X(b), y - e(b), z], [X(a), y - e(a), z], [0, 0, 1], FLAG, 2); }
   }
   { // foam on the water all round
     const y = 0.05, o = 1.5, a = h, b = L / 2, A = h + o, B = L / 2 + o, F = (q) => quad(...q.map(([x, z]) => [x, y, z]), [0, 1, 0], CREAM, 3);
@@ -215,12 +218,12 @@ export function createRamps({ scene, Q, P, clear = [], on = {} }) {
       }
       for (let i = 1; i <= n; i++) { // its walls: from the side and from behind the boat is turned along them, never through
         const k = i / n, sk = s0 + (s1 - s0) * k, lk = l0 + (l1 - l0) * k;
-        if (sk <= -L / 2 || sk >= L / 2 + 1.7 || abs(lk) >= W / 2 + 0.9) continue;
+        if (sk <= -L / 2 || sk >= L / 2 + 1.7 || abs(lk) >= W / 2 + 1.5) continue;
         if (base >= r.y + plank(sk / L + 0.5) - STEP) continue; // low enough to climb, or it is over it
         // the edge it has come through (how deep, against each), and the way along that edge
-        const side = lk < 0 ? -1 : 1, back = (L / 2 + 1.7 - sk) < (W / 2 + 0.9 - abs(lk));
+        const side = lk < 0 ? -1 : 1, back = (L / 2 + 1.7 - sk) < (W / 2 + 1.5 - abs(lk));
         const nx = back ? r.dx : -r.dz * side, nz = back ? r.dz : r.dx * side;
-        if (back) { s = L / 2 + 1.71; l = lk; } else { l = (W / 2 + 0.91) * side; s = sk; }
+        if (back) { s = L / 2 + 1.71; l = lk; } else { l = (W / 2 + 1.51) * side; s = sk; }
         pos.x = r.x + r.dx * s - r.dz * l; pos.z = r.z + r.dz * s + r.dx * l;
         let tx = -nz, tz = nx, along = tx * sin(P.yaw) - tz * cos(P.yaw);
         if (abs(along) < 0.15) along = back ? (-r.dz * tx + r.dx * tz) * side : -(r.dx * tx + r.dz * tz); // square on: round the nearer corner, or down to the foot
@@ -238,15 +241,16 @@ export function createRamps({ scene, Q, P, clear = [], on = {} }) {
     }
     P.swell = w; P.water = surf; st.on = ramp && (onWater || pos.y <= FLOAT + surf + 0.3) && !st.free ? ramp : null;
     st.late = max(0, st.late - dt);
-    const hop = P.boostHeld ? 10.5 : 8.5, crest = sstep(0.55, 0.92, w / SH) * 5;
+    const hop = P.boostHeld ? 10.5 : 8.5, crest = sstep(0.55, 0.92, w / SH) * 5, kick = hop + crest;
     if (ramp && st.on) P.pop = min(MAXV, (vel.x * r.dx + vel.z * r.dz) * LIPV) + 1.5;   // a hop on the ramp is the ramp's launch, and a little more
-    else if (onWater && crest > 0) st.pop = P.pop = hop + crest;                         // a hop on the crest: the wave throws the boat up
+    else if (onWater && crest > 0) st.pop = P.pop = kick;                         // a hop on the crest: the wave throws the boat up
     else if (st.late > 0) P.pop = st.pop;                                                // ... and just after it, when the crest has already left the keel
-    if (st.free || !onWater) return false;
-    if (surf === 0 && was === 0) { vel.y = min(vel.y, 0) === st.vy ? 0 : vel.y; st.vy = 0; return false; }
+    if (st.free || !onWater || (vel.y < 0 && vel.y !== st.vy)) { st.vy = 0; return false; }   // in the air, or about to land
+    if (surf === 0 && was === 0) { if (vel.y === st.vy) vel.y = 0; st.vy = 0; return false; }  // flat water: the boat's own rules
+    if (was - surf > 0.5) { vel.y = clamp(vel.y, 0.01, 5); st.vy = 0; st.free = true; return false; } // off the side of a ramp: it falls
     const v = ramp ? slopeV : clamp((surf - was) / dt, -14, 20), y1 = FLOAT + surf;
     if (!ramp && vel.y > 0.5) { // the water falls away faster than the boat does: it leaves the crest by itself
-      const c = min(vel.y, 5); if (pos.y + (c - G24 * dt) * dt > y1 + 0.01) { vel.y = c; st.free = true; st.late = 0.22; if (crest > 0) st.pop = hop + crest; P.pop = st.pop; return false; }
+      const c = min(vel.y, 5); if (pos.y + (c - G24 * dt) * dt > y1 + 0.01) { vel.y = c; st.free = true; st.late = 0.22; st.vy = 0; st.pop = P.pop = kick; return false; }
     }
     pos.y = pos.y < y1 ? min(y1, pos.y + (max(v, 0) + 9) * dt) : max(y1, pos.y - (max(-v, 0) + 9) * dt);
     vel.y = st.vy = v; return true;
@@ -255,7 +259,7 @@ export function createRamps({ scene, Q, P, clear = [], on = {} }) {
   const stats = { tris: gR.index.count / 3 * NS + gS.index.count / 3 * NS, calls: 2 };
   // after the player: moves the swells on, and draws what is around the boat
   function update(dt, camera, P_, env) {
-    const show = P.can.boat && P.size < 1.5 && P.pos.y < 400; group.visible = show; if (!show) { st.on = null; return; }
+    const show = P.can.boat && P.size < 1.5 && P.pos.y < 400; group.visible = show; if (P.mode !== 'boat') { P.water = P.swell = P.pop = 0; st.on = null; st.free = false; st.late = 0; } if (!show) return;
     clock += dt; lay(P.pos.x, P.pos.z); roll();
     mS.visible = !(env && env.under);
     let n = 0;

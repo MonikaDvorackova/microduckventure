@@ -15,7 +15,7 @@ out vec2 vUv; out vec2 vL; out vec3 vWp;
 void main() {
   vUv = position.xy; vL = iL;
   vec3 R = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), U = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
-  float s = iL.x < 1. ? iP.w * (.45 + 1.5 * sqrt(iL.x)) : 0.;
+  float s = iL.x < 1. ? iP.w * (.5 + 1.35 * sqrt(iL.x)) : 0.;
   vec3 w = iP.xyz + (R * position.x + U * position.y) * s;
   vWp = w;
   gl_Position = projectionMatrix * viewMatrix * vec4(bend(w), 1.);
@@ -27,11 +27,12 @@ in vec2 vUv; in vec2 vL; in vec3 vWp;
 void main() {
   float r = length(vUv); if (r > 1. || vL.x >= 1.) discard;
   // a puff with a few holes in it, brighter towards the sun
-  float n = texture(uDetailTex, vUv * .23 + vL.y * 7.).r;
-  float a = ss(1., .25, r) * ss(.0, .08, vL.x) * (1. - vL.x) * (1. - vL.x) * (.55 + .7 * n);
+  float n = texture(uDetailTex, vUv * .11 + vL.y * 7.).a;
+  float a = ss(1., .2, r) * ss(.0, .06, vL.x) * (1. - vL.x) * (1. - vL.x) * ss(.25, .75, n + .35 * (1. - r));
+  a *= ss(1.2, 5., distance(vWp, uCam));   // nothing right on the lens
   vec3 V = normalize(vWp - uCam);
-  vec3 c = vec3(.80, .90, .96) * (.62 + .30 * SUNC * (.5 + .5 * max(uSun.y, 0.))) + SUNC * .5 * pow(max(dot(V, uSun), 0.), 6.);
-  fragColor = vec4(c, min(a * .8, .85));
+  vec3 c = vec3(.88, .95, 1.) * (1.1 + .55 * SUNC * (.5 + .5 * max(uSun.y, 0.))) + SUNC * .8 * pow(max(dot(V, uSun), 0.), 6.);
+  fragColor = vec4(c, min(a * .75, .7));
 }`;
 
 export function createSpray({ scene, Q }) {
@@ -53,7 +54,8 @@ export function createSpray({ scene, Q }) {
     const S = P.size, h = P.pos.y, sp = hypot(P.vel.x, P.vel.z), flying = P.mode === 'fly' || P.mode === 'jet';
     // how much: low over open water, and fast
     let k = 0;
-    if (flying && h > 0 && h < 13 * S && sp > 22 && terrain(P.pos.x, P.pos.z) < -1.5) k = (1 - h / (13 * S)) * min(1, (sp - 22) / 60);
+    const top = 13 * S ** 0.6;
+    if (flying && h > 0 && h < top && sp > 18 && terrain(P.pos.x, P.pos.z) < -1.5) k = (1 - h / top) ** 0.7 * min(1, (sp - 18) / 45);
     st.amount = k;
     if (k > 0) {
       acc += dt * k * N * 1.25;
@@ -61,17 +63,19 @@ export function createSpray({ scene, Q }) {
       while (acc >= 1) {
         acc -= 1;
         const i = next; next = (next + 1) % N;
-        const side = rnd() < 0.5 ? -1 : 1, back = rnd() * sp * dt, o = i * 6, out = (3 + 7 * rnd()) * sc;
-        a[o] = P.pos.x - fx * back + rx * side * 0.5 * S; a[o + 1] = 0.15 * sc; a[o + 2] = P.pos.z - fz * back + rz * side * 0.5 * S;
-        a[o + 3] = (0.7 + 0.9 * rnd()) * sc * (0.7 + 0.5 * k); a[o + 4] = 0; a[o + 5] = rnd();
-        vel[i * 3] = rx * side * out + P.vel.x * 0.22; vel[i * 3 + 1] = (3.5 + 6 * rnd()) * sc * (0.6 + 0.6 * k); vel[i * 3 + 2] = rz * side * out + P.vel.z * 0.22;
-        life[i] = 0.75 + 0.6 * rnd();
+        const side = rnd() < 0.5 ? -1 : 1, back = (rnd() - 0.3) * sp * dt, o = i * 6, out = (2 + 5 * rnd()) * sc, lat = (0.5 + 0.8 * rnd()) * S;
+        a[o] = P.pos.x - fx * back + rx * side * lat; a[o + 1] = 0.15 * sc; a[o + 2] = P.pos.z - fz * back + rz * side * lat;
+        a[o + 3] = (0.16 + 0.3 * rnd()) * sc * (0.8 + 0.5 * k); a[o + 4] = 0; a[o + 5] = rnd();
+        // thrown up and out, and carried along with the duck (it falls behind slowly, past the lens on both sides)
+        const keep = 0.95 - 0.05 * rnd();
+        vel[i * 3] = rx * side * out + P.vel.x * keep; vel[i * 3 + 1] = (3.5 + 6 * rnd()) * sc * (0.6 + 0.6 * k); vel[i * 3 + 2] = rz * side * out + P.vel.z * keep;
+        life[i] = 0.55 + 0.5 * rnd();
       }
       live = N;
     } else acc = 0;
     if (!live) { mesh.visible = false; return; }
     mesh.visible = true; live = 0;
-    const g = 13 * S ** 0.3, drag = Math.exp(-1.6 * dt);
+    const g = 13 * S ** 0.3, drag = Math.exp(-0.7 * dt);
     for (let i = 0; i < N; i++) {
       const o = i * 6; if (a[o + 4] >= 1) continue;
       a[o + 4] += dt / life[i]; if (a[o + 4] >= 1) { a[o + 4] = 1; continue; }

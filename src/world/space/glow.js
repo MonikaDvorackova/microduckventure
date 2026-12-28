@@ -44,7 +44,7 @@ void main() {
     // pillar: brightest at its foot, with light running up it
     I = exp(-u * u * 7.) * pow(1. - v, 1.6) * (.65 + .35 * sin(v * 36. - uTime * 3.)) * ss(0., .01, v);
     I += exp(-u * u * 90.) * (1. - v) * 2.5;
-  } else I = (1. - u * u) * ss(0., .08, v) * ss(1., .92, v) * ss(.6, 1., uSpace);
+  } else I = (1. - u * u) * ss(0., .08, v) * ss(1., .92, v) * ss(.6, 1., uSp.z);
   fragColor = vec4(min(col * I * uSp.w, vec3(30.)), 0.);
 }`;
 
@@ -88,7 +88,7 @@ export function createGlow(ctx, U, L) {
       a[o + 8] = c.col[0] * 1.4; a[o + 9] = c.col[1] * 1.4; a[o + 10] = c.col[2] * 1.4; a[o + 11] = 0.1 + 0.27 * i;
     }
     // home's pillar, standing on the ball under the camera where home is (uHome: home from the camera, on the ground)
-    const o = 36, h = U.uHome.value, R = 0.5 / G.uCurve.value, dx = h.x, dz = h.z, d2 = dx * dx + dz * dz;
+    const o = 36, h = U.uHome.value, R = U.uBall.value.x * 1000, dx = h.x, dz = h.z, d2 = dx * dx + dz * dz;
     const k = camY > 0 && d2 < R * R * 0.9 ? beacon * cover * h.w : 0, drop = k ? R - Math.sqrt(R * R - d2) : 0, len = 26 * KM;
     const nx = dx / R, nz = dz / R, ny = (R - drop) / R, y0 = -drop - camY;
     F.dirToGame(p.set(dx, y0, dz)); F.dirToGame(d.set(dx + nx * len, y0 + ny * len, dz + nz * len));

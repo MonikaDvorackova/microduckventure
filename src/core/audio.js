@@ -17,6 +17,7 @@ const FADE = 0.2;        // time constant of the medium cross-fade (95 % done af
 const ROOM = 0.35;       // ambience level in the petting room
 const MAX_VOICES = 64;   // throwaway sources alive at once; one-shots beyond that are dropped
 const NOTES = [0, 2, 5, 7, 9, 12, 14, 17, 19]; // D major pentatonic, in semitones above A4
+const TUNE = [293.66, 329.63, 392, 440, 523.25, 587.33, 659.26, 783.99, 880]; // C major pentatonic, D4 to A5: the key of the ring notes
 const ARP = [587.33, 659.26, 739.99, 880, 987.77, 1174.66]; // D5 E5 F#5 A5 B5 D6
 
 // own random stream: playing a sound must not shift the shared one that builds the world
@@ -28,6 +29,9 @@ const rnd = () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 const rr = (a, b) => a + (b - a) * rnd();
+// the tune draws from a stream of its own, so the water's random events stay exactly what they were
+let seedT = 0x7D0C4;
+const rt = (a, b) => { seedT = (Math.imul(seedT, 1664525) + 1013904223) | 0; return a + (b - a) * ((seedT >>> 0) / 4294967296); };
 const num = (x, d) => (Number.isFinite(x) ? x : d);
 
 function buildGraph(ac, ambience) {
@@ -69,14 +73,12 @@ function buildGraph(ac, ambience) {
   loop(brown, 0.63, BQ('bandpass', 420, 0.5, wave), rushF); lfo(0.09, 0.3, wave.gain); lfo(0.151, 0.25, wave.gain);
   chord([73.42, 110, 164.81, 246.94, 369.99], 0.022, 0.003, G(1, W.d, G(1.5, W.w)));
 
-  // ---- air: wind (two bands, gusting) and a brighter pad
-  const wind = G(0, A.d), gust = G(1, wind), windF = BQ('bandpass', 500, 0.6, gust);
-  loop(white, 0.8, windF); lfo(0.13, 0.22, gust.gain); lfo(0.31, 0.13, gust.gain);
-  const hiss = G(0, A.d); loop(white, 1.13, BQ('highpass', 2600, 0.5, hiss));
-  chord([146.83, 293.66, 440, 587.33, 659.26, 880], 0.017, 0.0024, G(1, A.d, G(1.8, A.w)));
+  const wind = G(0, A.d), gust = G(1, wind), windF = BQ('bandpass', 280, 0.6, BQ('lowpass', 900, 0.5, gust));
+  loop(brown, 0.83, windF); lfo(0.07, 0.17, gust.gain); lfo(0.17, 0.12, gust.gain); lfo(0.11, 50, windF.frequency);
+  const pad = G(0.7, A.d, G(1.2, A.w)); chord([65.41, 130.81, 196, 261.63, 329.63, 392], 0.013, 0.002, pad); lfo(0.043, 0.3, pad.gain);
 
   // ---- space: deep slow drone and a faint radio-like shimmer
-  const deep = G(1, S.d, G(0.6, S.w)); chord([36.71, 55, 73.42, 110.0], 0.05, 0.009, deep); lfo(0.05, 0.3, deep.gain);
+  const deep = G(0.5, S.d, G(0.6, S.w)); chord([36.71, 55, 73.42, 110.0], 0.05, 0.009, deep); lfo(0.05, 0.15, deep.gain);
   const radio = G(0.03, S.d, G(0.8, S.w)); loop(white, 0.37, BQ('bandpass', 2300, 14, radio)); lfo(0.23, 0.02, radio.gain); lfo(3.7, 0.012, radio.gain);
 
   // ---- speed: whoosh and sub follow boost, the roar belongs to the jet
@@ -84,12 +86,15 @@ function buildGraph(ac, ambience) {
   const sub = G(0, amb), subF = N(OscillatorNode, { frequency: 38 }, sub);
   const sub2 = N(OscillatorNode, { frequency: 76 }, G(0.3, sub)); // an octave up, so small speakers have something to play
   const roar = G(0, amb), flut = G(1, roar), roarF = BQ('lowpass', 300, 0.8, flut);
-  loop(brown, 1.7, roarF); lfo(6.3, 0.16, flut.gain); lfo(0.83, 0.14, flut.gain); lfo(10.7, 0.08, flut.gain);
+  loop(brown, 1.7, roarF); lfo(6.3, 0.06, flut.gain); lfo(0.83, 0.1, flut.gain); lfo(10.7, 0.03, flut.gain);
 
   // ---- pooled voices for the random events: oscillator -> envelope -> pan -> dry + reverb
   const pool = (n, b, dry, send, type) => Array.from({ length: n }, () => { const p = N(StereoPannerNode, {}, G(dry, b.d), G(send, b.w)), g = G(0, p); return { p, g, o: N(OscillatorNode, { type }, g) }; });
   const bub = pool(4, W, 1, 0.12), chime = pool(3, W, 1, 1.2), whale = pool(2, W, 1, 2, 'triangle');
   const gull = pool(4, A, 0.35, 1.6, 'triangle'), ping = pool(4, S, 0.5, 3);
+  // the tune's voices: a sine with a little octave and twelfth, like a soft music box
+  const tune = pool(8, A, 1, 0.7), soft = new PeriodicWave(ac, { real: [0, 0, 0, 0], imag: [0, 1, 0.14, 0.04] });
+  for (const v of tune) v.o.setPeriodicWave(soft);
   // one note: pitch glides f0 -> f1 over dur, level rises to vol in att then dies away
   const play = (vs, t, f0, f1, dur, vol, att, pan = rr(-0.7, 0.7)) => {
     const v = vs.shift(), f = v.o.frequency, g = v.g.gain; vs.push(v);
@@ -100,11 +105,36 @@ function buildGraph(ac, ambience) {
 
   // ---- 10 Hz update
   const T0 = ac.currentTime;
-  const next = { bub: T0 + 1.5, chime: T0 + 5, whale: T0 + 12, gull: T0 + 3, ping: T0 + 2 };
-  let last = T0, heat = 0;
+  const next = { bub: T0 + 1.5, chime: T0 + 5, whale: T0 + 12, gull: T0 + 3, ping: T0 + 2, tune: T0 + 1.5 };
+  let last = T0, heat = 0, held = 99, wasB = 0;
   const to = (param, value, tau) => param.setTargetAtTime(value, ac.currentTime, tau);
   // true when the event is due; while its medium is away the event is pushed back, so nothing piles up
   const due = (k, on, t) => { if (!on) { next[k] = max(next[k], t + rr(0.6, 2.5)); return false; } return t > next[k]; };
+
+  // ---- the tune: phrases of 3 to 6 notes, in pairs. The first of a pair ends on E or G (open), the second takes its
+  // rhythm again and comes home to C. A phrase is built backwards from its last note, mostly by neighbouring steps.
+  let phrase = [], beats = [], answer = false, panT = 0;
+  const compose = () => {
+    if (!answer) { beats = []; for (let n = 3 + (rt(0, 4) | 0); n--;) beats.push([1, 1, 1, 1.5, 2][rt(0, 5) | 0]); }
+    let i = answer ? 4 : [1, 2, 2, 6][rt(0, 4) | 0], dir = rt(0, 1) < 0.5 ? 1 : -1;
+    phrase = beats.map((b, n) => {
+      const note = { f: TUNE[i], b, end: n === 0 };
+      if (rt(0, 1) < 0.35) dir = -dir;
+      const d = rt(0, 1) < 0.85 ? 1 : 2; if (i + dir * d < 0 || i + dir * d > 8) dir = -dir; i += dir * d;
+      return note;
+    }).reverse();
+    panT = rt(-0.35, 0.35);
+  };
+  // one note at a time, so it stops at once when the duck dives or enters the room; notes are placed up to 0.2 s ahead
+  const sing = (on, now, k) => {
+    if (!on) { phrase = []; answer = false; next.tune = max(next.tune, now + 1.5); return; }
+    if (next.tune > now + 0.2) return;
+    if (!phrase.length) compose();
+    const n = phrase.shift(), at = max(next.tune, now + 0.05), beat = 0.52 - 0.14 * k;
+    play(tune, at, n.f, n.f, n.end ? 3.4 : 2.6, rt(0.04, 0.05) * (n.end ? 0.85 : 1), 0.02, panT + rt(-0.1, 0.1));
+    if (!n.end) next.tune = at + n.b * beat;
+    else { next.tune = at + 0.8 + (answer ? rt(3.5, 6) : rt(2, 3.2)) * (1 - 0.2 * k); next.tune = max(next.tune, at + 2.8); answer = !answer; }
+  };
 
   const update = (s) => {
     const now = ac.currentTime, t = now + 0.05, dt = min(now - last, 0.5); last = now;
@@ -118,22 +148,26 @@ function buildGraph(ac, ambience) {
     // speed, 0..1 of the top speed of the medium: quiet at cruise, big at boost
     const k = sat(v / (water ? 45 : air ? 160 : 3000));
     const push = pow(k, water ? 1.7 : air ? 1.5 : 0.8);
-    to(rush.gain, live ? push * (water ? 1.35 : air ? 0.55 : 0.3) : 0, 0.22);
-    to(rushF.frequency, water ? 220 + v * 14 : air ? 260 + k * 900 : 110 + k * 380, 0.22);
-    // wind: always a breeze, brighter and louder with speed
-    to(wind.gain, 0.13 + 0.3 * push, 0.22); to(windF.frequency, 380 + 1900 * k, 0.25); to(hiss.gain, 0.002 + 0.05 * push * k, 0.25);
-    // boost: the whoosh keeps climbing for about 3 s while the boost is held
+    // out of the water a boost is an onset that settles: `fresh` is 1 when Shift goes down, 0.06 two seconds later
+    held = boost > wasB + 0.1 ? 0 : held + dt; wasB = boost;
+    const fresh = exp(-held / 0.7);
+    to(rush.gain, live ? push * (water ? 1.1 : air ? 0.07 + 0.37 * fresh : 0.1 + 0.2 * fresh) : 0, 0.22);
+    to(rushF.frequency, water ? 220 + v * 14 : air ? 170 + 50 * k + 280 * fresh : 110 + k * 380, 0.22);
+    // wind: always a breeze, a little fuller and lower with speed, to leave the tune its room
+    to(wind.gain, 0.2 + 0.12 * push, 0.4); to(windF.frequency, 250 - 60 * k, 0.4);
+    // boost under water: the whoosh keeps climbing for about 3 s while the boost is held
     heat += (boost - heat) * (1 - exp(-dt / (boost > heat ? 1.1 : 0.35)));
     const b = live ? boost : 0, thin = space ? 0.45 : 1;
-    to(whoosh.gain, 0.2 * b * thin * (0.6 + 0.4 * heat), b > 0 ? 0.12 : 0.25);
-    to(whooshF.frequency, 260 + 700 * boost + (water ? 900 : 2100) * heat, 0.18);
-    to(sub.gain, 0.2 * b * (0.5 + 0.5 * heat), b > 0 ? 0.18 : 0.3);
-    to(subF.frequency, 38 + 14 * heat, 0.25); to(sub2.frequency, 76 + 28 * heat, 0.25);
-    to(roar.gain, jet ? 0.07 + 0.85 * boost : 0, 0.18); to(roarF.frequency, 180 + 620 * boost, 0.25);
+    to(whoosh.gain, water ? 0.16 * b * (0.6 + 0.4 * heat) : b * thin * (0.004 + 0.14 * fresh), b > 0 ? 0.12 : 0.25);
+    to(whooshF.frequency, water ? 260 + 700 * boost + 900 * heat : 380 + 700 * fresh, 0.18);
+    const low = water ? heat : fresh; // the sub's pitch: rises under water, sinks back elsewhere
+    to(sub.gain, water ? 0.17 * b * (0.5 + 0.5 * heat) : b * (0.03 + 0.13 * fresh), b > 0 ? 0.18 : 0.3);
+    to(subF.frequency, 38 + 14 * low, 0.25); to(sub2.frequency, 76 + 28 * low, 0.25);
+    to(roar.gain, jet ? 0.04 + boost * (0.12 + 0.4 * fresh) : 0, 0.18); to(roarF.frequency, 160 + boost * (100 + 400 * fresh), 0.25);
 
     // the sea surface: heard from below (as the original) and, fading with altitude, from above
     const near = clamp(1 - depth / 30, 0, 1); to(washW.gain, 0.25 + 0.55 * near * near, 0.5);
-    to(washA.gain, 0.08 + 0.45 * exp(-max(0, -depth) / 45), 0.5);
+    to(washA.gain, 0.05 + 0.27 * exp(-max(0, -depth) / 45), 0.5);
 
     if (due('bub', water && live, t)) { // a burst of 1-6 bubbles: short rising blips, smaller bubbles higher and shorter
       let tt = t;
@@ -146,10 +180,11 @@ function buildGraph(ac, ambience) {
       for (let n = 2 + rnd() * 2 | 0; n--;) { const f = rr(170, 380), d = rr(1.6, 3.2); play(whale, tt, f, f * rr(0.6, 1.7), d, 0.08, d * 0.4); tt += d * 0.8; }
       next.whale = tt + rr(20, 50);
     }
-    if (due('gull', air && live, t)) { // a far bird: 2-4 falling cries from one direction, each a little lower and softer
-      let tt = t, f = rr(1250, 1750), a = rr(0.025, 0.045); const pan = rr(-0.8, 0.8);
+    sing(air && live, now, k);
+    if (due('gull', air && live && depth > -400, t)) { // a far bird: 2-4 falling cries from one direction, each a little lower and softer
+      let tt = t, f = rr(1250, 1750), a = rr(0.012, 0.022); const pan = rr(-0.8, 0.8);
       for (let n = 2 + rnd() * 3 | 0; n--;) { const d = rr(0.2, 0.34); play(gull, tt, f, f * rr(0.58, 0.72), d, a, 0.04, pan); tt += d + rr(0.03, 0.12); f *= 0.95; a *= 0.85; }
-      next.gull = tt + rr(6, 18);
+      next.gull = tt + rr(20, 50);
     }
     if (due('ping', space && live, t)) { const f = 880 * pow(2, NOTES[rnd() * 9 | 0] / 12); play(ping, t, f, f * 0.998, 4, rr(0.02, 0.04), 0.008); next.ping = t + rr(2.5, 8); }
   };
@@ -192,12 +227,16 @@ function buildGraph(ac, ambience) {
       burst(t + 0.02, 'bandpass', 320, 4200, 1.1, 0.6, 0.34, 0.22, 0.1);
       tone(t + 0.02, 'triangle', 110, 440, 0.5, 0.1, 0.16);
     },
-    pickup(t) {
-      ARP.forEach((f, i) => {
+    // (shift, in semitones: under water the jingle is in D, as the chimes there; out of the water in C, the key of the
+    // rings and of the air's tune: main.js passes -2)
+    pickup(t, shift = 0) {
+      const key = pow(2, (+shift || 0) / 12);
+      ARP.forEach((f0, i) => {
+        const f = f0 * key;
         const at = t + i * 0.085, end = i === ARP.length - 1, d = end ? 1.05 : 0.5;
         tone(at, 'sine', f, f, d, 0.19, 0.005, 0.7); tone(at, 'sine', f * 2, f * 2, d * 0.6, 0.07, 0.004, 0.5); tone(at, 'triangle', f * 3, f * 3, d * 0.25, 0.025, 0.003);
       });
-      tone(t + 0.425, 'sine', 293.66, 293.66, 1, 0.1, 0.02, 0.4);
+      tone(t + 0.425, 'sine', 293.66 * key, 293.66 * key, 1, 0.1, 0.02, 0.4);
     },
     splash(t, strength = 1) {
       const s = sat(num(strength, 1)), a = 0.25 + 0.75 * s;
@@ -210,17 +249,44 @@ function buildGraph(ac, ambience) {
     step(t, strength = 1) {
       const a = 0.2 + 0.8 * sat(num(strength, 1)), p = rr(0.9, 1.12);
       tone(t, 'sine', 120 * p, 55 * p, 0.12, 0.3 * a, 0.004);
-      burst(t, 'lowpass', 900 * p, 260, 0.6, 0.1, 0.17 * a, 0.006);
+      burst(t, 'lowpass', 900 * p, 260, 0.6, 0.1, 0.28 * a, 0.006);
       burst(t + 0.025, 'bandpass', 1900 * p, 1200, 0.8, 0.09, 0.035 * a, 0.02); // grains of sand
     },
     quack(t, pitch = 1, mood = 0) {
       const p = clamp(num(pitch, 1), 0.4, 2.5), m = clamp(num(mood, 0), -1, 1), f = 430 * p * rr(0.98, 1.02), up = max(m, 0), low = max(-m, 0);
       const open = clamp(pow(p, 0.35), 0.75, 1.4), d1 = 0.1 + 0.05 * low, d2 = 0.15 - 0.02 * up + 0.16 * low;
-      syllable(t, f * 1.18, f * mix(0.92, 0.8, low), d1, 0.42, open);
-      syllable(t + d1 + 0.035 + 0.04 * low, f * (1.12 + 0.3 * up - 0.2 * low), f * (0.72 + 0.28 * up - 0.18 * low), d2, 0.5 - 0.12 * low, open * (1 + 0.1 * up - 0.12 * low));
-      if (m > 0.4) syllable(t + d1 + d2 + 0.065, f * 1.35, f * 1.62, 0.07, 0.3 * m, open * 1.12); // happy: a little flick up at the end
+      syllable(t, f * 1.18, f * mix(0.92, 0.8, low), d1, 0.9, open);
+      syllable(t + d1 + 0.035 + 0.04 * low, f * (1.12 + 0.3 * up - 0.2 * low), f * (0.72 + 0.28 * up - 0.18 * low), d2, 1.05 - 0.2 * low, open * (1 + 0.1 * up - 0.12 * low));
+      if (m > 0.4) syllable(t + d1 + d2 + 0.065, f * 1.35, f * 1.62, 0.07, 0.65 * m, open * 1.12); // happy: a little flick up at the end
     },
-    chirp(t) { tone(t, 'sine', 980, 1500, 0.07, 0.2, 0.004, 0.12); tone(t + 0.075, 'sine', 1320, 2100, 0.09, 0.2, 0.004, 0.2); },
+    chirp(t) { tone(t, 'sine', 980, 1500, 0.07, 0.28, 0.004, 0.12); tone(t + 0.075, 'sine', 1320, 2100, 0.09, 0.28, 0.004, 0.2); },
+    // a ring threaded: one bell note of a rising scale (f in Hz), brighter in the air
+    ring(t, f = 523.25, air = 0) {
+      const p = clamp(num(f, 523.25), 200, 4200);
+      tone(t, 'sine', p, p, 0.55, 0.2, 0.004, 0.6); tone(t, 'sine', p * 2.01, p * 2.01, 0.3, 0.07, 0.003, 0.4); tone(t, 'triangle', p * 3.02, p * 3.02, 0.12, 0.03, 0.002);
+      burst(t, 'bandpass', air ? 5200 : 2600, air ? 9000 : 5200, 1.2, 0.14, 0.05, 0.004, 0.1);
+    },
+    // a whole trail threaded: the scale runs up and rings out
+    trail(t) {
+      [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98].forEach((f, i) => { const at = t + i * 0.055; tone(at, 'sine', f, f, i === 5 ? 1.1 : 0.4, 0.15, 0.004, 0.7); tone(at, 'sine', f * 2, f * 2, 0.25, 0.04, 0.003, 0.4); });
+      burst(t + 0.3, 'highpass', 6000, 9000, 0.6, 0.7, 0.04, 0.05, 0.3);
+    },
+    // a giant foot flattens something: a soft thump, a squeak of air, a clatter for a crowd of things
+    squash(t, n = 1) {
+      const k = clamp(num(n, 1), 1, 6);
+      tone(t, 'sine', 95, 38, 0.3, 0.55, 0.004); burst(t, 'lowpass', 700, 160, 0.7, 0.16, 0.4, 0.004);
+      tone(t + 0.03, 'triangle', 620, 190, 0.16, 0.16, 0.006, 0.1);
+      for (let i = 1; i < k; i++) { const at = t + 0.05 + i * rr(0.03, 0.06), f = rr(240, 520); tone(at, 'triangle', f, f * 0.55, 0.09, 0.07, 0.004); }
+    },
+    // ...and it springs back: a rubbery boing that wobbles out
+    boing(t, n = 1) {
+      const k = clamp(num(n, 1), 1, 5);
+      for (let i = 0; i < k; i++) {
+        const at = t + i * rr(0.09, 0.22), f = rr(170, 260) * (1 + 0.12 * i);
+        tone(at, 'sine', f, f * 2.1, 0.11, 0.2, 0.006, 0.15); tone(at + 0.1, 'sine', f * 2.1, f * 1.5, 0.3, 0.14, 0.01, 0.25);
+        tone(at + 0.1, 'triangle', f * 4.2, f * 3, 0.12, 0.03, 0.005);
+      }
+    },
     door(t) { for (const [i, f] of [440, 587.33].entries()) { const at = t + i * 0.17; tone(at, 'sine', f, f, 0.9, 0.2, 0.012, 0.7); tone(at, 'sine', f * 2.01, f * 2.01, 0.45, 0.05, 0.008, 0.4); } },
   };
   return { out, master, update, shots, full: () => voices > MAX_VOICES };
@@ -264,7 +330,7 @@ export function createAudio(getState, { contextFactory, ambience = 1 } = {}) {
   };
   // one-shots: silent before start(), on a hidden page, or when the browser keeps the context suspended
   // (except in the second after a gesture, when it is about to run), so sounds never pile up
-  for (const name of ['boostKick', 'pickup', 'splash', 'step', 'quack', 'chirp', 'door']) {
+  for (const name of ['boostKick', 'pickup', 'splash', 'step', 'quack', 'chirp', 'door', 'squash', 'boing', 'ring', 'trail']) {
     api[name] = (...args) => {
       if (!g || g.full()) return;
       if (!offline() && (hidden() || (ac.state !== 'running' && performance.now() - asked > 1000))) return;
