@@ -224,7 +224,8 @@ async function boot() {
   // ---- ducklings (src/game/ducklings.js): one tiny Microduck behind the duck for each part found
   // (var and function: applyParts, above, has already run once)
   var ducklings = createDucklings({ scene, duck, look: lookShop });
-  function showDucklings() { ducklings?.setCount(['palms', 'boat', 'wings', 'jet', 'giant'].filter((k) => save.got[k]).length); }
+  const KIDS = new URLSearchParams(location.search).has('ducklings');
+  function showDucklings() { ducklings?.setCount(KIDS ? ['palms', 'boat', 'wings', 'jet', 'giant'].filter((k) => save.got[k]).length : 0); }
   showDucklings();
   if (PIT) gems.put('pressure', { x: PIT.x, z: PIT.z, y: terrain(PIT.x, PIT.z) + 1.8, zone: 330, beamH: 200, mag: 9 });
   { const b = quest.spots.boat, j = quest.spots.jet, L = hypot(j.x - b.x, j.z - b.z) || 1, r = ramps.near(b.x - (j.x - b.x) / L * 1100, b.z - (j.z - b.z) / L * 1100);
@@ -244,7 +245,7 @@ async function boot() {
   setTimeout(findSummit, 2500);
   if (space.spots) {
     const volcW = (space.worlds || []).find((w) => w.id === (space.volcanoWorld || 'ember')), vc = new THREE.Vector3(), vu = new THREE.Vector3();
-    gems.track('energy', () => space.spots.volcano || null, { lift: 2.4, zone: 4200, beamH: 420, mag: 20, r: 4,
+    gems.track('energy', () => space.spots.volcano || null, { lift: 2.4, zone: 4200, beamH: 1600, mag: 20, r: 4,
       upv: volcW && space.toLocal ? () => { space.toLocal(vc.copy(volcW.c)); return vu.copy(space.spots.volcano).sub(vc).normalize(); } : null });
     // for the compass: the train on the Cheese Moon (Time), the black hole (Mass)
     const train = (space.vehicles || []).find((v) => v.rail), trainW = train && (space.worlds || []).find((w) => w.id === train.world), tc = new THREE.Vector3();
@@ -757,7 +758,8 @@ async function boot() {
       hudT = 0;
       const g = qs.goal;
       const tip = g && g.far && P.mode !== 'jet' && P.mode !== 'drive' && P.pos.y < 12000 && !away ? (touchUI() ? ' · hold BOOST and climb' : ' · hold Shift and climb')
-        : g && g.id === 'home' && (P.mode === 'fly' || P.mode === 'jet') && qs.dist < 4000 ? (touchUI() ? ' · STOP close to the ground to land' : ' · Space close to the ground to land') : '';
+        : g && g.id === 'home' && (P.mode === 'fly' || P.mode === 'jet') && qs.dist < 4000 ? (touchUI() ? ' · STOP close to the ground to land' : ' · Space close to the ground to land')
+        : g && g.id === 'home' && P.mode === 'walk' && qs.dist > 400 ? (touchUI() ? ' · hold BOOST to run' : ' · hold Shift to run') : '';
       const t = g ? `${g.hint}${tip} · <b>${qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000).toLocaleString('en-US') + ' km'}</b>` : P.size > 1.5 ? 'You found everything · <b>giant</b>' : 'You found everything · <b>tiny</b>';
       if (t !== goalText) { goalText = t; goal.innerHTML = t; }
       const gearOk = !menu && P.mode === 'jet' && P.pos.y > 12000;
