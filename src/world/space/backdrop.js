@@ -121,6 +121,24 @@ void main() {
   float hv = hz * uSpace * .9;
   vec4 inn = pl + (1. - pl.a) * vec4(hazeC * hv, hv);
   fragColor = mix(o, inn, edge);
+  // ---- the silver veil: thin bright wisps at the very top of the air (31 km), the last thing between the duck
+  // and space. It rushes up, the duck bursts through it, and it is left behind as a sheen over the planet.
+  float vis = ss(13., 21., hk) * ss(78., 42., hk);
+  if (vis > 0.) {
+    const float HV = 31.;
+    float RV = R + HV, bb = H * rd.y, dv = bb * bb - H * H + RV * RV;
+    float below = step(hk, HV), tv = dv > 0. ? -bb + sqrt(dv) * (below * 2. - 1.) : -1.;
+    if (tv > 0.) {
+      vec2 wv = uCam.xz * .001 + rd.xz * tv;                // that place of the veil, km in the flat world
+      float cosi = abs(H * rd.y + tv) / RV;                 // how squarely the ray meets the sheet
+      // long streaks (about 6 km across, 25 km long) with fine ripples in them, thicker in some places than others
+      float big = texture(uMap, wv * .004 + .3).r, f1 = texture(uMap, (M1 * wv) * vec2(.02, .005)).a;
+      float f2 = texture(uMap, (M1 * wv) * vec2(.09, .02) + f1 * .12).b;
+      float dn = (.35 + .65 * ss(.30, .66, big)) * (.08 + 2.2 * f1 * f1 * f2) + .04;
+      float I = dn * min(1. / max(cosi, .1), 6.) * exp(-tv / 240.) * vis * mix(.45, 1., below) * (1. - edge * below);
+      fragColor.rgb += vec3(.50, .78, 1.) * I * .34 * (.3 + .7 * ss(-.2, .4, uSun.y));
+    }
+  }
   fragColor.rgb = min(max(fragColor.rgb, vec3(0.)), vec3(40.));
 }`;
 
