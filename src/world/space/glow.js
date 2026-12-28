@@ -5,7 +5,7 @@ import { duckStars, DUCK_OUTLINE } from './stars.js';
 
 const VERT = /* glsl */`
 ${GLSL_COMMON}${SPACE_GLSL}
-in vec4 iA;   // start, half width there (kind 2: a direction in the sky)
+in vec4 iA;   // start as seen from the camera, half width there (kind 2: a direction in the universe's sky)
 in vec4 iB;   // end, half width there
 in vec4 iC;   // colour, kind (0 comet, 1 pillar, 2 a line among the stars) + a random number
 out vec2 vUv; flat out vec4 vC; flat out vec3 vK;
@@ -15,11 +15,11 @@ void main() {
   if (iC.w >= 2.) {
     // among the stars: as far as can be drawn, a pixel and a half wide
     float D = uLim * .8, px = 3. * D / (projectionMatrix[1][1] * uRes.y);
-    a = uCam + a * D; b = uCam + b * D; wa = px; wb = px;
-  } else { float d = distance(a, uCam); k = squeeze(d) / d; }
+    a = qrot(uFQ, a) * D; b = qrot(uFQ, b) * D; wa = px; wb = px;
+  } else { float d = length(a); k = squeeze(d) / d; }
   vec3 p = mix(a, b, q.y), ax = b - a;
-  vec3 wp = p + normalize(cross(ax, p - uCam) + vec3(1e-6)) * ((q.x * 2. - 1.) * mix(wa, wb, q.y));
-  vec4 c = projectionMatrix * viewMatrix * vec4(uCam + (wp - uCam) * k, 1.);
+  vec3 wp = p + normalize(cross(ax, p) + vec3(1e-6)) * ((q.x * 2. - 1.) * mix(wa, wb, q.y));
+  vec4 c = projectionMatrix * vec4(mat3(viewMatrix) * (wp * k), 1.);
   c.z = min(c.z, c.w * .999999);
   gl_Position = c;
   vUv = q; vC = iC; vK = vec3(length(ax) / max(wa, 1.) * 2., wb / max(wa, 1.) * 2., fract(iC.w));
@@ -72,24 +72,27 @@ export function createGlow(ctx, U, L) {
     { c: L.at(-500, 520, 300), e1: L.at(300, -60, 500), e2: L.at(380, 120, -260), w: 0.0030, ph: 2.1, hw: 8 * KM, len: 520 * KM, col: [1, 0.9, 0.75] },
     { c: L.at(300, 800, -900), e1: L.at(-500, 100, 300), e2: L.at(200, -150, 500), w: 0.0022, ph: 4.4, hw: 11 * KM, len: 700 * KM, col: [0.8, 1, 0.95] },
   ];
-  const p = new THREE.Vector3(), v = new THREE.Vector3(), d = new THREE.Vector3();
-  function update(time, camera, beacon, cover) {
+  const p = new THREE.Vector3(), v = new THREE.Vector3(), d = new THREE.Vector3(), SU = new THREE.Vector3();
+  // F: the frame, camU: the camera in the universe, camY: its height above the Earth's ground (0 hides the pillar)
+  function update(time, F, camU, camY, beacon, cover) {
+    F.dirToUniverse(SU.copy(S));                             // the sun, in the universe's axes
     for (let i = 0; i < 3; i++) {
       const c = comets[i], t = time * c.w + c.ph, o = i * 12, cs = Math.cos(t), sn = Math.sin(t);
-      p.copy(c.c).addScaledVector(c.e1, cs).addScaledVector(c.e2, sn);
+      p.copy(c.c).addScaledVector(c.e1, cs).addScaledVector(c.e2, sn).sub(camU);
       v.set(0, 0, 0).addScaledVector(c.e1, -sn).addScaledVector(c.e2, cs).normalize();
-      d.copy(S).multiplyScalar(-1).addScaledVector(v, -0.35).normalize();          // away from the sun, trailing a little
+      d.copy(SU).multiplyScalar(-1).addScaledVector(v, -0.35).normalize();         // away from the sun, trailing a little
+      F.dirToGame(p); F.dirToGame(d);                        // as seen from the camera, in the game's axes
       const back = c.len * 0.03 / 0.97;
       a[o] = p.x - d.x * back; a[o + 1] = p.y - d.y * back; a[o + 2] = p.z - d.z * back; a[o + 3] = c.hw * 2;
       a[o + 4] = p.x + d.x * c.len; a[o + 5] = p.y + d.y * c.len; a[o + 6] = p.z + d.z * c.len; a[o + 7] = c.len * 0.15;
       a[o + 8] = c.col[0] * 1.4; a[o + 9] = c.col[1] * 1.4; a[o + 10] = c.col[2] * 1.4; a[o + 11] = 0.1 + 0.27 * i;
     }
-    // home's pillar, standing on the ball under the camera where home is
-    const o = 36, h = U.uHome.value, R = 0.5 / G.uCurve.value, dx = h.x - camera.position.x, dz = h.z - camera.position.z, d2 = dx * dx + dz * dz;
-    const k = d2 < R * R * 0.9 ? beacon * cover : 0, drop = k ? R - Math.sqrt(R * R - d2) : 0, len = 26 * KM;
-    const nx = dx / R, nz = dz / R, ny = (R - drop) / R;
-    a[o] = h.x; a[o + 1] = -drop; a[o + 2] = h.z; a[o + 3] = 0.9 * KM;
-    a[o + 4] = h.x + nx * len; a[o + 5] = -drop + ny * len; a[o + 6] = h.z + nz * len; a[o + 7] = 0.25 * KM;
+    // home's pillar, standing on the ball under the camera where home is (uHome: home from the camera, on the ground)
+    const o = 36, h = U.uHome.value, R = 0.5 / G.uCurve.value, dx = h.x, dz = h.z, d2 = dx * dx + dz * dz;
+    const k = camY > 0 && d2 < R * R * 0.9 ? beacon * cover * h.w : 0, drop = k ? R - Math.sqrt(R * R - d2) : 0, len = 26 * KM;
+    const nx = dx / R, nz = dz / R, ny = (R - drop) / R, y0 = -drop - camY;
+    a[o] = dx; a[o + 1] = y0; a[o + 2] = dz; a[o + 3] = 0.9 * KM;
+    a[o + 4] = dx + nx * len; a[o + 5] = y0 + ny * len; a[o + 6] = dz + nz * len; a[o + 7] = 0.25 * KM;
     a[o + 8] = 0.5 * k; a[o + 9] = 1.0 * k; a[o + 10] = 0.42 * k; a[o + 11] = 1.5;
     buf.needsUpdate = true;
   }

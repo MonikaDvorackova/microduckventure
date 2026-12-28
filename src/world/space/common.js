@@ -68,16 +68,39 @@ export function terrainTile(aniso) {
   return t;
 }
 
+// ---------------------------------------------------------------- the frame
+// The universe has its own coordinates, fixed at load (the Earth's frame as it was then, without bounds, kept in
+// double precision here). The game's coordinates can be moved and turned under it at any time: the game wraps
+// the duck round its periodic Earth, and re-bases itself on a planet the duck comes close to. `warped(q, t)` is
+// told every such change (game' = q * game + t), so that a universe point u is always at  q * u + t  in the game.
+// Everything in space is then handed to the GPU as seen from the camera (small numbers: nothing trembles far out).
+export function createFrame() {
+  const q = new THREE.Quaternion(), qi = new THREE.Quaternion(), t = new THREE.Vector3();
+  const F = {
+    q, qi, t, rev: 0, turned: false,
+    warped(dq, dt) { q.premultiply(dq).normalize(); t.applyQuaternion(dq).add(dt); qi.copy(q).invert(); F.turned = Math.abs(q.w) < 0.9999999; F.rev++; },
+    toGame(v) { return (F.turned ? v.applyQuaternion(q) : v).add(t); },          // a universe point, in place
+    toUniverse(v) { v.sub(t); return F.turned ? v.applyQuaternion(qi) : v; },    // a game point, in place
+    dirToGame(v) { return F.turned ? v.applyQuaternion(q) : v; },
+    dirToUniverse(v) { return F.turned ? v.applyQuaternion(qi) : v; },
+  };
+  return F;
+}
+
 // ---------------------------------------------------------------- uniforms shared by the space materials
 export function makeUniforms(L) {
   return {
     uMap: { value: null },
     uSp: { value: new THREE.Vector4() },    // x the planet covers the game's sea, y horizon band, z out of the air (stars, sun), w far things show
     uSp2: { value: new THREE.Vector4(1, 0.4, 0, 0) }, // x the game's small islands show, y home beacon, z heat of the dive, w spare
-    uHome: { value: new THREE.Vector3() },  // home: x, z on the ground (y unused)
+    uHome: { value: new THREE.Vector4() },  // home on the ground, from the camera: x, z (metres); w = how much it shows
     uLim: { value: 3e6 },                   // just inside the camera's far plane
     uVel: { value: new THREE.Vector3() },   // the duck's velocity
-    uMoon: { value: new THREE.Vector4(L.moon.c.x, L.moon.c.y, L.moon.c.z, L.moon.r) },
+    uMoon: { value: new THREE.Vector4(L.moon.c.x, L.moon.c.y, L.moon.c.z, L.moon.r) },  // the big moon's centre from the camera, its radius
+    uEarth: { value: new THREE.Vector4(0, -1, 0, 1) },  // towards the Earth's centre, how much of its light reaches here
+    uFQ: { value: new THREE.Vector4(0, 0, 0, 1) },      // the turn from the universe's axes to the game's (a quaternion)
+    uUcam: { value: new THREE.Vector3() },  // the camera in the universe (for wide, slow patterns only)
+    uBall: { value: new THREE.Vector4(600, 0, 0, 0) },  // the ball under the camera: its radius and the camera's height above it (km)
   };
 }
 
@@ -85,21 +108,24 @@ export const SPACE_GLSL = /* glsl */`
 uniform sampler2D uMap;
 uniform vec4 uSp;
 uniform vec4 uSp2;
-uniform vec3 uHome;
+uniform vec4 uHome;
 uniform float uLim;
 uniform vec3 uVel;
 uniform vec4 uMoon;
+uniform vec4 uEarth;
+uniform vec4 uFQ;
+uniform vec3 uUcam;
+uniform vec4 uBall;
 const vec3 SHINE = vec3(.24, .52, .90);       // the light the planet throws back up
 // the planet as the game bends it: radius in km
 float planetR() { return .0005 / max(uCurve, 1e-9); }
-// Light on something floating in space: the sun (sh = 1 where nothing shades it), the planet's blue-green shine
-// from below (weaker the higher it floats), and a little starlight so that nothing is ever a black hole.
-vec3 spaceLight(vec3 p, vec3 n, float sh) {
-  float R = planetR(), k = R / (R + max(p.y, 0.) * .001);
-  float dn = .5 - .5 * n.y;
-  return SUNC * 2.4 * max(dot(n, uSun), 0.) * sh + SHINE * (1.5 * k * k * dn * sqrt(dn)) + vec3(.016, .019, .028);
+// Light on something floating in space: the sun (sh = 1 where nothing shades it), the Earth's blue-green shine
+// from its side of the sky (weaker the further out), and a little starlight so that nothing is ever a black hole.
+vec3 spaceLight(vec3 n, float sh) {
+  float dn = .5 + .5 * dot(n, uEarth.xyz);
+  return SUNC * 2.4 * max(dot(n, uSun), 0.) * sh + SHINE * (1.5 * uEarth.w * uEarth.w * dn * sqrt(dn)) + vec3(.016, .019, .028);
 }
-// the big moon's shadow at p (1 = in the sun)
+// the big moon's shadow at p, a place counted from the camera (1 = in the sun)
 float moonShade(vec3 p) {
   vec3 pc = uMoon.xyz - p; float a = dot(pc, uSun);
   if (a < 0.) return 1.;
@@ -121,8 +147,9 @@ vec3 throughAir(vec3 c, vec3 rd) { return mix(skyDip(rd), c, uSp.w); }
 float squeeze(float d) { float a = .5 * uLim; return d < a ? d : a + .9 * a * (1. - exp(-(d - a) / (.9 * a))); }
 `;
 
-// what a ray-traced body needs to write its own depth (three.js gives fragment shaders viewMatrix only)
+// what a ray-traced body needs to write its own depth (three.js gives fragment shaders viewMatrix only);
+// the place is counted from the camera
 export const DEPTH_GLSL = /* glsl */`
 uniform mat4 projectionMatrix;
-float depthAt(vec3 wp) { vec4 c = projectionMatrix * viewMatrix * vec4(wp, 1.); return clamp(c.z / c.w * .5 + .5, 0., 1.); }
+float depthAt(vec3 rel) { vec4 c = projectionMatrix * vec4(mat3(viewMatrix) * rel, 1.); return clamp(c.z / c.w * .5 + .5, 0., 1.); }
 `;

@@ -6,16 +6,17 @@ import { ringDensity } from './bodies.js';
 
 const VERT = /* glsl */`
 ${GLSL_COMMON}${SPACE_GLSL}
-in vec4 iA, iB, iC;   // centre + radius, how it lies, (seed, kind, tumble speed, spare)
+in vec4 iA, iB, iC;   // centre as seen from the camera + radius, how it lies, (seed, kind, tumble speed, spare)
 out vec3 vWp; out vec3 vN; out vec3 vOp; out vec3 vOn; flat out vec4 vM; flat out vec4 vQ; flat out vec4 vQ2;
 void main() {
   float ang = uTime * iC.z;
   vec3 ax = normalize(vec3(hs(iC.x), hs(iC.x + .31), hs(iC.x + .73)) - .5);
   vec4 qs = vec4(ax * sin(ang * .5), cos(ang * .5));
-  vec3 wp = iA.xyz + qrot(qs, qrot(iB, position)) * iA.w;
-  float d = distance(iA.xyz, uCam), k = squeeze(d) / d;
-  gl_Position = projectionMatrix * viewMatrix * vec4(uCam + (wp - uCam) * k, 1.);
-  vWp = wp; vN = qrot(qs, qrot(iB, normal)); vOp = position; vOn = normal; vM = iC; vQ = iB; vQ2 = qs;
+  // how a rock lies is kept in the universe's axes: uFQ turns it into the game's
+  vec3 wp = iA.xyz + qrot(uFQ, qrot(qs, qrot(iB, position))) * iA.w;
+  float d = length(iA.xyz), k = squeeze(d) / d;
+  gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * (wp * k), 1.);
+  vWp = wp; vN = qrot(uFQ, qrot(qs, qrot(iB, normal))); vOp = position; vOn = normal; vM = iC; vQ = iB; vQ2 = qs;
 }`;
 const FRAG = /* glsl */`
 ${GLSL_COMMON}${SPACE_GLSL}${OUT}
@@ -33,8 +34,8 @@ void main() {
   vec3 tp = vOp * (1.3 + vM.x) + vM.x * 17.;
   vec4 A, B; vec3 ba, bb;
   tri(tp * .30, w, A, ba); tri(tp * 1.3, w, B, bb);
-  vec3 N = normalize(n + qrot(vQ2, qrot(vQ, ba * .9 + bb * .6)) * .8);
-  vec3 v = vWp - uCam; float d = length(v); vec3 rd = v / d;
+  vec3 N = normalize(n + qrot(uFQ, qrot(vQ2, qrot(vQ, ba * .9 + bb * .6))) * .8);
+  vec3 v = vWp; float d = length(v); vec3 rd = v / d;
   int kind = int(vM.y + .5);
   vec3 alb; float gloss = .08, shin = 12.;
   if (kind == 0) alb = mix(vec3(.17, .155, .14), vec3(.44, .37, .30), ss(.3, .7, A.a)) * (.45 + 1.1 * B.b);
@@ -42,7 +43,7 @@ void main() {
   else { alb = mix(vec3(.30, .20, .11), vec3(.62, .45, .22), ss(.35, .65, A.a)) * (.5 + .9 * B.b); gloss = .5; shin = 26.; }
   float ao = .55 + .6 * A.b;
   float sh = moonShade(vWp) * ss(-.25, .2, dot(n, uSun));
-  vec3 c = alb * spaceLight(vWp, N, sh) * ao;
+  vec3 c = alb * spaceLight(N, sh) * ao;
   vec3 Hh = normalize(uSun - rd);
   c += SUNC * 2.4 * sh * gloss * pow(max(dot(N, Hh), 0.), shin) * max(dot(N, uSun), 0.) * 1.5;
   if (kind == 1) c += SHINE * .25 * pow(1. - max(dot(N, -rd), 0.), 3.);   // ice takes the planet's blue at its edges
@@ -75,7 +76,9 @@ function rockGeometry(detail, seed) {
   return g;
 }
 
-export function createRocks({ Q }, U, L, bodies) {
+// Everything here is worked out in the universe's coordinates (double precision); what goes to the GPU is each
+// rock as seen from the camera, in the game's axes. The solid spheres handed to the game are in its coordinates.
+export function createRocks({ Q }, U, L, bodies, F) {
   // High: 2 shapes x 3 levels of detail (6 draw calls). Medium and Low: 1 shape x 2 levels (2 draw calls), so
   // that the whole of space stays within 10 calls there.
   const tier = Q.tier, NV = tier ? 1 : 2;
@@ -129,8 +132,11 @@ export function createRocks({ Q }, U, L, bodies) {
       const b = { x: p.x, y: p.y, z: p.z, r: r * 0.86 }; solid.push(b); bodies.push(b);
     }
   }
+  const tv = new THREE.Vector3();
+  const place = (b, o) => { F.toGame(tv.set(Bd[o], Bd[o + 1], Bd[o + 2])); b.x = tv.x; b.y = tv.y; b.z = tv.z; };
   // Keeps a straight lane free of boulders: any boulder nearer than `rad` to the segment a..b (surface to line)
   // is moved straight out of it. The game calls it when it lays a trail of rings to the star; returns how many moved.
+  // (a and b in the universe's coordinates: index.js turns the game's into them)
   function clearLane(ax, ay, az, bx, by, bz, rad) {
     const dx = bx - ax, dy = by - ay, dz = bz - az, l2 = dx * dx + dy * dy + dz * dz || 1; let moved = 0;
     for (let i = 0; i < NB; i++) {
@@ -141,7 +147,7 @@ export function createRocks({ Q }, U, L, bodies) {
       if (d < 1) { ex = -dz; ey = 0; ez = dx; d = Math.sqrt(ex * ex + ez * ez); if (d < 1e-6) { ex = 1; d = 1; } }   // on the line itself: out sideways
       const k = (rad + r) / d;
       Bd[o] = qx + ex * k; Bd[o + 1] = qy + ey * k; Bd[o + 2] = qz + ez * k;
-      const b = solid[i]; b.x = Bd[o]; b.y = Bd[o + 1]; b.z = Bd[o + 2]; moved++;
+      place(solid[i], o); moved++;
     }
     return moved;
   }
@@ -151,7 +157,8 @@ export function createRocks({ Q }, U, L, bodies) {
   const NK = 12, near = [], nearD = new Float32Array(NK);
   for (let i = 0; i < NK; i++) { const b = { x: 0, y: -1e9, z: 0, r: 0 }; near.push(b); bodies.push(b); }
 
-  let cx = 0, cy = 0, cz = 0, fx = 0, fy = 0, fz = 0, cosH = 0, px = 0, py = 0, pz = 0, shown = 0, tris = 0;
+  let cx = 0, cy = 0, cz = 0, fx = 0, fy = 0, fz = 0, cosH = 0, px = 0, py = 0, pz = 0, shown = 0, tris = 0, rev = 0;
+  let m0 = 1, m1 = 0, m2 = 0, m3 = 0, m4 = 1, m5 = 0, m6 = 0, m7 = 0, m8 = 1;   // the frame's turn, as a matrix
   // one rock into the list of its shape and distance (a full list hands it down to the coarser one)
   function put(src, o, x, y, z, rad) {
     const dx = x - cx, dy = y - cy, dz = z - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -163,14 +170,23 @@ export function createRocks({ Q }, U, L, bodies) {
     while (l < NL && Lv[l].n >= Lv[l].cap) l++;
     if (l >= NL) return;
     const T = Lv[l], a = T.a, k = T.n++ * 12;
-    a[k] = x; a[k + 1] = y; a[k + 2] = z; a[k + 3] = rad;
+    // as seen from the camera, in the game's axes
+    a[k] = m0 * dx + m1 * dy + m2 * dz; a[k + 1] = m3 * dx + m4 * dy + m5 * dz; a[k + 2] = m6 * dx + m7 * dy + m8 * dz; a[k + 3] = rad;
     for (let j = 4; j < 12; j++) a[k + j] = src[o + j];
   }
   const mc = L.moon.c, u = R.u, v = R.v, nn = R.n;
-  function update(camera, P, time) {
+  // camU: the camera in the universe
+  function update(camera, P, time, camU) {
     const e = camera.matrixWorld.elements;
-    cx = camera.position.x; cy = camera.position.y; cz = camera.position.z; fx = -e[8]; fy = -e[9]; fz = -e[10];
-    px = P.pos.x; py = P.pos.y; pz = P.pos.z;
+    cx = camU.x; cy = camU.y; cz = camU.z;
+    F.dirToUniverse(tv.set(-e[8], -e[9], -e[10])); fx = tv.x; fy = tv.y; fz = tv.z;
+    F.toUniverse(tv.copy(P.pos)); px = tv.x; py = tv.y; pz = tv.z;
+    { const q = F.q, x = q.x, y = q.y, z = q.z, w = q.w;
+      m0 = 1 - 2 * (y * y + z * z); m1 = 2 * (x * y - z * w); m2 = 2 * (x * z + y * w);
+      m3 = 2 * (x * y + z * w); m4 = 1 - 2 * (x * x + z * z); m5 = 2 * (y * z - x * w);
+      m6 = 2 * (x * z - y * w); m7 = 2 * (y * z + x * w); m8 = 1 - 2 * (x * x + y * y); }
+    // the game's coordinates have moved: the solid boulders are handed over again
+    if (rev !== F.rev) { rev = F.rev; for (let i = 0; i < NB; i++) place(solid[i], i * 12); }
     const th = Math.tan(camera.fov * Math.PI / 360); cosH = Math.cos(Math.atan(th * Math.hypot(1, camera.aspect)) + 0.05);
     for (const Lv of lists) for (const T of Lv) T.n = 0;
     for (let i = 0; i < NB; i++) { const o = i * 12; put(Bd, o, Bd[o], Bd[o + 1], Bd[o + 2], Bd[o + 3]); }
@@ -201,6 +217,8 @@ export function createRocks({ Q }, U, L, bodies) {
         }
       }
     }
+    // the solid ring rocks, in the game's coordinates
+    for (let j = 0; j < NK; j++) { const b = near[j]; if (b.r > 0) { F.toGame(tv.set(b.x, b.y, b.z)); b.x = tv.x; b.y = tv.y; b.z = tv.z; } }
     shown = 0; tris = 0;
     for (const Lv of lists) for (const T of Lv) {
       T.ig.instanceCount = T.n; T.mesh.visible = T.n > 0; shown += T.n; tris += T.n * T.tris;

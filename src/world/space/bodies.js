@@ -24,14 +24,13 @@ float ringDensity(float r) {
 
 const VERT = /* glsl */`
 ${GLSL_COMMON}${SPACE_GLSL}
-uniform vec4 uBody;     // centre, radius
+uniform vec4 uBody;     // centre as seen from the camera, radius
 uniform mat3 uAxes;     // the hull's half extents along three axes
 out vec3 vRay;
 void main() {
-  vec3 wp = uBody.xyz + uAxes * position;
-  float d = distance(uBody.xyz, uCam), k = squeeze(d) / d;
-  vRay = wp - uCam;
-  vec4 c = projectionMatrix * viewMatrix * vec4(uCam + vRay * k, 1.);
+  vRay = uBody.xyz + uAxes * position;
+  float d = length(uBody.xyz), k = squeeze(d) / d;
+  vec4 c = projectionMatrix * vec4(mat3(viewMatrix) * (vRay * k), 1.);
   c.z = min(c.z, c.w * .999999);   // the pixels write their own depth: the hull must only not be clipped
   gl_Position = c;
 }`;
@@ -71,26 +70,29 @@ in vec3 vRay;
 uniform vec4 uBody;
 uniform vec4 uTint;     // rgb = the ground's colour, w = kind (0 grey with dark seas, 1 rust with frost at the poles)
 void main() {
-  vec3 rd = normalize(vRay), oc = uCam - uBody.xyz;
+  vec3 rd = normalize(vRay), oc = -uBody.xyz;
   float b = dot(oc, rd), r = uBody.w;
   vec3 perp = oc - b * rd; float dp = length(perp);
   float cov = sat(.5 + (r - dp) / max(fwidth(dp), 1e-3));
   if (cov <= 0. || b > 0.) discard;
   float t = max(-b - sqrt(max(r * r - dp * dp, 0.)), 0.);
-  vec3 n = normalize(oc + rd * t), p = uCam + rd * t;
+  vec3 ng = normalize(oc + rd * t);
+  // the ground's pattern is fixed to the body, in the universe's axes, however the game's frame is turned
+  vec4 fq = vec4(-uFQ.xyz, uFQ.w);
+  vec3 n = qrot(fq, ng);
   vec3 w = triW(n);
   float sea = ss(.50, .64, tri(uMap, n * .33 + .17, w).r);
   vec4 cr = craters(n * 3.1 + 7.3) + craters(n * 8.9 + 2.1) * vec4(vec3(.8), .7);
   vec4 dt = tri(uDetailTex, n * 5., w);
   vec3 g = cr.xyz * (1. - .5 * sea) + triBump(n * 5., w) * .5 + triBump(n * 21., w) * .35;
-  vec3 N = normalize(n - (g - n * dot(g, n)) * .85);
+  vec3 N = qrot(uFQ, normalize(n - (g - n * dot(g, n)) * .85));
   vec3 alb = uTint.rgb * (.62 + .55 * dt.b) * (1. + cr.w);
   if (uTint.w < .5) alb = mix(alb, alb * vec3(.42, .44, .50), sea * .85);
   else alb = mix(alb * mix(vec3(1.), vec3(.55, .42, .40), sea), vec3(.82, .86, .92), ss(.72, .86, n.y + (dt.a - .5) * .25));
   // the sun is cut off by the ground's own horizon: no light creeps past the edge of the day side
-  vec3 c = alb * spaceLight(p, N, ss(-.04, .10, dot(n, uSun)));
+  vec3 c = alb * spaceLight(N, ss(-.04, .10, dot(ng, uSun)));
   float dc = length(oc);
-  gl_FragDepth = depthAt(uCam + rd * (t * squeeze(dc) / dc));
+  gl_FragDepth = depthAt(rd * (t * squeeze(dc) / dc));
   fragColor = vec4(min(throughAir(c, rd), vec3(40.)), 1.) * cov;
 }`;
 
@@ -110,7 +112,7 @@ vec4 rings(float r) {
   return vec4(mix(vec3(.78, .64, .46), vec3(.95, .90, .80), n.a) * (.7 + .5 * n2.g), a * .9);
 }
 void main() {
-  vec3 rd = normalize(vRay), oc = uCam - uBody.xyz;
+  vec3 rd = normalize(vRay), oc = -uBody.xyz;
   float b = dot(oc, rd), r = uBody.w, dc = length(oc);
   vec3 perp = oc - b * rd; float dp = length(perp);
   float cov = b > 0. ? 0. : sat(.5 + (r - dp) / max(fwidth(dp), 1e-3));
@@ -130,7 +132,7 @@ void main() {
   if (cov > 0.) {
     vec3 n = normalize(oc + rd * max(ts, 0.));
     float lat = dot(n, uPole);
-    vec3 e1 = normalize(cross(uPole, vec3(.3, .2, .93))), e2 = cross(uPole, e1);
+    vec3 e1 = normalize(cross(uPole, qrot(uFQ, vec3(.3, .2, .93)))), e2 = cross(uPole, e1);
     float lon = atan(dot(n, e2), dot(n, e1)) / TAU + uTime * .0006;
     float lod = clamp(log2(dc / r) - .5, 0., 4.);
     vec4 tb = textureLod(uMap, vec2(lon * 3., lat * 1.4), lod + 1.);
@@ -155,7 +157,7 @@ void main() {
   vec4 o = ringFirst ? vec4(rc * rg.a, rg.a) + (1. - rg.a) * vec4(c, 1.) * cov
                      : vec4(c, 1.) * cov + (1. - cov) * vec4(rc * rg.a, rg.a) * step(0., tr);
   float tt = ringFirst && rg.a > .35 ? tr : (cov > 0. ? max(ts, 0.) : tr);
-  gl_FragDepth = (ringFirst && rg.a <= .35 && cov <= 0.) ? 1. : depthAt(uCam + rd * (tt * squeeze(dc) / dc));
+  gl_FragDepth = (ringFirst && rg.a <= .35 && cov <= 0.) ? 1. : depthAt(rd * (tt * squeeze(dc) / dc));
   fragColor = vec4(min(throughAir(o.rgb / max(o.a, 1e-4), rd), vec3(40.)), 1.) * o.a;
 }`;
 
@@ -171,7 +173,7 @@ uniform vec2 uTurn;     // the ring turns: cos, sin of its angle
 const float T = 1.0;    // half thickness, km
 const mat2 M1 = mat2(.8, .6, -.6, .8), M2 = mat2(.28, .96, -.96, .28);
 void main() {
-  vec3 rd = normalize(vRay), oc = (uCam - uMoon.xyz) * .001;      // km from the moon's centre
+  vec3 rd = normalize(vRay), oc = -uMoon.xyz * .001;              // km from the moon's centre
   vec3 o = vec3(dot(oc, uRingU), dot(oc, uRingV), dot(oc, uRingN)), dd = vec3(dot(rd, uRingU), dot(rd, uRingV), dot(rd, uRingN));
   float iz = 1. / (abs(dd.z) > 1e-5 ? dd.z : 1e-5);
   float ta = (-T - o.z) * iz, tb = (T - o.z) * iz;
@@ -213,23 +215,38 @@ export function createBodies({ Q }, U, L) {
   const over = { depthTest: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation };
   const hull = new THREE.IcosahedronGeometry(1, 0); hull.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
   const box = new THREE.BoxGeometry(2, 2, 2); box.boundingSphere = hull.boundingSphere;
-  const meshes = [];
+  const meshes = [], items = [];
   const add = (geo, mat, order) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = order; meshes.push(m); return m; };
+  // each body keeps its centre in the universe; uBody is that centre as seen from the camera, set every frame
+  const seen = (c, r) => { const u = { value: new THREE.Vector4(0, 0, 0, r) }; items.push({ c, u }); return u; };
   const moon = (B, tint, kind, order) => add(hull, worldMaterial({ vert: VERT, frag: F_MOON, side: THREE.BackSide, ...over, uniforms: { ...U,
-    uBody: { value: new THREE.Vector4(B.c.x, B.c.y, B.c.z, B.r) }, uAxes: { value: new THREE.Matrix3().multiplyScalar(B.r * 1.27) }, uTint: { value: new THREE.Vector4(tint[0], tint[1], tint[2], kind) } } }), order);
-  // the giant's hull: a box around its rings, flat along its axis
-  const Gt = L.giant, ax = new THREE.Vector3().crossVectors(Gt.n, new THREE.Vector3(0, 0, 1)).normalize(), az = new THREE.Vector3().crossVectors(ax, Gt.n);
-  const e = Gt.r * Gt.r1 * 1.02, axes = new THREE.Matrix3().set(ax.x * e, Gt.n.x * Gt.r * 1.02, az.x * e, ax.y * e, Gt.n.y * Gt.r * 1.02, az.y * e, ax.z * e, Gt.n.z * Gt.r * 1.02, az.z * e);
+    uBody: seen(B.c, B.r), uAxes: { value: new THREE.Matrix3().multiplyScalar(B.r * 1.27) }, uTint: { value: new THREE.Vector4(tint[0], tint[1], tint[2], kind) } } }), order);
+  // the giant's hull: a box around its rings, flat along its axis (its axes are set in update: they turn with the frame)
+  const Gt = L.giant, gAxes = new THREE.Matrix3(), gPole = new THREE.Vector3();
   add(box, worldMaterial({ vert: VERT, frag: F_GIANT, side: THREE.BackSide, ...over, uniforms: { ...U,
-    uBody: { value: new THREE.Vector4(Gt.c.x, Gt.c.y, Gt.c.z, Gt.r) }, uAxes: { value: axes }, uPole: { value: Gt.n }, uRings: { value: new THREE.Vector2(Gt.r0, Gt.r1) } } }), -22);
+    uBody: seen(Gt.c, Gt.r), uAxes: { value: gAxes }, uPole: { value: gPole }, uRings: { value: new THREE.Vector2(Gt.r0, Gt.r1) } } }), -22);
   moon(L.moon2, [0.52, 0.27, 0.17], 1, -21);
   moon(L.moon, [0.47, 0.45, 0.43], 0, -20);
   // the ring sheet
-  const R = L.ring, M = L.moon, er = R.r1 * 1.01, et = 1.05 * KM;
-  const ringU = { uRingU: { value: R.u }, uRingV: { value: R.v }, uRingN: { value: R.n }, uRing: { value: new THREE.Vector4(R.r0 / KM, R.r1 / KM, R.lane / KM, R.laneW / KM) }, uTurn: { value: new THREE.Vector2(1, 0) } };
-  // (columns v, n, u: a right-handed set, or the hull's faces would turn inside out and vanish from inside)
-  const slabAxes = new THREE.Matrix3().set(R.v.x * er, R.n.x * et, R.u.x * er, R.v.y * er, R.n.y * et, R.u.y * er, R.v.z * er, R.n.z * et, R.u.z * er);
+  const R = L.ring, M = L.moon, rU = new THREE.Vector3(), rV = new THREE.Vector3(), rN = new THREE.Vector3(), slabAxes = new THREE.Matrix3();
+  const ringU = { uRingU: { value: rU }, uRingV: { value: rV }, uRingN: { value: rN }, uRing: { value: new THREE.Vector4(R.r0 / KM, R.r1 / KM, R.lane / KM, R.laneW / KM) }, uTurn: { value: new THREE.Vector2(1, 0) } };
   add(box, worldMaterial({ vert: VERT, frag: F_SLAB, side: THREE.BackSide, ...over, depthTest: false, depthWrite: false, uniforms: { ...U, ...ringU,
-    uBody: { value: new THREE.Vector4(M.c.x, M.c.y, M.c.z, M.r) }, uAxes: { value: slabAxes } } }), -19);
-  return { meshes, ringU, calls: 4, tris: 20 + 20 + 12 + 12 };
+    uBody: seen(M.c, M.r), uAxes: { value: slabAxes } } }), -19);
+
+  const v = new THREE.Vector3(), ax = new THREE.Vector3(), az = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);
+  const cols = (m, a, ea, b, eb, c, ec) => m.set(a.x * ea, b.x * eb, c.x * ec, a.y * ea, b.y * eb, c.y * ec, a.z * ea, b.z * eb, c.z * ec);
+  let rev = -1;
+  // F: the frame (common.js), camU: the camera in the universe
+  function update(F, camU) {
+    for (const it of items) { F.dirToGame(v.copy(it.c).sub(camU)); it.u.value.set(v.x, v.y, v.z, it.u.value.w); }
+    if (rev === F.rev) return;
+    rev = F.rev;
+    F.dirToGame(gPole.copy(Gt.n));
+    ax.crossVectors(Gt.n, Z).normalize(); az.crossVectors(ax, Gt.n); F.dirToGame(ax); F.dirToGame(az);
+    const e = Gt.r * Gt.r1 * 1.02; cols(gAxes, ax, e, gPole, Gt.r * 1.02, az, e);
+    F.dirToGame(rU.copy(R.u)); F.dirToGame(rV.copy(R.v)); F.dirToGame(rN.copy(R.n));
+    // (columns v, n, u: a right-handed set, or the hull's faces would turn inside out and vanish from inside)
+    cols(slabAxes, rV, R.r1 * 1.01, rN, 1.05 * KM, rU, R.r1 * 1.01);
+  }
+  return { meshes, ringU, update, calls: 4, tris: 20 + 20 + 12 + 12 };
 }
