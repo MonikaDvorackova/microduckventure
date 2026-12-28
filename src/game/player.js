@@ -351,7 +351,9 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       else if (P.mode === 'jet' && !boost && (hypot(vel.x, vel.y, vel.z) < SPEED.fly[1] * Sf * 1.2 || pos.y < 300)) setMode('fly');
       if (flying && brake && pos.y < 12000) {
         const hg = ground(pos.x, pos.z);
-        if ((hg > -0.3 * S || P.dry) && pos.y - hg < (R + 1.6) * S && hypot(vel.x, vel.y, vel.z) < 9 * Sw) { setMode('walk'); P.grounded = false; P.restT = 0; events.onStep?.(1, true); }
+        const stand = hg > -(big ? 0.8 : 0.3) * S || P.dry;
+        if (stand && pos.y - hg < (R + 1.6) * S && hypot(vel.x, vel.y, vel.z) < 9 * Sw) { setMode('walk'); P.grounded = false; P.restT = 0; events.onStep?.(1, true); }
+        else if (!stand && pos.y < (R + 1.6) * S && hypot(vel.x, vel.y, vel.z) < 9 * Sw) { P.deepT = (P.deepT || 0) + dt; if (P.deepT > 0.8) { P.deepT = -8; events.onDeep?.(); } }
       }
       // (a flier that skims the land for a second is told once how to land)
       if (flying && hit && pos.y > 0.5 && !brake) { P.skimT += dt; if (P.skimT > 1) { P.skimT = -20; events.onSkim?.(); } } else if (P.skimT > 0) P.skimT = max(0, P.skimT - dt * 2);

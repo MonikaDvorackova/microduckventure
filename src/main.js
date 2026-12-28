@@ -80,6 +80,7 @@ async function boot() {
     onHop() { audio.step(0.5); },
     onTrick(turns) { audio.trail(); buzz([10, 30, 10]); flash.v = Math.max(flash.v, 0.3); toast(turns * 360 + '!', 'Speed surge', 1500); save.tricks = (save.tricks | 0) + turns; },
     onSkim() { toast('Skimming the ground', touchUI() ? 'To land: STOP, close to the ground' : 'To land: Space, close to the ground', 2600); },
+    onDeep() { toast('Too deep to land here', 'Land on an island', 2600); },
     onShore() { toast('The shore', touchUI() ? 'Change vehicle to step out' : 'Key 1 (on foot) or 2 to step out', 2600); },
     onBoard() { audio.splash(0.5); audio.step(0.9); life.burst(player.P.pos.x, -0.4, player.P.pos.z, 14, 1.4, 0.14); },
     onJump(deep) { audio.step(0.8); buzz(10); if (deep) life.burst(player.P.pos.x, player.P.pos.y - 0.5 * player.P.size, player.P.pos.z, 8, 0.7, 0.1); },
@@ -501,7 +502,7 @@ async function boot() {
         const on = !behind && Math.abs(nx) < 0.86 && Math.abs(ny) < 0.8, m = max(Math.abs(nx) / 0.86, Math.abs(ny) / 0.7, 1e-3), ex = on ? nx : nx / m, ey = on ? ny : ny / m;
         const px = (ex * 0.5 + 0.5) * innerWidth, py = (-ey * 0.5 + 0.5) * innerHeight, d = max(0, p.pos.distanceTo(P.pos) - p.r);
         e.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px)`; e.firstChild.style.transform = `rotate(${(on ? PI : atan2(nx, ny)).toFixed(3)}rad)`;
-        const txt = `${p.name} · ${d < 1e6 ? round(d / 1000) + ' km' : round(d / 1e6).toLocaleString('en-US') + ',000 km'}`, left = px > innerWidth * 0.6;
+        const txt = `${p.name} · ${d < 1e6 ? round(d / 1000) + ' km' : (round(d / 1e5) * 100).toLocaleString('en-US') + ' km'}`, left = px > innerWidth * 0.6;
         if (e.txt !== txt) { e.txt = txt; e.lastChild.textContent = txt; }
         if (e.left !== left) { e.left = left; e.classList.toggle('l', left); }
         if (!e.on) { e.style.opacity = 1; e.on = true; }
@@ -603,6 +604,9 @@ async function boot() {
     for (const o of hid) o.visible = false; for (const o of cull) o.frustumCulled = true;
   }
   frame(performance.now()); requestAnimationFrame(loop);
+  // the frame times start here: the draws above, behind the loading screen, took a second and showed up as one
+  // frozen frame "at the start of play" in every tester's numbers
+  perf.n = 0; perf.sum = 0; perf.max = 0;
   await say('Ready', 1);
   setTimeout(() => Q.keep('load', ''), 15e3);
   body.className = 'm' + (body.classList.contains('t') ? ' t' : '');
