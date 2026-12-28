@@ -66,7 +66,11 @@ async function boot() {
   const audio = createAudio(() => aState);
   let soundOn = true;
 
-  const toast = (t, sub, ms = 3600) => { const e = $('toast'); e.innerHTML = t + (sub ? `<small>${sub}</small>` : ''); e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), ms); };
+  const toast = (t, sub, ms = 3600) => {
+    const e = $('toast'); e.innerHTML = t + (sub ? `<small>${sub}</small>` : ''); e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => { e.classList.remove('on'); toast.box = null; }, ms);
+    // where it is on the screen, so that the goal's arrow steps back when it would sit on the words
+    toast.box = null; requestAnimationFrame(() => { if (e.classList.contains('on')) { const r = e.getBoundingClientRect(); toast.box = [r.left - 24, r.top - 30, r.right + 24, r.bottom + 14]; } });
+  };
   const switched = saves.begin();
   const save = loadSave(); save.got ||= {};
   const flash = { v: 0 };
@@ -215,7 +219,7 @@ async function boot() {
     if (saidCar !== nearCar) { saidCar = nearCar; toast(nearCar.name || 'A vehicle', touchUI() ? 'JUMP to drive it' : 'Space to drive it', 2600); }
     if (I.jump) {
       I.jump = 0; const c = nearCar; player.drive(c); showRide(); audio.pickup(-2); buzz([15, 40, 15]);
-      toast(c.name || 'Vehicle', c.rail ? (touchUI() ? 'Thumb goes · BOOST goes fast · the arrows top left step out' : 'Up goes · Shift goes fast · down backs up · keys 1 to 5 step out') : (touchUI() ? 'Thumb steers · BOOST drives fast · the small button hops · the arrows top left step out' : 'Arrows steer · Shift drives fast · Space hops · keys 1 to 5 step out'), 5200);
+      toast(c.name || 'Vehicle', c.rail ? (touchUI() ? 'Thumb goes · BOOST goes fast · STOP stops · the arrows top left step out' : 'Up goes · Shift goes fast · Space stops · keys 1 to 5 step out') : (touchUI() ? 'Thumb steers · BOOST drives fast · HOP hops · the arrows top left step out' : 'Arrows steer · Shift drives fast · Space hops · keys 1 to 5 step out'), 5200);
       if (!(save.drove || []).includes(c.id)) { save.drove = [...(save.drove || []), c.id]; store(save); setTimeout(() => { toast('A feather', 'First drive: ' + (c.name || c.id), 2400); feathers(true); }, 5400); }
     }
   }
@@ -483,13 +487,14 @@ async function boot() {
         // side: the arrow then slides across instead of leaping); on the goal itself it sticks to it
         const ak = goalAim.has ? 1 - Math.exp(-dt * (on ? 60 : 12)) : 1; goalAim.x = (goalAim.x || 0) + (tx - (goalAim.x || 0)) * ak; goalAim.y = (goalAim.y || 0) + (ty - (goalAim.y || 0)) * ak; goalAim.has = true;
         const px = goalAim.x, py = goalAim.y;
-        arrow.style.opacity = 0.95;
+        const tb = toast.box, dim = tb && px > tb[0] && px < tb[2] && py > tb[1] && py < tb[3] ? 0.22 : 0.95;
+        arrow.style.opacity = dim;
         arrow.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) rotate(${(on ? PI : atan2(nx, ny)).toFixed(3)}rad)`;
         // how far, beside the arrow (above it when it sits on the goal, else towards the middle of the screen)
         const cx = W / 2 - px, cy = H / 2 - py, cl = hypot(cx, cy) || 1, ox = on ? 0 : cx / cl * 34, oy = on ? -36 : cy / cl * 30;
         const dTxt = qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000).toLocaleString('en-US') + ' km';
         if (arrowD.textContent !== dTxt) arrowD.textContent = dTxt;
-        arrowD.style.opacity = 0.95; arrowD.style.transform = `translate(${(px + ox).toFixed(1)}px,${(py + oy).toFixed(1)}px)`;
+        arrowD.style.opacity = dim; arrowD.style.transform = `translate(${(px + ox).toFixed(1)}px,${(py + oy).toFixed(1)}px)`;
       }
       if (arrow.style.opacity === '0') arrowD.style.opacity = 0;
     } else { arrow.style.opacity = 0; arrowD.style.opacity = 0; goalAim.has = false; }
@@ -508,7 +513,9 @@ async function boot() {
         if (!e.on) { e.style.opacity = 1; e.on = true; }
       }
     }
-    if (P.mode !== jumpShown) { jumpShown = P.mode; jumpBtn.textContent = P.mode === 'walk' ? 'Jump' : P.mode === 'boat' ? 'Hop' : 'Stop'; }
+    // (at the wheel it hops, like the boat; on the train it stops it)
+    const jl = P.mode === 'walk' ? 'Jump' : P.mode === 'boat' || (P.mode === 'drive' && P.veh && !P.veh.rail) ? 'Hop' : 'Stop';
+    if (jl !== jumpShown) { jumpShown = jl; jumpBtn.textContent = jl; }
     const s = input.state.stick;
     if (s.on && !menu) { stick.style.opacity = 1; stick.style.transform = `translate(${s.x0}px,${s.y0}px)`; stick.lastChild.style.transform = `translate(${clamp(s.x - s.x0, -s.r, s.r)}px,${clamp(s.y - s.y0, -s.r, s.r)}px)`; }
     else stick.style.opacity = 0;

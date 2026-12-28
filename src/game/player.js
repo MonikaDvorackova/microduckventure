@@ -200,7 +200,8 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       prev.copy(pos);
       if (car.rail) {
         // a train: no steering; go, fast, or back, along its rail
-        P.drv = damp(P.drv, wantV, wantV ? 0.8 : 1.5, dt); car.s = (car.s || 0) + P.drv * dt; car.rail.place(car.s);
+        // (the second action is its brake: a way to stop in every vehicle)
+        const hold = !!I.brake; P.drv = damp(P.drv, hold ? 0 : wantV, hold ? 5 : wantV ? 0.8 : 1.5, dt); car.s = (car.s || 0) + P.drv * dt; car.rail.place(car.s);
         pos.copy(car.group.position); v.set(0, 0, -1).applyQuaternion(car.group.quaternion);
         P.yaw = atan2(v.x, -v.z); P.pitch = Math.asin(clamp(v.y, -1, 1)); P.yawRate = 0; P.vehRoll = 0;
         vel.copy(v).multiplyScalar(P.drv); P.fwd.copy(v); P.grounded = true;
