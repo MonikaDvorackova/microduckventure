@@ -94,13 +94,15 @@ export function makeUniforms(L) {
     uMap: { value: null },
     uSp: { value: new THREE.Vector4() },    // x the planet covers the game's sea, y horizon band, z out of the air (stars, sun), w far things show
     uSp2: { value: new THREE.Vector4(1, 0.4, 0, 0) }, // x the game's small islands show, y home beacon, z heat of the dive, w spare
-    uHome: { value: new THREE.Vector4() },  // home on the ground, from the camera: x, z (metres); w = how much it shows
+    uHome: { value: new THREE.Vector4() },  // home on the Earth's ground, from the camera, in the universe's axes: x, z (metres); w = how much it shows
     uLim: { value: 3e6 },                   // just inside the camera's far plane
     uVel: { value: new THREE.Vector3() },   // the duck's velocity
     uMoon: { value: new THREE.Vector4(L.moon.c.x, L.moon.c.y, L.moon.c.z, L.moon.r) },  // the big moon's centre from the camera, its radius
     uEarth: { value: new THREE.Vector4(0, -1, 0, 1) },  // towards the Earth's centre, how much of its light reaches here
     uFQ: { value: new THREE.Vector4(0, 0, 0, 1) },      // the turn from the universe's axes to the game's (a quaternion)
     uUcam: { value: new THREE.Vector3() },  // the camera in the universe (for wide, slow patterns only)
+    uEcam: { value: new THREE.Vector3() },  // the camera over the game's periodic Earth: x, z wrapped into one period (y unused)
+    uFine: { value: new THREE.Vector3() },  // the camera from the nearest point of a 512 m grid in the universe: fine ground grain is read from there
     uBall: { value: new THREE.Vector4(600, 0, 0, 0) },  // the ball under the camera: its radius and the camera's height above it (km)
   };
 }
@@ -116,6 +118,8 @@ uniform vec4 uMoon;
 uniform vec4 uEarth;
 uniform vec4 uFQ;
 uniform vec3 uUcam;
+uniform vec3 uEcam;
+uniform vec3 uFine;
 uniform vec4 uBall;
 const vec3 SHINE = vec3(.24, .52, .90);       // the light the planet throws back up
 // the planet as the game bends it: radius in km

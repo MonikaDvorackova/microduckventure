@@ -68,6 +68,7 @@ const F_MOON = /* glsl */`
 ${GLSL_COMMON}${SPACE_GLSL}${DEPTH_GLSL}${OUT}${SURFACE}
 in vec3 vRay;
 uniform vec4 uBody;
+uniform float uAlt;     // the camera's height above the ball, metres
 uniform vec4 uTint;     // rgb = the ground's colour, w = kind (0 grey with dark seas, 1 rust with frost at the poles)
 void main() {
   vec3 rd = normalize(vRay), oc = -uBody.xyz;
@@ -75,7 +76,10 @@ void main() {
   vec3 perp = oc - b * rd; float dp = length(perp);
   float cov = sat(.5 + (r - dp) / max(fwidth(dp), 1e-3));
   if (cov <= 0. || b > 0.) discard;
-  float t = max(-b - sqrt(max(r * r - dp * dp, 0.)), 0.);
+  // where the ray meets the ball. uAlt is the camera's height above it, worked out in double precision: with
+  // it the distance stays exact when the camera stands 2 m above a ball 16 km across
+  float c0 = uAlt * (2. * r + uAlt);
+  float t = c0 / max(-b + sqrt(max(b * b - c0, 0.)), 1e-6);
   vec3 ng = normalize(oc + rd * t);
   // the ground's pattern is fixed to the body, in the universe's axes, however the game's frame is turned
   vec4 fq = vec4(-uFQ.xyz, uFQ.w);
@@ -85,14 +89,33 @@ void main() {
   vec4 cr = craters(n * 3.1 + 7.3) + craters(n * 8.9 + 2.1) * vec4(vec3(.8), .7);
   vec4 dt = tri(uDetailTex, n * 5., w);
   vec3 g = cr.xyz * (1. - .5 * sea) + triBump(n * 5., w) * .5 + triBump(n * 21., w) * .35;
+  float fine = 1.;
+  // from close: smaller craters, then the grain of the ground itself. The grain is read in metres from a point
+  // near the camera (uFine), not from the ball's centre, so it stays sharp under the duck's feet.
+  float k1 = 1. - ss(.25, 1.6, t / r);
+  if (k1 > 0.) {
+    vec4 c2 = craters(n * 31. + 4.7) * vec4(vec3(.7), .6) + craters(n * 113. + 1.9) * vec4(vec3(.5), .45);
+    g += c2.xyz * k1; cr.w += c2.w * k1;
+    float k2 = 1. - ss(500., 2600., t);
+    if (k2 > 0.) {
+      vec3 pu = uFine + qrot(fq, rd * t);
+      vec4 d1 = tri(uDetailTex, pu * (1. / 64.), w), d2 = tri(uDetailTex, pu * (1. / 8.), w);
+      float k3 = 1. - ss(40., 260., t);
+      g += (triBump(pu * (1. / 64.), w) * .55 + triBump(pu * (1. / 8.), w) * .5 * k3) * k2;
+      fine = mix(1., (.72 + .56 * d1.b) * mix(1., .78 + .44 * d2.b, k3), k2);
+    }
+  }
   vec3 N = qrot(uFQ, normalize(n - (g - n * dot(g, n)) * .85));
-  vec3 alb = uTint.rgb * (.62 + .55 * dt.b) * (1. + cr.w);
+  vec3 alb = uTint.rgb * (.62 + .55 * dt.b) * (1. + cr.w) * fine;
   if (uTint.w < .5) alb = mix(alb, alb * vec3(.42, .44, .50), sea * .85);
   else alb = mix(alb * mix(vec3(1.), vec3(.55, .42, .40), sea), vec3(.82, .86, .92), ss(.72, .86, n.y + (dt.a - .5) * .25));
   // the sun is cut off by the ground's own horizon: no light creeps past the edge of the day side
-  vec3 c = alb * spaceLight(N, ss(-.04, .10, dot(ng, uSun)));
-  float dc = length(oc);
-  gl_FragDepth = depthAt(rd * (t * squeeze(dc) / dc));
+  float sh = ss(-.04, .10, dot(ng, uSun));
+  // the duck's shadow on the ground (a soft round one: the duck is small, the sun is far)
+  vec3 dk = uDuck.xyz - uCam - rd * t; float da = dot(dk, uSun);
+  if (da > 0. && da < 400. * uDuck.w) { float dd = length(dk - uSun * da), rs = uDuck.w * (.75 + .04 * da / uDuck.w); sh *= 1. - .62 * ss(rs, rs * .35, dd) / (1. + .02 * da / uDuck.w); }
+  vec3 c = alb * spaceLight(N, sh);
+  gl_FragDepth = depthAt(rd * squeeze(t));
   fragColor = vec4(min(throughAir(c, rd), vec3(40.)), 1.) * cov;
 }`;
 
@@ -157,7 +180,7 @@ void main() {
   vec4 o = ringFirst ? vec4(rc * rg.a, rg.a) + (1. - rg.a) * vec4(c, 1.) * cov
                      : vec4(c, 1.) * cov + (1. - cov) * vec4(rc * rg.a, rg.a) * step(0., tr);
   float tt = ringFirst && rg.a > .35 ? tr : (cov > 0. ? max(ts, 0.) : tr);
-  gl_FragDepth = (ringFirst && rg.a <= .35 && cov <= 0.) ? 1. : depthAt(rd * (tt * squeeze(dc) / dc));
+  gl_FragDepth = (ringFirst && rg.a <= .35 && cov <= 0.) ? 1. : depthAt(rd * squeeze(tt));
   fragColor = vec4(min(throughAir(o.rgb / max(o.a, 1e-4), rd), vec3(40.)), 1.) * o.a;
 }`;
 
@@ -218,9 +241,9 @@ export function createBodies({ Q }, U, L) {
   const meshes = [], items = [];
   const add = (geo, mat, order) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = order; meshes.push(m); return m; };
   // each body keeps its centre in the universe; uBody is that centre as seen from the camera, set every frame
-  const seen = (c, r) => { const u = { value: new THREE.Vector4(0, 0, 0, r) }; items.push({ c, u }); return u; };
-  const moon = (B, tint, kind, order) => add(hull, worldMaterial({ vert: VERT, frag: F_MOON, side: THREE.BackSide, ...over, uniforms: { ...U,
-    uBody: seen(B.c, B.r), uAxes: { value: new THREE.Matrix3().multiplyScalar(B.r * 1.27) }, uTint: { value: new THREE.Vector4(tint[0], tint[1], tint[2], kind) } } }), order);
+  const seen = (c, r, alt) => { const u = { value: new THREE.Vector4(0, 0, 0, r) }; items.push({ c, u, alt, r }); return u; };
+  const moon = (B, tint, kind, order) => { const uAlt = { value: 1e6 }; return add(hull, worldMaterial({ vert: VERT, frag: F_MOON, side: THREE.BackSide, ...over, uniforms: { ...U,
+    uBody: seen(B.c, B.r, uAlt), uAlt, uAxes: { value: new THREE.Matrix3().multiplyScalar(B.r * 1.27) }, uTint: { value: new THREE.Vector4(tint[0], tint[1], tint[2], kind) } } }), order); };
   // the giant's hull: a box around its rings, flat along its axis (its axes are set in update: they turn with the frame)
   const Gt = L.giant, gAxes = new THREE.Matrix3(), gPole = new THREE.Vector3();
   add(box, worldMaterial({ vert: VERT, frag: F_GIANT, side: THREE.BackSide, ...over, uniforms: { ...U,
@@ -238,7 +261,10 @@ export function createBodies({ Q }, U, L) {
   let rev = -1;
   // F: the frame (common.js), camU: the camera in the universe
   function update(F, camU) {
-    for (const it of items) { F.dirToGame(v.copy(it.c).sub(camU)); it.u.value.set(v.x, v.y, v.z, it.u.value.w); }
+    for (const it of items) {
+      v.copy(it.c).sub(camU); if (it.alt) it.alt.value = Math.max(v.length() - it.r, 0.01);
+      F.dirToGame(v); it.u.value.set(v.x, v.y, v.z, it.r);
+    }
     if (rev === F.rev) return;
     rev = F.rev;
     F.dirToGame(gPole.copy(Gt.n));
