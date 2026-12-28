@@ -134,9 +134,9 @@ void main() {
       // long streaks (about 6 km across, 25 km long) with fine ripples in them, thicker in some places than others
       float big = texture(uMap, wv * .004 + .3).r, f1 = texture(uMap, (M1 * wv) * vec2(.02, .005)).a;
       float f2 = texture(uMap, (M1 * wv) * vec2(.09, .02) + f1 * .12).b;
-      float dn = (.35 + .65 * ss(.30, .66, big)) * (.08 + 2.2 * f1 * f1 * f2) + .04;
-      float I = dn * min(1. / max(cosi, .1), 6.) * exp(-tv / 240.) * vis * mix(.45, 1., below) * (1. - edge * below);
-      fragColor.rgb += vec3(.50, .78, 1.) * I * .34 * (.3 + .7 * ss(-.2, .4, uSun.y));
+      float dn = (.15 + .85 * ss(.30, .66, big)) * (.02 + 4.4 * f1 * f1 * f1 * f2);
+      float I = dn * min(1. / max(cosi, .1), 3.5) * exp(-tv / 240.) * vis * mix(.45, 1., below) * (1. - edge * below);
+      fragColor.rgb += vec3(.46, .76, 1.) * I * .30 * (.3 + .7 * ss(-.2, .4, uSun.y));
     }
   }
   fragColor.rgb = min(max(fragColor.rgb, vec3(0.)), vec3(40.));
