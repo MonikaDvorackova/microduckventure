@@ -229,5 +229,12 @@ export function createRocks({ Q }, U, L, bodies, F) {
   }
   // draws every list once (one rock of no size each) so that no shader is first built in mid-flight
   function warm() { for (const Lv of lists) for (const T of Lv) if (!T.n) { T.a.fill(0, 0, 12); T.ig.instanceCount = 1; T.mesh.visible = true; T.buf.needsUpdate = true; } }
-  return { meshes, update, warm, clearLane, stats: () => ({ shown, tris }), calls: NV * NL };
+  // the game's coordinates were just turned by dq and moved by dt: the solid spheres follow at once (the game
+  // may test them before the next update)
+  function warped(dq, dt) {
+    rev = F.rev;
+    for (let i = 0; i < NB; i++) place(solid[i], i * 12);
+    for (let j = 0; j < NK; j++) { const b = near[j]; if (b.r > 0) { tv.set(b.x, b.y, b.z).applyQuaternion(dq).add(dt); b.x = tv.x; b.y = tv.y; b.z = tv.z; } }
+  }
+  return { meshes, update, warm, warped, clearLane, stats: () => ({ shown, tris }), calls: NV * NL };
 }

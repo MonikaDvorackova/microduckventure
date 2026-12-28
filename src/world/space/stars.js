@@ -9,9 +9,9 @@ in vec4 iB;   // colour, a random number
 out vec2 vUv; flat out vec4 vC;
 void main() {
   vec2 q = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2. - 1.;
-  vec3 d = iA.xyz; float mag = iA.w;
-  // hidden by the planet, dimmed by the air along its edge
-  float R = planetR(), H = uCam.y * .001 + R;
+  vec3 d = qrot(uFQ, iA.xyz); float mag = iA.w;          // the sky is fixed to the universe, not to the game's axes
+  // hidden by the ball under the camera, dimmed by the air along its edge
+  float R = uBall.x, H = uBall.y + R;
   float m = H * sqrt(max(1. - d.y * d.y, 0.)) - R;
   float vis = d.y >= 0. ? 1. : ss(0., 16., m);
   float come = ss(mag * .8, mag * .8 + .2, uSp.z);

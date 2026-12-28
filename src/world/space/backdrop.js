@@ -69,15 +69,19 @@ void main() {
   vec3 hazeC = mix(vec3(.16, .60, 1.7), vec3(.85, 1.55, 2.1), hz * hz) * (.25 + .75 * day);
   vec4 pl = vec4(0.);
   if (uSp.x > 0.) {
-    vec2 w = uCam.xz + pk.xz * 1000.;                     // that place in the flat world, metres
-    float dH = distance(w, uHome.xz);
-    // land: the game's own islands near home and from low; lands of the planet's own further out
+    vec2 w = uCam.xz + pk.xz * 1000.;                     // that place in the game's flat world, metres
+    // The game's Earth repeats (it is 65.5 km around) while the planet is drawn 600 km wide. So the game's own
+    // islands are shown only under the camera and round home, never as a grid; the lands of the planet's own are
+    // fixed to the universe (uUcam), and make room for the game's sea under the camera only on the way down.
+    float dH = distance(pk.xz * 1000., uHome.xz), dC = length(pk.xz) * 1000., low = 1. - ss(40., 110., hk);
     TerrainOut T = terrainD(w);
-    float hS = mix(-46., T.h, max(uSp2.x, 1. - ss(9000., 24000., dH)));
-    vec2 q = w * 1e-6;
+    // (low down they reach as far as the game draws them, so the hand-over matches; from high up, a patch under the duck)
+    float ri = mix(250000., 30000., ss(50., 140., hk));
+    float hS = mix(-46., T.h, max(uSp2.x * (1. - ss(ri * .5, ri, dC)), uHome.w * (1. - ss(9000., 24000., dH))));
+    vec2 q = (uUcam.xz + pk.xz * 1000.) * 1e-6;
     vec4 fn = texture(uMap, M2 * q * 13. + .13);
     float kb = texture(uMap, q * 1.15 + .31).r * .62 + texture(uMap, M1 * q * 3.7 + .7).g * .28 + fn.a * .10;
-    kb -= .3 * ss(150000., 60000., dH);                   // open ocean around home
+    kb -= .3 * ss(150000., 60000., dC) * low;             // open ocean under the duck as it comes down
     float hB = (kb - .61) * 2600.;
     float h = max(hS, hB);
     // sea: the game's deep water, turquoise where it is shallow
@@ -99,7 +103,7 @@ void main() {
     vec3 c = mix(sea * (.22 + .78 * day) + glint * (1. - sh * .5), land, isLand);
     // clouds, lit from the sun's side, and their shadows on what is below
     vec2 wq = q + (texture(uMap, q * 2.3 + .5).rg - .5) * .085;
-    float open = .16 * ss(70000., 15000., dH);            // a clear sky over home
+    float open = .16 * ss(70000., 15000., dC) * low;      // a clear sky under the duck as it comes down
     float cd = cloudD(wq) - open;
     float cl = ss(.50, .66, cd);
 #ifdef CLOUD_SHADE
@@ -114,7 +118,7 @@ void main() {
     // home: rings of light running out from it
     float bt = dH * .001;
     float ringW = pow(.5 + .5 * sin(bt * 1.3 - uTime * 2.4), 8.) * exp(-bt * .045) * ss(.5, 4., bt);
-    c += vec3(.55, 1., .45) * (ringW * 1.6 + exp(-bt * bt * .12) * 5.) * uSp2.y;
+    c += vec3(.55, 1., .45) * (ringW * 1.6 + exp(-bt * bt * .12) * 5.) * uSp2.y * uHome.w;
     c = mix(c, hazeC, hz);
     pl = vec4(c, 1.) * uSp.x;
   }
@@ -130,7 +134,7 @@ void main() {
     float RV = R + HV, bb = H * rd.y, dv = bb * bb - H * H + RV * RV;
     float below = step(hk, HV), tv = dv > 0. ? -bb + sqrt(dv) * (below * 2. - 1.) : -1.;
     if (tv > 0.) {
-      vec2 wv = uCam.xz * .001 + rd.xz * tv;                // that place of the veil, km in the flat world
+      vec2 wv = uUcam.xz * .001 + rd.xz * tv;               // that place of the veil, km (fixed to the universe)
       float cosi = abs(H * rd.y + tv) / RV;                 // how squarely the ray meets the sheet
       // long streaks (about 6 km across, 25 km long) with fine ripples in them, thicker in some places than others
       float big = texture(uMap, wv * .004 + .3).r, f1 = texture(uMap, (M1 * wv) * vec2(.02, .005)).a;

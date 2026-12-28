@@ -16,7 +16,7 @@ void main() {
   float B = 150. * pow(8., float(layer)), v = uDust.y;
   float on = ss(B * .08, B * .4, v) * (1. - ss(B * 3., B * 8., v)) * uDust.x;
   if (on < .004) { gl_Position = vec4(2., 2., 2., 1.); return; }
-  vec3 rel = (fract(iP.xyz - uCamMod[layer] + .5) - .5) * B;      // from the camera
+  vec3 rel = qrot(uFQ, (fract(iP.xyz - uCamMod[layer] + .5) - .5) * B);   // from the camera (the boxes lie along the universe's axes)
   float d = length(rel);
   float pix = 2. / (projectionMatrix[1][1] * uRes.y);                // the angle of one pixel
   float wd = max(B * (.00035 + .0007 * rn * rn), d * pix * 1.15);
@@ -55,8 +55,8 @@ export function createDust({ Q }, U) {
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation });
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 26;
   const md = (x, b) => { x /= b; return x - Math.floor(x); };
-  function update(camera, speed, amount, heat) {
-    const p = camera.position;
+  // p: the camera in the universe (so that the specks stay put when the game moves its coordinates)
+  function update(p, speed, amount, heat) {
     for (let l = 0; l < 4; l++) camMod[l].set(md(p.x, BOX[l]), md(p.y, BOX[l]), md(p.z, BOX[l]));
     uDust.value.set(amount, speed, 0.03, heat);
     mesh.visible = amount > 0.004;

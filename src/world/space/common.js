@@ -4,6 +4,7 @@ import { makeNoiseTextures } from '../terrain.js';
 
 export const OUT = /* glsl */`layout(location = 0) out highp vec4 fragColor;`;
 export const KM = 1000;
+export const EARTH_W = 65536;   // the game's Earth repeats every EARTH_W metres in x and z (the main terrain)
 
 // ---------------------------------------------------------------- the map of space (metres, fixed at load)
 // Everything is laid out from the sun's direction, so the lighting is right wherever the game puts its sun:
