@@ -185,7 +185,9 @@ async function boot() {
   const spray = createSpray({ scene, Q });
   const boat = createBoat({ scene, Q });
   // jump ramps and swells for the boat; P.ride is called by the boat's driving
-  const ramps = createRamps({ scene, Q, P, clear: [quest.spots.boat, quest.spots.wings], on: { ramp() { buzz(20); } } }); P.ride = ramps.ride;
+  const ramps = createRamps({ scene, Q, P, clear: [quest.spots.boat, quest.spots.wings], on: { ramp() { buzz(20); },
+    surfStart() { buzz(15); if (!save.surf) { save.surf = 1; toast('Surfing!', touchUI() ? 'Steer along the wave · HOP at the top' : 'Steer along the wave · Space at the top to fly', 3200); } },
+    surf(s) { save.surf = max(save.surf || 0, +s.toFixed(1)); toast('Wave surfed · ' + s.toFixed(1) + ' s', '', 2000); } } }); P.ride = ramps.ride;
   const moorBoat = () => { boat.ride(false); if (save.got.boat) boat.moor(null); else boat.moor(quest.spots.boat.x, quest.spots.boat.z); }; // not found yet: it waits at its spot
   moorBoat();
   save.gems ||= {};
