@@ -6,9 +6,9 @@ import { sin, max, min, damp } from '../core/math.js';
 // color: what the crystal and its beam glow with; css: the same for the screen's row and card
 export const GEMS = [
   { id: 'pressure', name: 'Pressure', unit: 'pascal', css: '#2f62ff', color: [0.12, 0.3, 1.0], where: 'In a pit under the sea, near where you started', power: 'You swim half as fast again' },
-  { id: 'freedom', name: 'Freedom', unit: '', css: '#7fe8d8', color: [0.42, 0.95, 0.82], where: 'High above a jump ramp, out at sea: take the boat', power: 'A third hop for the boat' },
+  { id: 'freedom', name: 'Freedom', unit: '', css: '#7fe8d8', color: [0.42, 0.95, 0.82], farCol: [0.05, 0.85, 0.62], where: 'High above a jump ramp, out at sea: take the boat', power: 'A third hop for the boat' },
   { id: 'current', name: 'Current', unit: 'ampere', css: '#ffe23a', color: [1.0, 0.86, 0.16], where: 'Inside a storm cloud', power: 'Rings pull you in from further' },
-  { id: 'temperature', name: 'Temperature', unit: 'kelvin', css: '#e9fbff', color: [0.8, 0.96, 1.0], where: 'On the highest snowy summit', power: 'Hot feet: you run half as fast again' },
+  { id: 'temperature', name: 'Temperature', unit: 'kelvin', css: '#e9fbff', color: [0.8, 0.96, 1.0], farCol: [0.0, 0.5, 1.0], where: 'On the highest snowy summit', power: 'Hot feet: you run half as fast again' },
   { id: 'distance', name: 'Distance', unit: 'metre', css: '#2fc46b', color: [0.16, 0.9, 0.4], where: 'On the far side of the Earth', power: 'A compass to the nearest gem' },
   { id: 'time', name: 'Time', unit: 'second', css: '#a45cf0', color: [0.62, 0.34, 1.0], where: 'One full lap on the Cheese Moon’s train', power: 'A ring’s speed surge lasts twice as long' },
   { id: 'energy', name: 'Energy', unit: 'joule', css: '#ff6a1f', color: [1.0, 0.4, 0.08], where: 'At the bottom of a volcano on Ember', power: 'A dash: each press of the boost gives a burst' },
@@ -32,7 +32,7 @@ void main() {
 }`;
 // the beam: a tall column of the gem's colour; uZone: from how far it shows
 const F_BEAM = /* glsl */`
-precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn; uniform float uH; uniform float uZone; uniform float uAxis; uniform float uSolid;
+precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn; uniform float uH; uniform float uZone; uniform float uAxis; uniform float uSolid; uniform vec3 uFar;
 layout(location = 0) out highp vec4 fragColor;
 void main() {
   float h = clamp(vP.y, 0., 1.), a = atan(vP.z, vP.x); // (the column is 1 high, stretched to uH metres)
@@ -43,7 +43,7 @@ void main() {
   // (uAxis: dim when the eye is in the column, looking along it. uSolid: from far in daylight the column also hides
   // the sky behind it, so that its own colour shows instead of white)
   float I = streak * fade * uOn * uAxis;
-  fragColor = vec4(mix(mix(uCol, vec3(1.), .25) * 4.2, uCol * 3.4, uSolid) * I, uSolid * clamp(I * 1.4, 0., .9));
+  fragColor = vec4(mix(mix(uCol, vec3(1.), .25) * 4.2, uFar * 3.4, uSolid) * I, uSolid * clamp(I * 2.2, 0., .92));
 }`;
 const F_HALO = /* glsl */`
 precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn; uniform float uZone;
@@ -60,7 +60,7 @@ export function createGems({ scene, on = {} }) {
   const group = new THREE.Group(); scene.add(group);
   const items = GEMS.map((def) => {
     const g = new THREE.Group(); g.visible = false; group.add(g);
-    const u = { uTime: G.uTime, uCam: G.uCam, uCol: { value: new THREE.Vector3(...def.color) }, uOn: { value: 0 }, uH: { value: 160 }, uZone: { value: 1500 }, uAxis: { value: 1 }, uSolid: { value: 0 } };
+    const u = { uTime: G.uTime, uCam: G.uCam, uCol: { value: new THREE.Vector3(...def.color) }, uOn: { value: 0 }, uH: { value: 160 }, uZone: { value: 1500 }, uAxis: { value: 1 }, uSolid: { value: 0 }, uFar: { value: new THREE.Vector3(...(def.farCol || def.color)) } };
     const mat = (frag, extra) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: V, fragmentShader: frag, uniforms: u, ...extra });
     const crystal = new THREE.Mesh(geo, mat(F_GEM, { transparent: true })); // (in the see-through pass, after the storm's puffs: it shows inside its cloud)
     const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat(F_HALO, addBlend));

@@ -11,6 +11,7 @@ import { createGround, radiusAt, hollowAt } from './surface.js';
 import { createVehicles } from './vehicles.js';
 import { createHole } from './hole.js';
 import { createWake } from './wake.js';
+import { createPlume } from './plume.js';
 
 const sstep = (a, b, x) => { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
 const wrapE = (v) => v - EARTH_W * Math.floor((v + EARTH_W * 0.5) / EARTH_W);   // into one period of the Earth, around 0
@@ -71,6 +72,9 @@ export function createSpace(ctx) {
   // the bottom of Ember's volcano: the middle of its lake of lava (a dry island), 1.5 m up
   const volcanoU = new THREE.Vector3();
   { const E = L.worlds.find((w) => w.id === 'ember'), V = E.lat.volc; volcanoU.set(V.mx, V.my, V.mz).multiplyScalar(V.lake + 1.5).add(E.c); }
+  // the smoke that rises from its lake, 7 km high: the volcano shows from far
+  const plume = createPlume(U, F, { footU: volcanoU.clone(), axisU: volcanoU.clone().sub(L.worlds.find((w) => w.id === 'ember').c).normalize(), height: 7000, r0: 380, r1: 2100 });
+  group.add(plume.mesh);
   // the star (what makes the duck a giant) waits on the Ring Moon too, 6 m above the floor of the big hollow
   // nearest the point that faces home: to take it the duck has to come down on another world
   const starU = new THREE.Vector3();
@@ -120,7 +124,7 @@ export function createSpace(ctx) {
     const v = veh.make(id, kind, wd, at, new THREE.Vector3(n.z, 0, -n.x));
     if (v.rail) wd.railN = new THREE.Vector3().crossVectors(v.rail.n0, v.rail.e1);   // no stones on the rail (rocks.js)
   }
-  group.add(...veh.groups);
+  group.add(...veh.groups, ...veh.beams);
 
   const api = {
     group, update, goal, goalWorld: 'moon', bodies, warped, travel, world: null, earthAlt: 0, clearance: 1e9, places, spots, worlds,
@@ -128,6 +132,9 @@ export function createSpace(ctx) {
     // a vehicle brought to the duck (null: it cannot): onto the world the game is in, or, low over the Earth, onto
     // the Earth, once the game has given its ground: space.earthGround = (x, z) => y, in the game's coordinates
     earthGround: null,
+    // the ids of the vehicles the player has driven (a Set or an array, from the game's save): those lose the light
+    // column that marks a vehicle nobody has driven yet
+    driven: null,
     summon: (id, pos, yaw) => {
       let w = cur;
       if (!w && api.earthGround && !F.turned && earthAlt < 9000) { w = veh.earth; w.ground = api.earthGround; }
@@ -255,7 +262,12 @@ export function createSpace(ctx) {
     // the vehicles brought to the Earth show low over it, where the rest of space is not drawn
     const vehE = !!api.earthGround && !cur && !F.turned && ak < 9 && veh.onEarth();
     if (vehE) veh.earth.ground = api.earthGround;
-    const on = (ak > 6 || warming) && !dbg.off; group.visible = on; if (!on) { if (vehE || veh.onEarth()) veh.update(dt, camera, null, vehE); return; }
+    const on = (ak > 6 || warming) && !dbg.off; group.visible = on;
+    if (!on) {
+      U.uSp.value.set(0, 0, 0, 0);
+      if (vehE || veh.onEarth()) veh.update(dt, camera, null, vehE);
+      return;
+    }
     const sp = sstep(9, 30, ak), time = G.uTime.value;   // out of the Earth's air (the game's env.space, from the true height)
     const cover = dbg.cover >= 0 ? dbg.cover : sstep(28, 44, ak);
     U.uSp.value.set(cover, sstep(6, 8.5, ak), sp, 0.14 * sstep(6, 9, ak) + 0.86 * sstep(0, 0.7, sp));
@@ -279,7 +291,7 @@ export function createSpace(ctx) {
     U.uBall.value.set(RE / 1000, ak, 0, 0);
     U.uLim.value = camera.far * 0.92;
     U.uVel.value.copy(P.vel).add(flowG);
-    big.update(F, camU); hole.update(camU);
+    big.update(F, camU); hole.update(camU); plume.update(camera, camU);
     // the world nearest the camera: its shadow falls on the stones on its ground, which are made of it
     let nw = null, nd = 1e30;
     for (const wd of worlds) { const d = camU.distanceTo(wd.c) - wd.r; if (d < nd) { nd = d; nw = wd; } }
@@ -297,7 +309,7 @@ export function createSpace(ctx) {
     // the boat that sails among the stars (the game's P.sky) leaves a wake of star dust
     wake.update(dt, P, (P.sky ? 1 : 0) * sstep(7, 12, ak));
     glow.update(time, F, camU, camU.y, beacon, cover);
-    veh.update(dt, camera, cur, vehE);
+    veh.update(dt, camera, cur, vehE, api.driven);
     if (dbg.frame) dbg.frame(dt);
     if (warming) { rocks.warm(); dust.mesh.visible = true; }
   }

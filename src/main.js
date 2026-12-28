@@ -71,10 +71,17 @@ async function boot() {
   let soundOn = true;
 
   const toast = (t, sub, ms = 3600) => {
-    const e = $('toast'); e.innerHTML = t + (sub ? `<small>${sub}</small>` : ''); e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => { e.classList.remove('on'); toast.box = null; }, ms);
+    const e = $('toast'); e.innerHTML = t + (sub ? `<small>${sub}</small>` : ''); e.dataset.low = ''; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => { e.classList.remove('on'); toast.box = null; }, ms);
     // where it is on the screen, so that the goal's arrow steps back when it would sit on the words
     toast.box = null; requestAnimationFrame(() => { if (e.classList.contains('on')) { const r = e.getBoundingClientRect(); toast.box = [r.left - 24, r.top - 30, r.right + 24, r.bottom + 14]; } });
   };
+  const laterQ = []; let laterNow = null;
+  const toastLater = (t, sub, ms, then) => { laterQ.push([t, sub, ms, then]); };
+  { const now = toast; setInterval(() => {
+    const on = $('toast').classList.contains('on');
+    if (laterNow && (!on || $('toast').dataset.low !== '1')) { if (on && performance.now() - laterNow.t < 1500) laterQ.unshift(laterNow.q); laterNow = null; }
+    if (!on && laterQ.length && !menu) { const q = laterQ.shift(); now(q[0], q[1], q[2]); $('toast').dataset.low = '1'; laterNow = { q: [q[0], q[1], q[2]], t: performance.now() }; if (q[3]) q[3](); }
+  }, 500); }
   const switched = saves.begin();
   const save = loadSave(); save.got ||= {};
   const flash = { v: 0 };
@@ -115,7 +122,7 @@ async function boot() {
     aimX = dx * 100; aimY = dy * 100;
     return true;
   }
-  const goalAim = { s: 0 };
+  const goalAim = { s: 0 }, topAim = { s: 0 }, topV = new THREE.Vector3();
   const placeEls = new Map();
   const placeEl = (p) => { let e = placeEls.get(p.id); if (!e) { e = document.createElement('div'); e.className = 'pl'; e.innerHTML = '<i></i><span></span>'; $('hud').appendChild(e); placeEls.set(p.id, e); } return e; };
   const onName = (n) => (/^the /i.test(n) ? n : /moon|giant|planet/i.test(n) ? 'the ' + n : n); // "the Ring Moon", "Snowball"
@@ -195,9 +202,10 @@ async function boot() {
     gemCardEl.classList.add('on'); clearTimeout(gemCard.t); gemCard.t = setTimeout(() => gemCardEl.classList.remove('on'), 6200);
   }
   gemCardEl.onclick = () => gemCardEl.classList.remove('on');
+  let gemSeen = null;
   function allGems() {
     save.allGems = 1; store(save); applyParts();
-    gemCardEl.innerHTML = `<div class="all">${GEMS.map((d) => `<i style="--c:${d.css}"></i>`).join('')}</div><h3>All 8 gems</h3><p class="u">everything that can be measured, and freedom</p><p class="p">One more gear in space: 3 times faster again</p><p class="n">${(save.rings | 0).toLocaleString('en-US')} rings · ${featherN} feathers · ${Math.max(1, Math.round((save.secs || 0) / 60))} minutes of play</p>`;
+    gemCardEl.innerHTML = `<div class="all">${GEMS.map((d) => `<i style="--c:${d.css}"></i>`).join('')}</div><h3>All 8 gems</h3><p class="u">everything that can be measured, and freedom</p><p class="p">One more gear in space: 3 times faster again</p><p class="n">${(save.rings | 0).toLocaleString('en-US')} rings · ${featherN} feathers · ${((m) => m + (m > 1 ? ' minutes' : ' minute'))(Math.max(1, Math.round((save.secs || 0) / 60)))} of play</p>`;
     gemCardEl.classList.add('on'); clearTimeout(gemCard.t); gemCard.t = setTimeout(() => gemCardEl.classList.remove('on'), 9000);
     audio.pickup(0); setTimeout(() => audio.pickup(4), 350); setTimeout(() => audio.pickup(7), 700); flash.v = 1.2; buzz([30, 60, 30, 60, 90]);
   }
@@ -207,16 +215,17 @@ async function boot() {
       audio.pickup(aState.medium === 'water' ? 0 : -2); setTimeout(() => audio.pickup(aState.medium === 'water' ? 5 : 3), 320); flash.v = max(flash.v, 0.9); buzz([20, 40, 20, 40, 60]);
       if (n >= GEMS.length && !save.allGems) setTimeout(allGems, 7000);
     },
-    seen(d) { if (time > 25 && !$('toast').classList.contains('on')) toast(`The ${d.name} gem`, 'Its light is near: follow the beam', 3200); },
+    seen(d) { if (time > 25) gemSeen = { name: d.name, until: time + 6 }; },
     refused(d, need) { toast(`The ${d.name} gem`, need === 'boat' ? 'Only a boat is free enough: take the ramp flat out' : 'Not this way', 2800); },
   } });
   gems.load(save.gems); gemPow(); showGems();
+  space.driven = new Set(save.drove || []); // (the vehicles already driven: no column of light on them)
   // ---- ducklings (src/game/ducklings.js): one tiny Microduck behind the duck for each part found
   // (var and function: applyParts, above, has already run once)
   var ducklings = createDucklings({ scene, duck, look: lookShop });
   function showDucklings() { ducklings?.setCount(['palms', 'boat', 'wings', 'jet', 'giant'].filter((k) => save.got[k]).length); }
   showDucklings();
-  if (PIT) gems.put('pressure', { x: PIT.x, z: PIT.z, y: terrain(PIT.x, PIT.z) + 1.8, zone: 450, beamH: 200, mag: 9 });
+  if (PIT) gems.put('pressure', { x: PIT.x, z: PIT.z, y: terrain(PIT.x, PIT.z) + 1.8, zone: 330, beamH: 200, mag: 9 });
   { const b = quest.spots.boat, j = quest.spots.jet, L = hypot(j.x - b.x, j.z - b.z) || 1, r = ramps.near(b.x - (j.x - b.x) / L * 1100, b.z - (j.z - b.z) / L * 1100);
     if (r) gems.put('freedom', { x: r.x + r.dx * 33, z: r.z + r.dz * 33, y: 10.5, need: 'boat', r: 4, mag: 5, zone: 1700, beamH: 230 }); }
   { const h = quest.spots.jet, x = h.x + HALFW, z = h.z + HALFW; gems.put('distance', { x, z, y: max(terrain(x, z), 0) + 8, zone: 3200, beamH: 320 }); }
@@ -433,8 +442,8 @@ async function boot() {
     if (I.jump) {
       I.jump = 0; const c = nearCar; player.drive(c); showRide(); audio.pickup(-2); buzz([15, 40, 15]);
       toast(c.name || 'Vehicle', c.rail ? (touchUI() ? 'Thumb goes · hold BOOST: faster and faster · STOP stops' : 'Up goes · hold Shift: faster and faster · Space stops · keys 1 to 5 step out') : (touchUI() ? 'Thumb steers · BOOST drives fast · HOP hops · the arrows top left step out' : 'Arrows steer · Shift drives fast · Space hops · keys 1 to 5 step out'), 5200);
-      if (!c.rail && save.car !== c.id) { save.car = c.id; store(save); } // the last one driven (for the chooser's 6th choice: any vehicle, anywhere)
-      if (!(save.drove || []).includes(c.id)) { save.drove = [...(save.drove || []), c.id]; store(save); setTimeout(() => { toast('A feather', 'First drive: ' + (c.name || c.id), 2400); feathers(true); }, 5400); }
+      if (!c.rail && save.car !== c.id) { save.car = c.id; store(save); }
+      if (!(save.drove || []).includes(c.id)) { save.drove = [...(save.drove || []), c.id]; store(save); space.driven = new Set(save.drove); setTimeout(() => { toast('A feather', 'First drive: ' + (c.name || c.id), 2400); feathers(true); }, 5400); }
     }
   }
   // d: one step down or up the list (the chip's arrows); to: that vehicle itself (the keys 1 to 5)
@@ -571,7 +580,7 @@ async function boot() {
     if (!lookShop || !lookShop.setFound) return;
     try {
       const n = (save.trails | 0) + (save.places ? save.places.length : 0) + (save.drove ? save.drove.length : 0), news = lookShop.setFound(n, { total: 40, noun: ['feather', 'feathers'] }); featherN = n;
-      if (say && news && news.length) setTimeout(() => { toast('Unlocked: ' + news.map((u) => u.label).join(', '), 'In the room · ' + n + (n > 1 ? ' feathers' : ' feather'), 4200); audio.pickup(aState.medium === 'water' ? 0 : -2); }, 2400);
+      if (say && news && news.length) setTimeout(() => toastLater('Unlocked: ' + news.map((u) => u.label).join(', '), 'In the room · ' + n + (n > 1 ? ' feathers' : ' feather'), 4200, () => audio.pickup(aState.medium === 'water' ? 0 : -2)), 2400);
     } catch (e) { console.warn('feathers', e); }
   }
   let dress = null;
@@ -604,7 +613,21 @@ async function boot() {
   let goalText = '', gearText = '', rush = 0; const gearTip = $('gearTip');
 
   let paused = false;
-  function loop(now) { requestAnimationFrame(loop); if (!paused) frame(now); }
+  const FPS = params.has('fps') ? +params.get('fps') : 60;
+  let acc = 0, prevNow = 0, menuSince = -1, lowRate = false;
+  function loop(now) {
+    requestAnimationFrame(loop);
+    if (paused) return;
+    if (FPS > 0) {
+      if (menu && !inRoom) { if (menuSince < 0) menuSince = now; } else menuSince = -1;
+      const idle = menuSince >= 0 && now - menuSince > 2000, step = 1000 / (idle ? 20 : FPS);
+      acc += prevNow ? now - prevNow : step; prevNow = now;
+      if (acc < step - 2) return; // (2 ms of slack: a 60 Hz screen's callbacks come every 16.4 to 17 ms)
+      acc = Math.min(Math.max(acc - step, 0), step);
+      lowRate = idle;
+    }
+    frame(now);
+  }
   function frame(now) {
     const dtr = now - last; last = now;
     let dt = dtr / 1000; if (dt > 0.1) dt = 0.1; if (!(dt > 0)) dt = 1 / 60;
@@ -613,7 +636,7 @@ async function boot() {
     const tDt = window.__fixedDt || 0; if (tDt) dt = tDt;
 
     if (inRoom) { aState.mode = 'room'; room.update(dt, time); room.render(); return; } // (the game's sound steps back in the room, and its tune stops)
-    gl.adapt(dtr, menu);
+    if (!lowRate) gl.adapt(dtr, menu); // (20 frames a second behind the menu are a choice, not a slow GPU)
     if (gl.st.W !== lastW || gl.st.H !== lastH) { lastW = gl.st.W; lastH = gl.st.H; camera.aspect = lastW / lastH; camera.updateProjectionMatrix(); }
 
     if (DV.pilot && !menu && !inRoom) pilot(dt);
@@ -740,14 +763,16 @@ async function boot() {
       const gearOk = !menu && P.mode === 'jet' && P.pos.y > 12000;
       const onRail = !menu && P.mode === 'drive' && P.veh && P.veh.rail;
       const inPit = !menu && !away && PIT && P.pos.y < PIT.top - 5 && hypot(deltaW(P.pos.x - PIT.x), deltaW(P.pos.z - PIT.z)) < PIT.r2; // (1,025 kg/m3 of sea water, 9.81 m/s2, plus the air above)
-      const gt = inPit ? `Depth <b>${round(-P.pos.y)} m</b> · pressure <b>${((101325 + 1025 * 9.81 * -P.pos.y) / 1e6).toFixed(2)} MPa</b>` : onRail ? (save.gems.time ? '' : `Lap <b>${max(lap.pct, 0)} %</b> · ${touchUI() ? 'hold BOOST' : 'hold Shift'}: faster and faster`) : !gearOk ? '' : P.gear < P.gearMax ? `Gear <b>${P.gear}</b> of ${P.gearMax} · ${touchUI() ? 'tap BOOST again' : 'tap Shift again'}: <b>3 times faster</b>` : `Gear <b>${P.gear}</b> of ${P.gearMax} · top gear`;
+      const gt = inPit ? `Depth <b>${round(-P.pos.y)} m</b> · pressure <b>${((101325 + 1025 * 9.81 * -P.pos.y) / 1e6).toFixed(2)} MPa</b>` : onRail ? (save.gems.time ? '' : `Lap <b>${max(lap.pct, 0)} %</b> · ${touchUI() ? 'hold BOOST' : 'hold Shift'}: faster and faster`) : !gearOk ? (gemSeen && time < gemSeen.until && !menu ? `The <b>${gemSeen.name}</b> gem is near: follow its beam` : '') : P.gear < P.gearMax ? `Gear <b>${P.gear}</b> of ${P.gearMax} · ${touchUI() ? 'tap BOOST again' : 'tap Shift again'}: <b>3 times faster</b>` : `Gear <b>${P.gear}</b> of ${P.gearMax} · top gear`;
       if (gt !== gearText) { gearText = gt; if (gt) gearTip.innerHTML = gt; gearTip.classList.toggle('on', !!gt); }
       spd.innerHTML = (P.speed > 2778 ? `<b>${(P.speed / 1000).toFixed(P.speed < 99500 ? 1 : 0)}</b> km/s` : `<b>${round(P.speed * 3.6)}</b> km/h`) + (P.gear > 1 ? ` &nbsp;gear <b>${P.gear}</b>` : '') + (rings.total ? ` &nbsp;<b>${rings.total}</b> ring${rings.total > 1 ? 's' : ''}` : '') + (featherN ? ` &nbsp;<b>${featherN}</b> feather${featherN > 1 ? 's' : ''}` : '');
       if (hudStats) fpsEl.textContent = `${(1000 / (perf.sum / max(perf.n, 1))).toFixed(0)} fps  worst ${perf.max.toFixed(0)} ms\n${gl.st.W}x${gl.st.H} det ${gl.st.det.toFixed(2)}  ${renderer.info.render.calls} calls ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris\n${P.mode} ${P.pos.x.toFixed(0)},${P.pos.y.toFixed(0)},${P.pos.z.toFixed(0)}`;
       if (hudStats && perf.n > 600) { perf.n = 0; perf.sum = 0; perf.max = 0; }
     }
     if (qs.goal && !menu) {
-      const behind = aim(qs.goal.pos, goalAim), nx = aimX, ny = aimY;
+      let gp = qs.goal.pos;
+      if (qs.goal.beacon && qs.dist > 160 && !under) { topV.copy(gp); topV.y += 50 * qs.goal.group.scale.y; if (!aim(topV, topAim) && Math.abs(aimX) < 0.8 && Math.abs(aimY) < 0.72) gp = topV; }
+      const behind = aim(gp, goalAim), nx = aimX, ny = aimY;
       const on = !behind && Math.abs(nx) < 0.82 && Math.abs(ny) < 0.8;
       if (on && qs.dist < (under || P.mode === 'swim' || P.mode === 'climb' || (P.pos.y < 0 && !away) ? 14 : 140)) { arrow.style.opacity = 0; goalAim.has = false; }
       else {

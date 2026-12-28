@@ -358,11 +358,13 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       // jet: once the jetpack is on, a boost in the air is a rocket; it stays a rocket until the duck has slowed
       if (P.mode === 'fly' && P.can.jet && boost) setMode('jet');
       else if (P.mode === 'jet' && !boost && (hypot(vel.x, vel.y, vel.z) < SPEED.fly[1] * Sf * 1.2 || pos.y < 300)) setMode('fly');
+      if (!brake) P.landT = 0;
       if (flying && brake && pos.y < 12000) {
         const hg = ground(pos.x, pos.z);
         const stand = hg > -(big ? 0.8 : 0.3) * S || P.dry;
-        if (stand && pos.y - hg < (R + 1.6) * S && hypot(vel.x, vel.y, vel.z) < 9 * Sw) { setMode('walk'); P.grounded = false; P.restT = 0; events.onStep?.(1, true); }
-        else if (!stand && pos.y < (R + 1.6) * S && hypot(vel.x, vel.y, vel.z) < 9 * Sw) { P.deepT = (P.deepT || 0) + dt; if (P.deepT > 0.8) { P.deepT = -8; events.onDeep?.(); } }
+        if (stand && pos.y - hg < (R + 1.6) * S && hypot(vel.x, vel.y, vel.z) < 9 * Sw) { setMode('walk'); P.grounded = false; P.restT = 0; P.landT = 0; events.onStep?.(1, true); }
+        else if (stand && pos.y - hg < (big ? 6 : 30) * S && hypot(vel.x, vel.y, vel.z) < 4 * Sw) { P.landT = (P.landT || 0) + dt; if (P.landT > 0.8) pos.y -= min((big ? 2.5 : 7) * S, (pos.y - hg) * 1.5 + S) * dt; }
+        else { P.landT = 0; if (!stand && pos.y < (R + 1.6) * S && hypot(vel.x, vel.y, vel.z) < 9 * Sw) { P.deepT = (P.deepT || 0) + dt; if (P.deepT > 0.8) { P.deepT = -8; events.onDeep?.(); } } }
       }
       // (a flier that skims the land for a second is told once how to land)
       if (flying && hit && pos.y > 0.5 && !brake) { P.skimT += dt; if (P.skimT > 1) { P.skimT = -20; events.onSkim?.(); } } else if (P.skimT > 0) P.skimT = max(0, P.skimT - dt * 2);
@@ -404,7 +406,7 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       C.pitch = damp(C.pitch, big ? -0.3 : -0.2, 3, dt);
     } else {
       let d = P.yaw - C.yaw; d = atan2(sin(d), cos(d)); C.yaw += d * min(1, dt * (4.5 + 3 * sf));
-      C.pitch = damp(C.pitch, P.mode === 'drive' ? -0.24 : P.mode === 'boat' || (P.path && P.path.out) ? -0.2 : P.mode === 'climb' ? 0.22 : P.pitch * 0.85 - 0.1, 4 + 2 * sf, dt);
+      C.pitch = damp(C.pitch, P.mode === 'drive' ? -0.24 : P.mode === 'boat' ? -0.13 : (P.path && P.path.out) ? -0.2 : P.mode === 'climb' ? 0.22 : P.pitch * 0.85 - 0.1, 4 + 2 * sf, dt);
     }
     const boat = P.mode === 'boat' || P.mode === 'climb' || P.sky, drive = P.mode === 'drive' && P.veh, long = drive ? 3.2 + 0.9 * ((P.veh.size && P.veh.size.behind) || 2) : 0;
     const baseDist = (walk ? 4.6 : drive ? 4.4 + long : P.sky ? 9 : boat ? 5.6 : P.mode === 'swim' ? 3.9 : P.mode === 'fly' ? 4.5 : 5.0) * (portrait ? 1.12 : 1) * S;

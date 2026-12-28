@@ -11,7 +11,7 @@ const V_BEAM = /* glsl */`
 out vec3 vP; out vec3 vW;
 void main() { vP = position; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
 const F_BEAM = /* glsl */`
-precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn; uniform float uK; uniform float uFloor; uniform float uSolid;
+precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn; uniform float uK; uniform float uFloor; uniform float uSolid; uniform vec3 uFar;
 layout(location = 0) out highp vec4 fragColor;
 void main() {
   float h = clamp(vP.y / 90., 0., 1.);
@@ -23,7 +23,7 @@ void main() {
   // from far, light added to a daytime sky (about 2.5 in this HDR picture) only gives white: there the column also
   // hides the sky behind it (uSolid), so that its own colour shows
   float I = streak * pulse * fade * uOn;
-  fragColor = vec4(mix(uCol * 1.6, uCol * uCol * 2.6, uSolid) * I, uSolid * clamp(I * 1.3, 0., .9));
+  fragColor = vec4(mix(uCol * 1.6 * I, uFar * 3.0 * clamp(I * 2.4, 0., 1.), uSolid), uSolid * clamp(I * 2.4, 0., .92));
 }`;
 const F_HALO = /* glsl */`
 precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn; uniform float uK; uniform float uFloor;
@@ -37,8 +37,8 @@ void main() {
 export const PARTS = [
   { id: 'palms', label: 'webbed feet', can: 'swim', color: [1.0, 0.62, 0.12], hint: 'Something glows on the sea floor', got: 'Webbed feet! Now you can swim', how: ['Thumb to steer · hold BOOST to go fast', 'Arrows steer, up climbs · Shift goes fast · Space stops'] },
   { id: 'boat', label: 'boat', can: 'boat', color: [1.0, 0.8, 0.45], hint: 'A chain hangs down from the surface', got: 'A boat! All aboard', how: ['Hold BOOST to sail fast · HOP to jump', 'Shift sails fast · Space hops'], r: 3.8 },
-  { id: 'wings', label: 'wings', can: 'fly', beacon: true, color: [0.55, 0.95, 1.0], hint: 'Something glows above the waves', got: 'Wings! Up you go', how: ['Push up to climb · hold BOOST to fly fast', 'Up climbs · Shift flies fast'], r: 4.2, mag: 26 },
-  { id: 'jet', label: 'jetpack', can: 'jet', beacon: true, color: [1.0, 0.35, 0.3], hint: 'Something waits on the island peak', got: 'Jetpack! The sky is not the limit', how: ['Hold BOOST in the air to rocket up', 'Hold Shift in the air to rocket up'], r: 9, mag: 60 },
+  { id: 'wings', label: 'wings', can: 'fly', beacon: true, farCol: [0.0, 0.6, 1.0], color: [0.55, 0.95, 1.0], hint: 'Something glows above the waves', got: 'Wings! Up you go', how: ['Push up to climb · hold BOOST to fly fast', 'Up climbs · Shift flies fast'], r: 4.2, mag: 26 },
+  { id: 'jet', label: 'jetpack', can: 'jet', beacon: true, farCol: [1.0, 0.1, 0.05], color: [1.0, 0.35, 0.3], hint: 'Something waits on the island peak', got: 'Jetpack! The sky is not the limit', how: ['Hold BOOST in the air to rocket up', 'Hold Shift in the air to rocket up'], r: 9, mag: 60 },
   { id: 'giant', label: 'star', can: 'giant', color: [1.0, 0.85, 0.3], hint: 'A star hums far above the sky', got: 'The star! You are a GIANT', how: ['Dive home and walk on the islands', 'Dive home and walk on the islands'], r: 1500, mag: 14000, far: true },
   { id: 'home', label: 'home', can: 'home', color: [0.6, 1.0, 0.5], hint: 'Dive home and walk on the islands', got: 'A giant among tiny houses', how: ['Tap the arrows to be tiny again', 'Press G to be tiny again'], r: 340, bare: true },
   { id: 'reactor', label: 'reactor', can: 'reactor', color: [0.45, 0.75, 1.0], hint: 'A reactor hums on the Ring Moon', got: 'The reactor! Two more gears', how: ['In space, tap BOOST again and again: up to gear 5', 'In space, tap Shift again and again: up to gear 5'], r: 30, mag: 120, far: true },
@@ -106,7 +106,7 @@ export function createQuest({ scene, duck, makeIcon, extra = {} }) {
   for (const p of PARTS) {
     const s = spots[p.id], g = new THREE.Group(); g.position.set(s.x, s.y, s.z);
     if (p.bare) { g.visible = false; scene.add(g); items.push({ ...p, group: g, icon: g, halo: g, u: { uOn: { value: 0 }, uK: { value: 1 } }, got: false, pos: g.position }); continue; }
-    const u = { uTime: G.uTime, uCam: G.uCam, uCol: { value: new THREE.Vector3(...p.color) }, uOn: { value: 0 }, uK: { value: 1 }, uFloor: { value: p.beacon ? 1.4 : 0 }, uSolid: { value: 0 } };
+    const u = { uTime: G.uTime, uCam: G.uCam, uCol: { value: new THREE.Vector3(...p.color) }, uOn: { value: 0 }, uK: { value: 1 }, uFloor: { value: p.beacon ? 1.4 : 0 }, uSolid: { value: 0 }, uFar: { value: new THREE.Vector3(...(p.farCol || p.color)) } };
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 0.9, 90, 20, 8, true).translate(0, 45, 0), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: V_BEAM, fragmentShader: F_BEAM, uniforms: u, ...addBlend, blendDst: THREE.OneMinusSrcAlphaFactor })); // (alpha 0 = light added, as before)
     const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: V_BEAM, fragmentShader: F_HALO, uniforms: u, ...addBlend }));
     halo.scale.setScalar(3.2);
@@ -130,7 +130,7 @@ export function createQuest({ scene, duck, makeIcon, extra = {} }) {
       o.u.uOn.value = damp(o.u.uOn.value, i === current ? 1 : 0, 2, dt);
       o.group.visible = o.u.uOn.value > 0.01 && (o.far || !api.away);
       if (o.far) { const k = max(1, o.pos.distanceTo(camera.position) / 105); o.group.scale.setScalar(k); o.u.uK.value = k; }
-      else if (o.beacon) { const dc = o.pos.distanceTo(camera.position), k = min(max(1, dc / 400), 8), t = min(1, max(0, (dc - 160) / 340)); o.group.scale.setScalar(k); o.u.uK.value = k; o.u.uSolid.value = camera.position.y > 0 ? t * t * (3 - 2 * t) : 0; const w = 1 + 1.4 * o.u.uSolid.value; o.beam.scale.set(w, 1, w); } // (from far: 2.4 times as wide)
+      else if (o.beacon) { const dc = o.pos.distanceTo(camera.position), k = min(max(1, dc / 400), 8), t = min(1, max(0, (dc - 160) / 340)); o.group.scale.setScalar(k); o.u.uK.value = k; o.u.uSolid.value = camera.position.y > 0 ? t * t * (3 - 2 * t) : 0; const w = 1 + 2 * o.u.uSolid.value; o.beam.scale.set(w, 1, w); } // (from far: 3 times as wide)
       o.icon.rotation.y += dt * 1.6; o.icon.position.y = 0.25 * sin(G.uTime.value * 1.7);
       o.halo.quaternion.copy(camera.quaternion);
     }

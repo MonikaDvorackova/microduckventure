@@ -87,6 +87,48 @@ ${GLSL_COMMON}${OUT}
 in vec2 vU;
 void main() { fragColor = vec4(0., 0., 0., .5 * ss(1., .5, length(vU)) * ss(-.05, .25, uSun.y)); }`;
 
+const BEAM_VERT = /* glsl */`
+${GLSL_COMMON}${SPACE_GLSL}
+in vec2 aQ;            // the column: up it 0..1, across it -1..1. The spark at its foot: -1, then nothing
+in vec2 aH;            // the spark's corner, -1..1 (0 for the column)
+uniform vec3 uBase;    // its foot, counted from the camera
+uniform vec3 uAxis;    // up
+uniform vec4 uBeam;    // height, width at the foot, amount
+out vec2 vQ; out vec2 vH;
+void main() {
+  float pix = 2. / (projectionMatrix[1][1] * uRes.y);
+  vec3 p;
+  if (aQ.x < -.5) {
+    // a spark that stays a few pixels wide: it shows the place when the column is seen end on, from above
+    vec3 c = uBase + uAxis * 2.; float d = length(c), sz = max(3., d * pix * 9.);
+    p = c + (vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * aH.x + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) * aH.y) * sz;
+  } else {
+    vec3 c = uBase + uAxis * (aQ.x * uBeam.x);
+    float w = max(uBeam.y * (1. + 2.5 * aQ.x), length(c) * pix * 5.);
+    p = c + normalize(cross(uAxis, c) + vec3(1e-6)) * (aQ.y * w);
+  }
+  float dd = length(p); p *= squeeze(dd) / dd;
+  gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * p, 1.);
+  vQ = aQ; vH = aH;
+}`;
+const BEAM_FRAG = /* glsl */`
+${GLSL_COMMON}${OUT}
+in vec2 vQ; in vec2 vH;
+uniform vec4 uBeam;
+void main() {
+  float I;
+  if (vQ.x < -.5) {
+    float r2 = dot(vH, vH), ray = max(exp(-abs(vH.x) * 14.) * exp(-abs(vH.y) * 2.2), exp(-abs(vH.y) * 14.) * exp(-abs(vH.x) * 2.2));
+    I = (exp(-r2 * 9.) * 1.3 + .7 * ray) * (1. - sat(r2)) * (.75 + .25 * sin(uTime * 3.1)) * uBeam.z;
+  } else {
+    float h = vQ.x, x = vQ.y;
+    float pulse = .72 + .28 * sin(h * uBeam.x * .045 - uTime * 2.2);          // light that climbs
+    I = (exp(-x * x * 14.) + .3 * exp(-x * x * 3.)) * (1. - x * x) * pulse * ss(0., .012, h) * (1. - h * h) * uBeam.z;
+  }
+  // warm light: added over the dark, and a tint of amber over a pale ground, where added light would not show
+  fragColor = vec4(vec3(1., .66, .2) * (3.2 * I), .6 * sat(I));
+}`;
+
 // ---------------------------------------------------------------- a model, built from plain shapes
 function builder() {
   const P = [], N = [], C = [], W = [];
@@ -340,6 +382,7 @@ export function createVehicles(U, F, worlds, bodies) {
   const a = new V3(), b = new V3(), c = new V3(), d = new V3(), up = new V3(), fw = new V3(), sd = new V3(), o = new V3();
   const pf = new V3(), pr = new V3(), pl = new V3(), pq = new V3(), mB = new THREE.Matrix4(), qt = new THREE.Quaternion(), ONE = new V3(1, 1, 1);
   const damp = (x, y, k, dt) => x + (y - x) * (1 - Math.exp(-k * dt));
+  const sstepJ = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
   // the point of wd's ground along the direction of e (counted from its centre), into out
   // The Earth, as a world a vehicle can stand on: flat (up is +y), its ground the game's own terrain, which repeats
   // every EARTH_W metres; the universe's x and z are the game's, give or take whole periods.
@@ -349,6 +392,22 @@ export function createVehicles(U, F, worlds, bodies) {
   const upAt = (wd, e, out) => (wd.flat ? out.set(0, 1, 0) : out.copy(e).normalize());
   let camG = null;   // the camera, in the game's coordinates (a thing on the Earth is drawn at its nearest copy)
   const onGround = (wd, e, out) => { if (wd.flat) return out.set(e.x, groundE(e.x, e.z), e.z); const l = 1 / e.length(); const x = e.x * l, y = e.y * l, z = e.z * l; return out.set(x, y, z).multiplyScalar(radiusAt(x, y, z, wd.r, wd.lat)); };
+  // the light column of one vehicle (see BEAM_VERT)
+  const beams = [];
+  const beamGeo = (() => { const NB = 6, NV = (NB + 1) * 2 + 4, q = new Float32Array(NV * 2), hh = new Float32Array(NV * 2), idx = [];
+    for (let i = 0; i <= NB; i++) { q[i * 4] = q[i * 4 + 2] = i / NB; q[i * 4 + 1] = -1; q[i * 4 + 3] = 1; }
+    for (let i = 0; i < NB; i++) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+    const h0 = (NB + 1) * 2; [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach((c, i) => { q[(h0 + i) * 2] = -1; hh[(h0 + i) * 2] = c[0]; hh[(h0 + i) * 2 + 1] = c[1]; });
+    idx.push(h0, h0 + 1, h0 + 2, h0 + 1, h0 + 3, h0 + 2);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NV * 3), 3));
+    g.setAttribute('aQ', new THREE.BufferAttribute(q, 2)); g.setAttribute('aH', new THREE.BufferAttribute(hh, 2)); g.setIndex(idx); g.boundingSphere = new THREE.Sphere(new V3(), 1e12); return g; })();
+  function makeBeam(v) {
+    const uBase = { value: new V3() }, uAxis = { value: new V3(0, 1, 0) }, uBeam = { value: new THREE.Vector4(Math.max(220, Math.min(5000, 0.3 * v.wd.r)), 2.4, 0, 0) };
+    const m = new THREE.Mesh(beamGeo, worldMaterial({ vert: BEAM_VERT, frag: BEAM_FRAG, uniforms: { ...U, uBase, uAxis, uBeam }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation }));
+    m.frustumCulled = false; m.renderOrder = 28; m.visible = false; beams.push(m);
+    v.beam = { mesh: m, uBase, uAxis, uBeam, on: 0 };
+  }
   const shadeGeo = new THREE.PlaneGeometry(1, 1);
   const shadeMat = worldMaterial({ vert: SH_VERT, frag: SH_FRAG, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
   const material = (uWh, uEar = { value: 0 }) => worldMaterial({ vert: VERT, frag: FRAG, side: THREE.DoubleSide, uniforms: { ...U, uWh, uEar } });
@@ -393,6 +452,7 @@ export function createVehicles(U, F, worlds, bodies) {
     // with what it pulls: how far its end is behind its middle (for the camera)
     v.size = { ...K.size, behind: K.tail && K.tail.length ? (K.rail ? K.tail[K.tail.length - 1].gap + 2.2 : K.hitch[2] + 7.0) : K.size.length / 2 };
     v.hitch = K.hitch ? new V3().fromArray(K.hitch) : null;
+    v.drove = false; makeBeam(v);
     list.push(v);
     return v;
   }
@@ -430,7 +490,7 @@ export function createVehicles(U, F, worlds, bodies) {
   }
   function summon(id, cur, pos, yaw) {
     const v = list.find((x) => x.id === id); if (!v || v.rail || !cur) return null;
-    v.wd = cur; v.world = cur.id; v.ridden = false; v.speed = 0;
+    v.wd = cur; v.world = cur.id; v.ridden = false; v.speed = 0; v.drove = true;   // (brought along: no light column)
     v.uEar.value = cur.flat ? 1 : 0; v.shade.visible = !!cur.flat;
     for (const t of v.tail) { t.uEar.value = v.uEar.value; t.shade.visible = !!cur.flat; }
     F.toUniverse(a.copy(pos)).sub(cur.c); const e = new V3().copy(a);
@@ -492,10 +552,26 @@ export function createVehicles(U, F, worlds, bodies) {
   const cars = U.uCars.value;
   // cur: the world whose frame the game is in (or null); once a frame, after the game has moved what it rides
   // earth: the camera is low over the Earth, where the vehicles brought there show
-  function update(dt, camera, cur, earth = false) {
+  // driven: the ids of the vehicles the player has driven (a Set or an array from the game's save), or nothing
+  function update(dt, camera, cur, earth = false, driven = null) {
     let nc = 0, railed = false, lampD = 1e9;
     camG = camera.position;
     U.uLamp.value.w = 0;
+    // the light columns of the vehicles never driven
+    for (const v of list) {
+      const B = v.beam; if (!B) continue;
+      if (v.ridden || (driven && (driven.has ? driven.has(v.id) : driven.includes(v.id)))) v.drove = true;
+      let want = 0;
+      if (v.wd.flat) { B.on = 0; B.mesh.visible = false; continue; }
+      F.toGame(a.copy(v.uPos)).sub(camera.position);
+      if (!v.drove) {
+        const dist = a.length(), far = 4 * v.wd.r + 30000;   // it shows from where the world is a disc in the sky
+        want = sstepJ(far, far * 0.6, dist) * sstepJ(18, 70, dist);
+      }
+      B.on = dt > 0 ? damp(B.on, want, 3, dt) : want;
+      B.mesh.visible = B.on > 0.004;
+      if (B.mesh.visible) { B.uBase.value.copy(a); F.dirToGame(B.uAxis.value.copy(v.uPos).sub(v.wd.c).normalize()); B.uBeam.value.z = B.on; }
+    }
     for (const v of list) {
       const g = v.group;
       v.body.r = 0; v.body.y = -1e9;
@@ -566,6 +642,6 @@ export function createVehicles(U, F, worlds, bodies) {
   // the game's coordinates have just been turned by q, then moved by t: what the game holds (a ridden vehicle's
   // group) follows, like the duck; the parked ones are posed afresh every frame
   function warped(q, t) { for (const v of list) if (v.ridden) { v.group.position.applyQuaternion(q).add(t); v.group.quaternion.premultiply(q); } }
-  const api = { list, groups, make: (...A) => { const v = make(...A); if (v.rail && !track) track = makeTrack(); return v; }, park, summon, update, drive, warped, kinds: KINDS, earth: EARTH, onEarth: () => list.some((v) => v.wd.flat) };
+  const api = { list, groups, make: (...A) => { const v = make(...A); if (v.rail && !track) track = makeTrack(); return v; }, park, summon, update, drive, warped, kinds: KINDS, beams, earth: EARTH, onEarth: () => list.some((v) => v.wd.flat) };
   return api;
 }

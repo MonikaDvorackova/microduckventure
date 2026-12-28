@@ -7,7 +7,10 @@ import { sin, cos, max, min, abs, PI, damp, clamp, sstep } from '../core/math.js
 let asset = null;
 export async function loadDuckAsset() {
   if (asset) return asset;
-  const gltf = await new Promise((res, rej) => new GLTFLoader().parse(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), '', res, rej));
+  // the release build stores the mesh gzipped (tools/build.mjs: 1.27 MB of floats -> 0.67 MB): the browser inflates it
+  let buf = glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength);
+  if (glb[0] === 0x1f && glb[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const gltf = await new Promise((res, rej) => new GLTFLoader().parse(buf, '', res, rej));
   asset = { scene: gltf.scene, rig: gltf.parser.json.extras };
   return asset;
 }
