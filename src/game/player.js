@@ -234,7 +234,20 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
         const hold = !!I.brake; P.railT = I.boost && !hold && wantV > 0 ? min(24, (P.railT || 0) + dt) : max(0, (P.railT || 0) - dt * (hold ? 12 : 3));
         P.railK = min(1, P.railT / 24);
         const wantR = wantV > 0 ? max(wantV, min(2400, top + 4.2 * P.railT * P.railT) * (I.boost ? 1 : 0)) : wantV;
-        P.drv = damp(P.drv, hold ? 0 : wantR, hold ? 5 : wantR > abs(P.drv) ? 2.5 : wantR ? 0.8 : 1.5, dt); car.s = (car.s || 0) + P.drv * dt; car.rail.place(car.s);
+        const drv0 = P.drv;
+        P.drv = damp(P.drv, hold ? 0 : wantR, hold ? 5 : wantR > abs(P.drv) ? 2.5 : wantR ? 0.8 : 1.5, dt);
+        const sts = car.rail.stations;
+        if (sts && sts.length && car.rail.delta && abs(P.drv) < 45 && (!I.go || hold)) {
+          let bd = 1e9, best = null; for (const q of sts) { const d = car.rail.delta(car.s || 0, q.s); if (abs(d) < abs(bd)) { bd = d; best = q; } }
+          if (best && abs(bd) < 90) {
+            if (abs(bd) < 0.4 && abs(drv0) < 3) { P.drv = 0; car.s = best.s; P.station = best; }      // at the platform
+            // coming towards it: never faster than it was going, slowing at about 7 m/s2 to stop at the platform (in
+            // its last 5 m a 1.5 m/s creep finishes the stop); a station behind the train is left alone
+            else if (bd * drv0 > 0) P.drv = Math.sign(bd) * max(min(abs(drv0), Math.sqrt(2 * 7 * abs(bd)) + 0.5), abs(bd) < 5 ? 1.5 : 0);
+          }
+        }
+        if (P.station && abs(P.drv) > 3) P.station = null;
+        car.s = (car.s || 0) + P.drv * dt; car.rail.place(car.s);
         pos.copy(car.group.position); v.set(0, 0, -1).applyQuaternion(car.group.quaternion);
         P.yaw = atan2(v.x, -v.z); P.pitch = Math.asin(clamp(v.y, -1, 1)); P.yawRate = 0; P.vehRoll = 0;
         vel.copy(v).multiplyScalar(P.drv); P.fwd.copy(v); P.grounded = true;

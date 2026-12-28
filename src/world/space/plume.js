@@ -32,7 +32,7 @@ float sparks(vec2 q) {
   return step(.62, h3) * exp(-dot(d, d) * 60.) * (.4 + .6 * h2);
 }
 void main() {
-  float h = vQ.x, x = vQ.y;
+  float h = sat(vQ.x), x = clamp(vQ.y, -1., 1.);   // (kept inside their range: under 4x MSAA a quad thinner than a pixel gets its varyings from far outside it)
   // smoke: billows that rise, ragged at the edges, thinner towards the top
   float up = uTime * .012;
   float n = texture(uDetailTex, vec2(x * .21 + .1 * h, h * .55 - up)).b * .6 + texture(uDetailTex, vec2(x * .47 + .3, h * 1.3 - up * 1.8)).g * .4;

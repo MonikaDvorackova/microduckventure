@@ -35,7 +35,7 @@ const FRAG = /* glsl */`
 ${GLSL_COMMON}${OUT}
 in vec2 vUv; flat in vec4 vC;
 void main() {
-  float x = 1. - vUv.x * vUv.x, y = 1. - vUv.y * vUv.y;
+  float x = max(1. - vUv.x * vUv.x, 0.), y = max(1. - vUv.y * vUv.y, 0.);
   fragColor = vec4(vC.rgb * x * x * y, 0.);
 }`;
 

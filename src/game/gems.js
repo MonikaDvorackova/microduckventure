@@ -39,7 +39,7 @@ void main() {
   vec3 n = normalize(cross(dFdx(vW), dFdy(vW))), v = normalize(uCam - vW);
   if (dot(n, v) < 0.) n = -n;
   vec3 l = normalize(vec3(.4, .8, .45));
-  float fr = pow(1. - max(dot(n, v), 0.), 2.5), sp = pow(max(dot(reflect(-l, n), v), 0.), 24.), fac = .5 + .5 * dot(n, l);
+  float fr = pow(max(1. - max(dot(n, v), 0.), 0.), 2.5), sp = pow(max(dot(reflect(-l, n), v), 0.), 24.), fac = .5 + .5 * dot(n, l);
   vec3 c = uCol * (.6 + 1.6 * fac * fac) + vec3(1.) * (fr * .8 + sp * 2.2);
   fragColor = vec4(c * (2. + .4 * sin(uTime * 2.4)) * uOn, 1.);
 }`;
@@ -69,8 +69,8 @@ const F_HALO = /* glsl */`
 precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn; uniform float uZone; uniform float uGlow; uniform vec3 uFar;
 layout(location = 0) out highp vec4 fragColor;
 void main() {
-  float r = length(vP.xy), d = length(vW - uCam);
-  float g = exp(-r * r * 5.) * .9 + exp(-pow((r - .7 - .06 * sin(uTime * 2.6)) * 8., 2.)) * .5;
+  float r = length(vP.xy), d = length(vW - uCam), e = (r - .7 - .06 * sin(uTime * 2.6)) * 8.;
+  float g = exp(-r * r * 5.) * .9 + exp(-e * e) * .5;
   fragColor = vec4(uCol * g * uOn * (1. - smoothstep(uZone * .8, uZone * 1.1, d)) * (1.6 + .6 * exp(-d * .02)), 0.);
   // (uGlow: the wide ring round the foot of a beam seen from above; it hides what is under it, to keep its colour)
   if (uGlow > 0.) { float k = min(1., g * 1.5) * uGlow * uOn; fragColor = vec4(mix(fragColor.rgb, uFar * 3. * k, uGlow), k * .9); }

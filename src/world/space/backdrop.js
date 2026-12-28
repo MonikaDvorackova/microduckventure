@@ -98,7 +98,7 @@ void main() {
     float hB = (kb - .61) * 2600.;
     float h = max(hS, hB);
     // sea: the game's deep water, turquoise where it is shallow
-    vec3 sea = seaU(vec3(sqrt(1. - cosv * cosv), -cosv, 0.), sun);
+    vec3 sea = seaU(vec3(sqrt(max(1. - cosv * cosv, 0.)), -cosv, 0.), sun);
     float sh = ss(-36., -1., h);
     sea = mix(sea, vec3(.50, 1.9, 1.75), sh * sh * .8);
     vec3 E = SUNC * 2.4 * max(ndl, 0.);

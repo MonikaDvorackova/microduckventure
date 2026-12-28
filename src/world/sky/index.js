@@ -86,7 +86,7 @@ const F_WISP = /* glsl */`
 ${GLSL_COMMON}${OUT}
 in vec2 vUv; in float vA;
 void main() {
-  float a = (1. - vUv.x * vUv.x) * (1. - vUv.y * vUv.y) * vA * .30;
+  vec2 w = clamp(vUv, -1., 1.); float a = max((1. - w.x * w.x) * (1. - w.y * w.y) * vA * .30, 0.);
   fragColor = vec4(vec3(2.4, 2.5, 2.6) * a, a);
 }`;
 

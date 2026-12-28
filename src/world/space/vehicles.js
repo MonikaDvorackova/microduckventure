@@ -3,11 +3,13 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { GLSL_COMMON, worldMaterial } from '../../core/shaderlib.js';
 import { OUT, SPACE_GLSL, EARTH_W } from './common.js';
 import { radiusAt } from './surface.js';
+import { O as TO } from '../terrain.js';
 
 const NW = 8;   // wheels a vehicle can have
 const VERT = /* glsl */`
 ${GLSL_COMMON}${SPACE_GLSL}
-in vec4 aC;      // colour, stuff (0 paint, 1 rubber, 2 metal, 3 gold foil, 4 lamp, 5 solar cells, 6 beacon, 7 dark mat)
+in vec4 aC;      // colour, stuff (0 paint, 1 rubber, 2 metal, 3 gold foil, 4 lamp, 5 solar cells, 6 beacon, 7 dark mat,
+                 // 8 a painted sign: the colour's first two numbers are then where to read uSign)
 in vec4 aW;      // the wheel this belongs to: its centre, its number (0 = the body)
 uniform vec4 uWh[${NW}];   // per wheel: steer (left is positive), roll, lift
 uniform float uEar;        // 1: it stands on the Earth (the game's own light, haze and curve)
@@ -36,6 +38,7 @@ const FRAG = /* glsl */`
 ${GLSL_COMMON}${SPACE_GLSL}${OUT}
 in vec3 vWp; in vec3 vN; in vec3 vL; in vec4 vC; flat in vec3 vUp;
 uniform float uEar;
+uniform sampler2D uSign;   // the stations' name boards, one under the other
 void main() {
   vec3 n = normalize(vN); float d = length(vWp); vec3 rd = vWp / d;
   if (!gl_FrontFacing) n = -n;
@@ -53,6 +56,7 @@ void main() {
     gloss = 1.5; shin = 110.;
   } else if (k == 6) em = vec3(1., .22, .04) * (.5 + 7. * ss(.86, .97, sin(uTime * 3.3)));
   else if (k == 7) { gloss = .12; shin = 14.; }
+  else if (k == 8) { vec3 tx = texture(uSign, vC.rg).rgb; alb = tx * tx; em = alb * .3; gloss = .6; shin = 60.; }   // enamel, and it glows a little: it reads on the night side
   if (uEar > .5) {   // on the Earth: lit like the game's own things (sun, sky, sea), seen through its air or water
     vec3 wp = vWp + uCam, E = sunE(wp.y); float nl = dot(n, uSun);
     vec3 ce = alb * (E * sat(nl) + amb(wp, n, .8) + vec3(.03));
@@ -68,7 +72,7 @@ void main() {
   c += alb * uStone.rgb * (1.1 * day * max(dot(vUp, uSun), 0.) * (.5 - .5 * dot(n, vUp)));
   vec3 Hh = normalize(uSun - rd);
   c += SUNC * 2.4 * sh * gloss * pow(max(dot(n, Hh), 0.), shin);
-  c += SHINE * .08 * pow(1. - max(dot(n, -rd), 0.), 3.);
+  c += SHINE * .08 * pow(sat(1. - dot(n, -rd)), 3.);
   fragColor = fin(throughAir(c + em, rd));
 }`;
 
@@ -118,16 +122,81 @@ uniform vec4 uBeam;
 void main() {
   float I;
   if (vQ.x < -.5) {
-    float r2 = dot(vH, vH), ray = max(exp(-abs(vH.x) * 14.) * exp(-abs(vH.y) * 2.2), exp(-abs(vH.y) * 14.) * exp(-abs(vH.x) * 2.2));
+    vec2 hh = clamp(vH, -1., 1.); float r2 = dot(hh, hh), ray = max(exp(-abs(hh.x) * 14.) * exp(-abs(hh.y) * 2.2), exp(-abs(hh.y) * 14.) * exp(-abs(hh.x) * 2.2));
     I = (exp(-r2 * 9.) * 1.3 + .7 * ray) * (1. - sat(r2)) * (.75 + .25 * sin(uTime * 3.1)) * uBeam.z;
   } else {
-    float h = vQ.x, x = vQ.y;
+    float h = sat(vQ.x), x = clamp(vQ.y, -1., 1.);   // (kept inside their range: under 4x MSAA a quad thinner than a pixel gets its varyings from far outside it)
     float pulse = .72 + .28 * sin(h * uBeam.x * .045 - uTime * 2.2);          // light that climbs
     I = (exp(-x * x * 14.) + .3 * exp(-x * x * 3.)) * (1. - x * x) * pulse * ss(0., .012, h) * (1. - h * h) * uBeam.z;
   }
   // warm light: added over the dark, and a tint of amber over a pale ground, where added light would not show
   fragColor = vec4(vec3(1., .66, .2) * (3.2 * I), .6 * sat(I));
 }`;
+
+const FL_VERT = /* glsl */`
+${GLSL_COMMON}${SPACE_GLSL}
+in vec4 aF;         // round the flame (cos, sin), along it 0..1, which part (0 the flame, 1 its core, 2 the nozzle's glow)
+in vec4 aG;         // the nozzle's middle, a random number
+uniform vec4 uFl;   // the flame's length (m), how bright, the nozzle's radius
+out vec3 vN; out vec3 vV; out vec3 vT;
+void main() {
+  float t = aF.z, lay = aF.w, ph = aG.w * 6.283;
+  if (lay > 1.5) {
+    vec4 c = modelMatrix * vec4(aG.xyz + vec3(0., 0., .12), 1.);
+    float sz = uFl.z * (2.1 + 1.7 * uFl.y);
+    c.xyz += (vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * aF.x + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) * aF.y) * sz;
+    vV = c.xyz - uCam; vN = vec3(0.); vT = vec3(aF.xy, lay);
+    gl_Position = projectionMatrix * viewMatrix * c;
+    return;
+  }
+  float fl = .88 + .12 * sin(uTime * 41. + ph) + .07 * sin(uTime * 67. + ph * 2.3);
+  float L = uFl.x * (lay > .5 ? .46 : 1.) * fl;
+  float r = uFl.z * (lay > .5 ? .5 : 1.) * (.85 + 1.5 * t) * pow(max(1. - t, 0.), .8) * (1. + .16 * t * sin(t * 13. - uTime * 46. + ph));
+  vec4 wp = modelMatrix * vec4(aG.xyz + vec3(aF.x * r, aF.y * r, t * L), 1.);
+  vV = wp.xyz - uCam; vN = mat3(modelMatrix) * vec3(aF.x, aF.y, .25); vT = vec3(t, 0., lay);
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}`;
+const FL_FRAG = /* glsl */`
+${GLSL_COMMON}${OUT}
+in vec3 vN; in vec3 vV; in vec3 vT;
+uniform vec4 uFl;
+void main() {
+  float I; vec3 c;
+  if (vT.z > 1.5) {
+    float r2 = dot(vT.xy, vT.xy);
+    I = exp(-r2 * 5.) * (1. - sat(r2)) * .8;
+    c = vec3(1., .62, .22) * 1.7;
+  } else {
+    // (t and f are kept inside 0..1: between the corners of a triangle a number can come out a hair outside,
+    // and a power of a negative number is no number at all: one such pixel, smeared by the speed effect, was a black dash)
+    float t = sat(vT.x), f = sat(abs(dot(normalize(vN + vec3(0., 0., 1e-6)), normalize(vV))));
+    I = pow(f, 1.4) * pow(1. - t, .7);
+    if (vT.z > .5) c = mix(vec3(.75, .88, 1.) * 3.4, vec3(1., .92, .6) * 2.6, t) * (.8 + .4 * pow(.5 + .5 * sin(t * 32.), 2.));   // the core, with its beads
+    else c = mix(vec3(1., .66, .16) * 2.6, vec3(1., .22, .03) * 1.9, ss(0., .8, t));
+  }
+  I *= uFl.y;
+  // light added over the dark, and its own colour laid over a pale ground (the Cheese Moon is yellow)
+  fragColor = vec4(c * I, .85 * sat(1.4 * I));
+}`;
+// a flame at each nozzle: [[x, y, z], ...], burning towards +z
+function flameGeo(noz) {
+  const NS = 12, NR = 9, Fa = [], Ga = [], idx = []; let n = 0;
+  noz.forEach((c, i) => {
+    const rnd = (i * 0.37 + 0.11) % 1;
+    for (const lay of [0, 1]) {
+      const base = n;
+      for (let j = 0; j <= NR; j++) for (let k = 0; k <= NS; k++) { const a = k / NS * Math.PI * 2; Fa.push(Math.cos(a), Math.sin(a), j / NR, lay); Ga.push(c[0], c[1], c[2], rnd); n++; }
+      for (let j = 0; j < NR; j++) for (let k = 0; k < NS; k++) { const p = base + j * (NS + 1) + k; idx.push(p, p + 1, p + NS + 1, p + 1, p + NS + 2, p + NS + 1); }
+    }
+    const b = n; for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { Fa.push(x, y, 0, 2); Ga.push(c[0], c[1], c[2], rnd); n++; }
+    idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  g.setAttribute('aF', new THREE.Float32BufferAttribute(Fa, 4)); g.setAttribute('aG', new THREE.Float32BufferAttribute(Ga, 4));
+  g.setIndex(idx); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e12);
+  return g;
+}
 
 // ---------------------------------------------------------------- a model, built from plain shapes
 function builder() {
@@ -163,6 +232,27 @@ function builder() {
       B.cyl(r * 0.2, r * 0.2, w * 1.22, 8, STEEL, 2, [x, y, z], Z);
       for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; B.cyl(r * 0.07, r * 0.07, w * 1.16, 6, STEEL, 2, [x, y + Math.cos(a) * r * 0.37, z + Math.sin(a) * r * 0.37], Z); }
       return B.part(0);
+    },
+    // a painted board (stuff 8): w x h, facing +z before rot; it shows uSign from (u0, v0) bottom left to (u1, v1) top right
+    sign(w, h, at, rot, u0, v0, u1, v1) {
+      const g = new THREE.PlaneGeometry(w, h).toNonIndexed();
+      m.compose(t.fromArray(at), q.setFromEuler(e.set(rot[0], rot[1], rot[2])), s.set(1, 1, 1)); nm.getNormalMatrix(m);
+      const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(m); P.push(v.x, v.y, v.z);
+        v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); N.push(v.x, v.y, v.z);
+        C.push(u0 + uv.getX(i) * (u1 - u0), v0 + uv.getY(i) * (v1 - v0), 0, 8); W.push(0, 0, 0, 0);
+      }
+      g.dispose();
+      return B;
+    },
+    // a ramp: w wide (along x), h high at z = 0, down to nothing at z = len; its foot at y = 0
+    wedge(w, h, len, col, stuff, at, rot) {
+      const a = w / 2, g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute([-a, h, 0, -a, 0, len, a, 0, len, -a, h, 0, a, 0, len, a, h, 0,
+        -a, 0, 0, -a, 0, len, -a, h, 0, a, 0, 0, a, h, 0, a, 0, len], 3));
+      g.computeVertexNormals();
+      return B.add(g, col, stuff, at, rot);
     },
     done() {
       const g = new THREE.BufferGeometry();
@@ -374,6 +464,73 @@ const TRACK = { len: 8, up: 0.55, build(B) {
   for (let i = 0; i < 10; i++) B.box(2.0, 0.1, 0.24, 0, [0.30, 0.20, 0.12], 7, [0, -0.19, -3.6 + 0.8 * i]);
 } };
 
+// The engine's two rockets, one on each flank of the boiler on a short pylon, noses forward. Built round the
+// boiler's axis (RK.at in the engine's frame): they grow out of it when the boost comes. RK.noz: where the flames start.
+const RK = { at: [0, 1.72, -0.9], x: 1.42, y: 0.03, noz: 1.5, build(B) {
+  for (const sx of [-1, 1]) {
+    const x = sx * RK.x, y = RK.y, Z = [Math.PI / 2, 0, 0];
+    B.cyl(0.3, 0.3, 2.1, 16, WHITE, 0, [x, y, 0], Z);                               // the body, z -1.05..1.05
+    B.cyl(0.305, 0.305, 0.26, 16, RED, 0, [x, y, -0.55], Z);                        // a red band
+    B.cyl(0.305, 0.305, 0.1, 16, MAT, 7, [x, y, 0.75], Z);
+    B.add(new THREE.ConeGeometry(0.3, 0.7, 16), RED, 0, [x, y, -1.4], [-Math.PI / 2, 0, 0]);   // the nose
+    B.cyl(0.29, 0.17, 0.45, 14, MAT, 7, [x, y, 1.27], Z);                           // the bell
+    for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2;   // three fins
+      B.box(0.035, 0.36, 0.62, 0, RED, 0, [x + Math.sin(a) * 0.44, y + Math.cos(a) * 0.44, 0.72], [0, 0, -a]); }
+    B.box(0.56, 0.12, 0.5, 0.03, STEEL, 2, [sx * 0.9, y, -0.2]);                    // the pylons to the boiler
+    B.box(0.56, 0.1, 0.3, 0.03, STEEL, 2, [sx * 0.9, y, 0.55]);
+  }
+} };
+const STN = { names: ['Cheddar Central', 'Brie Halt', 'Gruyère Gap', 'Comté Corner'], x0: 1.6, x1: 6.6, half: 20, ramp: 6, top: 0.5, mid: 4.5,
+  build(B, row, rows) {
+    const S = STN, w = S.x1 - S.x0, xm = (S.x0 + S.x1) / 2, yb = -TRACK.up - 0.25, v1 = 1 - row / rows, v0 = 1 - (row + 1) / rows;
+    const STONE = [0.60, 0.58, 0.55], BRICK = [0.46, 0.22, 0.15], IRON = [0.07, 0.19, 0.15];
+    B.box(w, S.top - 0.1 - yb, 2 * S.half, 0, BRICK, 7, [xm, (S.top - 0.1 + yb) / 2, 0]);          // the platform's body
+    B.box(w + 0.14, 0.14, 2 * S.half + 0.06, 0, STONE, 0, [xm - 0.03, S.top - 0.07, 0]);           // its paving
+    B.box(0.24, 0.02, 2 * S.half - 0.4, 0, YELLOW, 0, [S.x0 + 0.62, S.top + 0.004, 0]);            // the line to stand behind
+    for (const sz of [-1, 1]) B.wedge(w, S.top - yb, S.ramp, STONE, 0, [xm, yb, sz * S.half], [0, sz > 0 ? 0 : Math.PI, 0]);
+    // the shelter: four posts, a roof that rises towards the track, the name under its edge
+    const zc = S.mid;
+    for (const x of [3.7, 6.1]) for (const z of [-4.3, 4.3]) B.cyl(0.075, 0.075, 2.6, 8, IRON, 2, [x, S.top + 1.3, zc + z]);
+    B.box(3.9, 0.1, 10.2, 0.03, BLUE, 0, [4.7, S.top + 2.72, zc], [0, 0, -0.1]);
+    B.box(0.08, 0.3, 10.2, 0, CREAM, 0, [2.78, S.top + 2.93, zc]);
+    for (const z of [-2.0, 2.0]) B.cyl(0.02, 0.02, 0.3, 6, IRON, 2, [2.9, S.top + 2.72, zc + z]);
+    B.box(0.06, 0.66, 4.6, 0, CREAM, 0, [2.9, S.top + 2.3, zc]);
+    B.sign(4.4, 0.55, [2.865, S.top + 2.3, zc], [0, -Math.PI / 2, 0], 0, v0, 1, v1);
+    // a bench under it
+    B.box(0.5, 0.07, 2.4, 0.02, RED, 0, [5.6, S.top + 0.46, zc]); B.box(0.07, 0.42, 2.4, 0.02, RED, 0, [5.86, S.top + 0.76, zc]);
+    for (const z of [-1, 1]) B.box(0.4, 0.44, 0.07, 0, IRON, 2, [5.62, S.top + 0.22, zc + z]);
+    // the clock, on its post (ten past ten)
+    { const x = 4.4, y = S.top + 3.25, z = zc - 7.2;
+      B.cyl(0.06, 0.08, 2.8, 8, IRON, 2, [x, S.top + 1.4, z]);
+      B.cyl(0.52, 0.52, 0.2, 24, CREAM, 0, [x, y, z], [Math.PI / 2, 0, 0]);
+      B.add(new THREE.TorusGeometry(0.52, 0.05, 6, 24), GOLD, 3, [x, y, z]);
+      for (const sz of [-1, 1]) { B.box(0.045, 0.38, 0.02, 0, MAT, 7, [x + sz * 0.15, y + 0.12, z + sz * 0.105], [0, 0, -sz * 0.9]); B.box(0.055, 0.26, 0.02, 0, MAT, 7, [x - sz * 0.09, y + 0.08, z + sz * 0.105], [0, 0, sz * 0.9]); } }
+    // lamps
+    for (const z of [-17, -8.5 + zc, 17]) { B.cyl(0.05, 0.07, 3.3, 8, IRON, 2, [6.2, S.top + 1.65, z]); B.ball(0.21, LAMP, 4, [6.2, S.top + 3.4, z]); B.cyl(0.26, 0.1, 0.12, 10, IRON, 2, [6.2, S.top + 3.62, z]); }
+    // the name across each end, for a train that comes in: two posts and a board read from both sides
+    for (const sz of [-1, 1]) { const z = sz * 18.6;
+      for (const x of [2.6, 6.4]) B.cyl(0.06, 0.06, 3.5, 8, IRON, 2, [x, S.top + 1.75, z]);   // (clear of the engine's rockets)
+      B.box(4.1, 0.62, 0.06, 0, CREAM, 0, [4.5, S.top + 3.2, z]);
+      B.sign(3.92, 0.49, [4.5, S.top + 3.2, z + 0.035], [0, 0, 0], 0, v0, 1, v1);
+      B.sign(3.92, 0.49, [4.5, S.top + 3.2, z - 0.035], [0, Math.PI, 0], 0, v0, 1, v1); }
+  } };
+// the names, painted: enamel blue plates lettered in cream, one under the other
+function signTexture(names) {
+  if (typeof document === 'undefined') return null;
+  const cv = document.createElement('canvas'), H = 128; cv.width = 1024; cv.height = H * names.length;
+  const x = cv.getContext('2d');
+  names.forEach((nm, i) => {
+    const y = i * H;
+    x.fillStyle = '#efe4c8'; x.fillRect(0, y, 1024, H);
+    x.fillStyle = '#143a86'; x.fillRect(10, y + 10, 1004, H - 20);
+    x.strokeStyle = '#efe4c8'; x.lineWidth = 4; x.strokeRect(24, y + 24, 976, H - 48);
+    x.fillStyle = '#f7f0dc'; x.font = '700 60px system-ui, "Helvetica Neue", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(nm.toUpperCase(), 512, y + H / 2 + 3, 900);
+  });
+  const t = new THREE.CanvasTexture(cv); t.anisotropy = 8; t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true;
+  return t;
+}
+
 // ---------------------------------------------------------------- the vehicles
 // worlds: index.js's list (id, c, r, lat); spot(wd, dir): a free place near a direction (index.js knows the stones)
 export function createVehicles(U, F, worlds, bodies) {
@@ -410,7 +567,8 @@ export function createVehicles(U, F, worlds, bodies) {
   }
   const shadeGeo = new THREE.PlaneGeometry(1, 1);
   const shadeMat = worldMaterial({ vert: SH_VERT, frag: SH_FRAG, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
-  const material = (uWh, uEar = { value: 0 }) => worldMaterial({ vert: VERT, frag: FRAG, side: THREE.DoubleSide, uniforms: { ...U, uWh, uEar } });
+  const uSign = { value: null };   // the stations' names (set when a rail gets its stations)
+  const material = (uWh, uEar = { value: 0 }) => worldMaterial({ vert: VERT, frag: FRAG, side: THREE.DoubleSide, uniforms: { ...U, uWh, uEar, uSign } });
   // one rigid piece with its wheels (the vehicle itself, a trailer, a wagon): K = { build, wheels }
   function piece(K) {
     const B = builder(); K.build(B); const geo = B.done();
@@ -453,8 +611,89 @@ export function createVehicles(U, F, worlds, bodies) {
     v.size = { ...K.size, behind: K.tail && K.tail.length ? (K.rail ? K.tail[K.tail.length - 1].gap + 2.2 : K.hitch[2] + 7.0) : K.size.length / 2 };
     v.hitch = K.hitch ? new V3().fromArray(K.hitch) : null;
     v.drove = false; makeBeam(v);
+    if (K.rail) { makeRockets(v); makeStations(v); v.s = v.rail.stations[0].s; onRail(v, v.s); }   // it waits at its first station
     list.push(v);
     return v;
+  }
+  // ---- the train's rockets: hidden until the boost comes, then they grow out of the boiler's flanks and burn.
+  // The game sets v.boost (0..1) each frame while the train is ridden; left unset, the speed measured here is read
+  // (nothing at 40 m/s, all of it at 600 m/s).
+  const NOWH = { value: Array.from({ length: NW }, () => new THREE.Vector4()) };
+  function makeRockets(v) {
+    const B = builder(); RK.build(B);
+    const g = new THREE.Group(); g.position.fromArray(RK.at); g.visible = false;
+    g.add(new THREE.Mesh(B.done(), material(NOWH)));
+    const uFl = { value: new THREE.Vector4(1, 0, 0.27, 0) };
+    const fm = new THREE.Mesh(flameGeo([[-RK.x, RK.y, RK.noz], [RK.x, RK.y, RK.noz]]), worldMaterial({ vert: FL_VERT, frag: FL_FRAG, uniforms: { ...U, uFl }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation }));
+    fm.frustumCulled = false; fm.renderOrder = 27; g.add(fm);
+    v.group.add(g);
+    v.rk = { group: g, uFl, k: 0, b: 0, spd: 0 };
+  }
+  function rockets(v, run, dt) {
+    const R = v.rk;
+    if (dt > 0) R.spd = damp(R.spd, Math.min(Math.abs(run) / dt, 3000), 6, dt);
+    const want = !v.ridden ? 0 : v.boost !== undefined && v.boost !== null ? Math.max(0, Math.min(1, +v.boost || 0)) : sstepJ(40, 600, R.spd);
+    const out = want > 0.015 ? 1 : 0;
+    if (dt > 0) { R.b = damp(R.b, want, 5, dt); R.k = damp(R.k, out, out ? 7 : 2.2, dt); } else { R.b = want; R.k = out; }
+    R.group.visible = R.k > 0.012;
+    if (!R.group.visible) return;
+    R.group.scale.setScalar(1.15 * R.k * (1 + 0.22 * Math.sin(Math.PI * R.k)));   // they swell a little past their size, then settle
+    R.uFl.value.set(1.3 + 8.2 * R.b, R.k * R.k * (0.5 + 0.5 * R.b) * Math.min(1, R.b / 0.02), 0.3, 0);
+  }
+  // ---- the stations of a rail: a few, a quarter of the way round from one another, each on whole ground
+  let stations = null;
+  function makeStations(v) {
+    const wd = v.wd, R = v.rail.R, L = v.rail.length, n0 = v.rail.n0, e1 = v.rail.e1, right = new V3().crossVectors(e1, n0);   // the train's right: the same all the way round
+    const flat = (s) => {
+      for (let z = -(STN.half + STN.ramp + 3); z <= STN.half + STN.ramp + 3; z += 3.5) for (let x = -3; x <= STN.x1 + 3; x += 2.4) {
+        const t = (s - z) / R;   // (a station's +z looks back along the rail)
+        a.copy(n0).multiplyScalar(Math.cos(t)).addScaledVector(e1, Math.sin(t)).multiplyScalar(R).addScaledVector(right, x).normalize();
+        if (radiusAt(a.x, a.y, a.z, wd.r, wd.lat) < wd.r - 0.02) return false;
+      }
+      return true;
+    };
+    const tex = signTexture(STN.names); if (tex) uSign.value = tex;
+    const n = STN.names.length;
+    const sts = STN.names.map((name, i) => {
+      let s = i * L / n;
+      for (let j = 0; j < 600; j++) { const c = s + (j % 2 ? 1 : -1) * Math.ceil(j / 2) * 12; if (flat(c)) { s = c; break; } }
+      s = ((s % L) + L) % L;
+      const B = builder(); STN.build(B, i, n);
+      const group = new THREE.Group(); group.add(new THREE.Mesh(B.done(), material(NOWH))); group.visible = false; groups.push(group);
+      const t = s / R, st = { s, name, pos: new V3(), u: new V3(), group, uPos: new V3(), uQuat: new THREE.Quaternion(), up: new V3(), fw: new V3(), right,
+        foot: { x0: -4, x1: STN.x1 + 2.5, z: STN.half + STN.ramp + 3 } };   // (foot: where no stone lies, rocks.js)
+      st.up.copy(n0).multiplyScalar(Math.cos(t)).addScaledVector(e1, Math.sin(t)); st.fw.copy(e1).multiplyScalar(Math.cos(t)).addScaledVector(n0, -Math.sin(t));
+      st.uPos.copy(st.up).multiplyScalar(R).add(wd.c); turnTo(st.uQuat, st.fw, st.up);
+      st.u.copy(st.uPos).addScaledVector(right, (STN.x0 + STN.x1) / 2).addScaledVector(st.up, STN.top);   // the middle of its platform
+      return st;
+    });
+    v.rail.stations = sts;
+    // the signed shortest way along the rail from s1 to s2, metres (v.s goes round and wraps)
+    v.rail.delta = (s1, s2) => { let d = (s2 - s1) % L; if (d > L / 2) d -= L; else if (d < -L / 2) d += L; return d; };
+    stations = { wd, list: sts };
+  }
+  // A platform is ground to walk on: the height at (x, z) of the game's coordinates, y being wd's own ground
+  // there. Worked out in the universe (the game's coordinates may just have been re-based). terrain.js's O is
+  // filled like the ground's own: the height and the two slopes.
+  const pu = new V3(), gu = new V3(), pn = new V3();
+  function platform(wd, x, z, y) {
+    if (!stations || stations.wd !== wd) return y;
+    F.toUniverse(pu.set(x, y, z));
+    for (const st of stations.list) {
+      const dx = pu.x - st.uPos.x, dy = pu.y - st.uPos.y, dz = pu.z - st.uPos.z;
+      if (dx * dx + dy * dy + dz * dz > 1600) continue;
+      const lx = dx * st.right.x + dy * st.right.y + dz * st.right.z; if (lx < STN.x0 || lx > STN.x1) return y;
+      const lz = -(dx * st.fw.x + dy * st.fw.y + dz * st.fw.z), az = Math.abs(lz); if (az > STN.half + STN.ramp) return y;
+      const ly = dx * st.up.x + dy * st.up.y + dz * st.up.z;
+      const yb = -TRACK.up - 0.25, k = az > STN.half ? (az - STN.half) / STN.ramp : 0, top = STN.top - (STN.top - yb) * k;
+      F.dirToUniverse(gu.set(0, 1, 0)); const cs = gu.dot(st.up), lift = (top - ly) / (cs > 0.5 ? cs : 0.5);
+      if (lift <= 0) return y;
+      pn.copy(st.up); if (k > 0) pn.multiplyScalar(STN.ramp).addScaledVector(st.fw, -Math.sign(lz) * (STN.top - yb)).normalize();
+      F.dirToGame(pn); TO[0] = y + lift; if (pn.y > 0.2) { TO[1] = -pn.x / pn.y; TO[2] = -pn.z / pn.y; }
+      return y + lift;
+    }
+    return y;
   }
   // a piece on v's rail, its middle s metres along it
   function onRail(p, s, v = p) {
@@ -597,6 +836,7 @@ export function createVehicles(U, F, worlds, bodies) {
       if (dt > 0 && Math.abs(run) > 0.004 && !v.rail) v.steer = damp(v.steer, Math.max(-0.6, Math.min(0.6, Math.atan(v.size.wheelbase * 0.5 * turn / run))), 10, dt);
       else if (dt > 0 && v.ridden) v.steer = damp(v.steer, 0, 1.5, dt);
       wheels(v, v.wd, run, v.steer, dt, !!v.rail);
+      if (v.rk) rockets(v, run, dt);
       // its shadow on the ground (bodies.js), and its headlamps' light
       up.set(0, 1, 0).applyQuaternion(g.quaternion);
       if (dist < lampD) { lampD = dist; fw.set(0, 0, -1).applyQuaternion(g.quaternion); const h = v.size.length * 0.5;
@@ -627,6 +867,11 @@ export function createVehicles(U, F, worlds, bodies) {
     }
     for (; nc < cars.length; nc++) cars[nc].w = 0;
     if (!railed && track) track.m.visible = track.p.visible = false;
+    // the stations show on their world, from a couple of kilometres
+    if (stations) for (const st of stations.list) {
+      const vis = !!cur && cur.id === stations.wd.id && F.toGame(a.copy(st.uPos)).distanceTo(camera.position) < 2600;
+      st.group.visible = vis; if (vis) pose(st);
+    }
   }
   // a plain drive, for tests (the game has its own): gas -1..1, steer -1..1 (left is positive)
   function drive(v, dt, steer, gas) {
@@ -642,6 +887,6 @@ export function createVehicles(U, F, worlds, bodies) {
   // the game's coordinates have just been turned by q, then moved by t: what the game holds (a ridden vehicle's
   // group) follows, like the duck; the parked ones are posed afresh every frame
   function warped(q, t) { for (const v of list) if (v.ridden) { v.group.position.applyQuaternion(q).add(t); v.group.quaternion.premultiply(q); } }
-  const api = { list, groups, make: (...A) => { const v = make(...A); if (v.rail && !track) track = makeTrack(); return v; }, park, summon, update, drive, warped, kinds: KINDS, beams, earth: EARTH, onEarth: () => list.some((v) => v.wd.flat) };
+  const api = { list, groups, make: (...A) => { const v = make(...A); if (v.rail && !track) track = makeTrack(); return v; }, park, summon, update, drive, warped, platform, kinds: KINDS, beams, earth: EARTH, onEarth: () => list.some((v) => v.wd.flat) };
   return api;
 }

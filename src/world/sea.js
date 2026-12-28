@@ -177,7 +177,7 @@ void main() {
   vec2 s = (texture(uWaterTex, vWp.xz / 13.).ba + texture(uWaterTex, vWp.zx / 4.7 + .2).ba * .7) * fl + texture(uWaterTex, vWp.xz / 97. + .6).ba * 1.2 * ss(6000., 300., d);
   vec3 n = normalize(vec3(-s.x * .55, 1., -s.y * .55));
   vec3 R = reflect(V, n); R.y = abs(R.y) + .02; R = normalize(R);
-  float F = .025 + .975 * pow(1. - max(dot(-V, n), 0.), 5.);
+  float F = .025 + .975 * pow(max(1. - max(dot(-V, n), 0.), 0.), 5.);
   vec3 c = skyCol(R) * .85;
   float gl = max(dot(R, uSun), 0.);
   c += vec3(1., .93, .8) * (pow(gl, 500.) * 30. + pow(gl, 60.) * .6);
@@ -291,7 +291,7 @@ void main() {
   c += alb * vPr.w * (.5 + 3. * dot(am + E * .3, vec3(.1, .5, .5)));
   // sparkle: whole-leaf glints that twinkle slowly
   float tw = pow(.5 + .5 * sin(uTime * (.5 + vSd.y * 1.4) + vSd.x * 90.), 5.);
-  float m = ss(.2, .0, abs(vUv.y - (.35 + .45 * vSd.y))) * (1. - vUv.x * vUv.x);
+  float m = ss(.2, .0, abs(vUv.y - (.35 + .45 * vSd.y))) * max(1. - vUv.x * vUv.x, 0.);
   float lit = .35 + E.g * 1.2;
   c += vSpc * vPr.x * (.1 + tw) * m * lit * .6;
   fragColor = fin(applyMedium(c, vWp));

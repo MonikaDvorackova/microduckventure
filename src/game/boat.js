@@ -86,7 +86,7 @@ void main() {
   } else if (k == 3) gloss = 1.;
   else if (k == 5) { gloss = .3; thru = .5; }                  // the sail's spars: bright from both sides
   vec3 c = lit(alb, n, vWp, vC.a, gloss, thru);
-  if (k == 2) c += alb * uSpace * (.1 + .55 * pow(1. - abs(dot(n, V)), 3.)); // (the foil glows a little by itself, more at its edges)
+  if (k == 2) c += alb * uSpace * (.1 + .55 * pow(max(1. - abs(dot(n, V)), 0.), 3.)); // (the foil glows a little by itself, more at its edges)
   if (k == 4) c = alb * 4.;
   c += alb * .42 * ss(.02, -.1, vWp.y);                         // the painted bottom keeps its colour in the blue, as the corals do
   fragColor = fin(applyMedium(c, vWp));

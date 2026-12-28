@@ -21,8 +21,8 @@ void main() {
 const F_GL = /* glsl */`
 precision highp float; in vec2 vUv; in float vA; in float vH; uniform vec3 uCol;
 layout(location = 0) out highp vec4 fragColor;
-void main() { float u = vUv.x * 2. - 1.; float a = (1. - u * u) * vA * (.35 + .65 * vUv.y);
-  vec3 c = mix(uCol, vec3(.45, .7, 1.4), vH) * 3.; fragColor = vec4(c * a, 0.); }`;
+void main() { vec2 q = clamp(vUv, 0., 1.); float u = q.x * 2. - 1.; float a = max((1. - u * u) * vA * (.35 + .65 * q.y), 0.); // (clamped: no NaN)
+  vec3 c = mix(uCol, vec3(.45, .7, 1.4), vH) * 1.6; fragColor = vec4(c * a, 0.); }`;
 
 export function createCometSurf({ scene, P, space, player, can, hasBoat, boat, duck }) {
   const comets = space.comets || [];
@@ -40,7 +40,7 @@ export function createCometSurf({ scene, P, space, player, can, hasBoat, boat, d
   { const s = new Float32Array(NG * 4); let seed = 5; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; for (let i = 0; i < NG * 4; i++) s[i] = r(); g.setAttribute('iS', new THREE.InstancedBufferAttribute(s, 4)); }
   g.instanceCount = NG;
   const U = { uC: { value: new THREE.Vector3() }, uD: { value: new THREE.Vector3(0, 1, 0) }, uS: { value: new THREE.Vector3(1, 0, 0) }, uU: { value: new THREE.Vector3(0, 0, 1) }, uT: { value: 0 }, uOn: { value: 0 }, uRate: { value: 1.6 }, uCol: { value: new THREE.Color(1, 0.95, 0.8) } };
-  const glitter = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: V_GL, fragmentShader: F_GL, uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  const glitter = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: V_GL, fragmentShader: F_GL, uniforms: U, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, side: THREE.DoubleSide })); // (one plus one: THREE.AdditiveBlending multiplies by alpha, and the streaks write alpha 0, so they never showed)
   glitter.frustumCulled = false; glitter.renderOrder = 27; glitter.visible = false; scene.add(glitter);
 
   // where each comet's head is now, in the game's coordinates (space.update has run this frame)

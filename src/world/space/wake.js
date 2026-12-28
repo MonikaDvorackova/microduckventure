@@ -26,7 +26,7 @@ float sparks(vec2 q, float keep) {
   return step(1. - keep, h3) * exp(-dot(d, d) * 105.) * tw * (.35 + .65 * h2);
 }
 void main() {
-  float u = vU.x, v = vU.y, av = abs(v);
+  float u = sat(vU.x), v = clamp(vU.y, -1., 1.), av = abs(v);   // (kept inside their range: under 4x MSAA a quad thinner than a pixel gets its varyings from far outside it)
   float fade = ss(0., .02, u) * ss(1., .3, u);
   // the two lines of the V: thin and bright at the stern, breaking up into dashes down the wake
   float w = mix(.07, .2, u);

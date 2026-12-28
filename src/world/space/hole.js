@@ -53,7 +53,7 @@ void main() {
       // the thin ring of light at the shadow's edge, and starlight smeared into arcs round it
       float ring = exp(-(x - 1.035) * (x - 1.035) / .0009);
       o += (1. - o.a) * vec4(vec3(1., .9, .74) * 2.6, 1.) * ring * .9;
-      vec3 ea = normalize(cross(oc, uPole)), eb = normalize(cross(oc, ea));
+      vec3 ea = normalize(cross(oc, uPole) + vec3(1e-6)), eb = normalize(cross(oc, ea));
       float arc = pow(textureLod(uMap, vec2(atan(dot(perp, eb), dot(perp, ea)) / TAU * 6., x * 1.4), 0.).a, 9.) * ss(1.04, 1.14, x) * ss(2.3, 1.2, x);
       o += (1. - o.a) * vec4(vec3(.7, .82, 1.) * 1.3, 1.) * arc * .5;
     }

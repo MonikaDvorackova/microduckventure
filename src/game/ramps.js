@@ -97,7 +97,7 @@ void main() {
   vec2 s = (texture(uWaterTex, vWp.xz / 13.).ba + texture(uWaterTex, vWp.zx / 4.7 + .2).ba * .7) * ss(900., 80., d);
   vec3 n = normalize(vN * vec3(1.5, 1., 1.5) + vec3(-s.x * .5, 0., -s.y * .5));
   vec3 R = reflect(V, n); R.y = abs(R.y) + .02; R = normalize(R);
-  float F = .025 + .975 * pow(1. - max(dot(-V, n), 0.), 5.), gl = max(dot(R, uSun), 0.);
+  float F = .025 + .975 * pow(max(1. - max(dot(-V, n), 0.), 0.), 5.), gl = max(dot(R, uSun), 0.);
   // the body: the standing face is darker than the flat sea (it mirrors less sky), with water drawn up it in streaks,
   // and green where the light comes through the thin top
   float face = ss(.03, .20, length(vN.xz)), front = ss(-1., 2., vL.y);

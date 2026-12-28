@@ -48,7 +48,7 @@ void main() {
   vec3 c = alb * spaceLight(N, sh) * ao;
   vec3 Hh = normalize(uSun - rd);
   c += SUNC * 2.4 * sh * gloss * pow(max(dot(N, Hh), 0.), shin) * max(dot(N, uSun), 0.) * 1.5;
-  if (kind == 1) c += SHINE * .25 * pow(1. - max(dot(N, -rd), 0.), 3.);   // ice takes the planet's blue at its edges
+  if (kind == 1) c += SHINE * .25 * pow(sat(1. - dot(N, -rd)), 3.);   // ice takes the planet's blue at its edges
   fragColor = fin(throughAir(c, rd));
 }`;
 
@@ -191,6 +191,10 @@ export function createRocks({ Q }, U, L, bodies, F) {
       if (VL && mx * VL.mx + my * VL.my + mz * VL.mz > Math.cos((VL.foot + rad) / r)) continue;
       // none on a rail (wd.railN: the plane of a rail that goes round the world, index.js)
       if (wd.railN && Math.abs(mx * wd.railN.x + my * wd.railN.y + mz * wd.railN.z) * r < rad + 3.5) continue;
+      // nor on a station (wd.stations: vehicles.js; foot: its ground, across and along the rail)
+      if (wd.stations && wd.stations.some((st) => { const dx = (mx - st.up.x) * r, dy = (my - st.up.y) * r, dz = (mz - st.up.z) * r;
+        const lx = dx * st.right.x + dy * st.right.y + dz * st.right.z, lz = dx * st.fw.x + dy * st.fw.y + dz * st.fw.z;
+        return lx > st.foot.x0 - rad && lx < st.foot.x1 + rad && Math.abs(lz) < st.foot.z + rad; })) continue;
       // not in a hollow, nor on its lip
       let free = true;
       for (let q = 0; q < 2 && free; q++) { const H = hollowAt(mx, my, mz, r, wd.lat, q); if (H && Math.hypot(mx - H.mx, my - H.my, mz - H.mz) * r < H.a * 1.12 + rad) free = false; }

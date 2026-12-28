@@ -19,7 +19,7 @@ export function pickQuality() {
   const forced = new URLSearchParams(location.search).get('q');
   tier = forced !== null ? +forced : sv[0] ? +sv[0] : mob ? (mem && mem <= 4 ? 2 : 1) : mem && mem <= 4 ? 2 : 0;
   if (bad && tier < 2 && forced === null) { sv = [++tier]; keep('q', tier); }
-  return { tier, mob, keep, saved: sv, AA: tier > 1 ? 0 : 4, WATER: tier > 1 ? 256 : 512, RAYN: tier > 1 ? 10 : tier ? 16 : 28, DETAIL: tier > 1 ? 512 : 1024 };
+  return { tier, mob, keep, saved: sv, AA: tier > 1 ? 0 : tier ? 2 : 4, WATER: tier > 1 ? 256 : 512, RAYN: tier > 1 ? 10 : tier ? 16 : 28, DETAIL: tier > 1 ? 512 : 1024 };
 }
 
 const NOISE = /* glsl */`
@@ -230,9 +230,12 @@ export function createGL(canvas, Q) {
 
   // ---- resolution: the scene is drawn at `pix` pixels and scaled up to the window; frame() tunes it and the
   // draw distance scale `det` for 60 fps; both start where the last visit left them.
-  const PIXMAX = Q.mob ? 1600 * 900 : 2560 * 1440, PIXMIN = Q.mob ? 22e4 : 4e5, DETMIN = 0.45;
-  const st = { W: 0, H: 0, DW: 0, DH: 0, pix: +Q.saved[1] || (Q.tier > 1 ? 41e4 : Q.mob ? 1280 * 720 : PIXMAX), det: +Q.saved[2] || 1, fixed: false };
-  let dynN = 0, dynT = 0, dynBad = 0, dynOk = 0, dynWait = 3, dynLong = 0, dynCool = 0;
+  // The most pixels each level draws (adapt() climbs to it whenever frames are short): before, every level shared
+  // High's ceiling, so on a computer Medium drew the same 3.7 million pixels as High and Low climbed back to them.
+  // Computer: High 2560 x 1440, Medium 1920 x 1080, Low 1280 x 720; phone: 1600 x 900, 1600 x 900, 960 x 540.
+  const TI = min(max(Q.tier | 0, 0), 2), PIXMAX = Q.mob ? [1600 * 900, 1600 * 900, 960 * 540][TI] : [2560 * 1440, 1920 * 1080, 1280 * 720][TI], PIXMIN = Q.mob ? 22e4 : 4e5, DETMIN = 0.45;
+  const st = { W: 0, H: 0, DW: 0, DH: 0, pix: min(PIXMAX, +Q.saved[1] || (Q.tier > 1 ? 41e4 : Q.mob ? 1280 * 720 : PIXMAX)), det: +Q.saved[2] || 1, fixed: false };
+  let dynN = 0, dynT = 0, dynBad = 0, dynOk = 0, dynWait = 3, dynLong = 0, dynCool = 0, dynMiss = 0;
   let sceneRT = null, raysRT = null, bloom = [];
   const NB = Q.tier > 1 ? 4 : 5;
   const mRays = mat(F_RAYS(Q.RAYN), { ...G, tDepth: { value: null }, uCR: { value: new THREE.Vector3() }, uCU: { value: new THREE.Vector3() }, uCF: { value: new THREE.Vector3() }, uNF: { value: new THREE.Vector2(0.2, 500) }, uRays: { value: 0.54 } });
@@ -264,14 +267,18 @@ export function createGL(canvas, Q) {
   // Dynamic resolution for 60 fps, after Abyssal Garden's frame(): every second, scale the load by k.
   // Slow for two periods in a row means fewer pixels (and twice as long before trying to go back up); at the
   // display's rate there is no telling if there is room, so try a little more now and then.
-  function adapt(dtr, fast) {
+  // step: when play is capped (one callback in 2 at 120 Hz), the cap's interval. A capped frame is then judged by
+  // whether it missed that step (a gap over 1.4 steps), not by the window's average: an even 16.7 ms frame is only
+  // 0.9 ms under the 17.6 ms line, and a busy computer's jitter around it took the picture down to its floor.
+  function adapt(dtr, fast, step = 0) {
     if (st.fixed || dtr >= 1e3) return;
     if (dynCool > 0) { dynCool -= dtr; return; }
     if (dtr > 60 && ++dynLong < 4) return;
+    if (step && dtr > step * 1.4 && dynT >= 0) dynMiss++;
     if ((dynT += dtr) > 0 && (dynN++, dynT > (fast ? 400 : 1000))) {
-      const a = dynT / dynN; let k = 1;
-      if (a > 17.6) { dynOk = 0; if (++dynBad > 1) { k = 15 / a; dynBad = 0; dynWait = min(dynWait * 2, 60); } }
-      else { dynBad = 0; if (a < 12.5) k = 15 / a; else if (++dynOk > dynWait) { k = 1.17; dynOk = 0; } }
+      const a = dynT / dynN, miss = dynMiss / dynN; let k = 1;
+      if (step ? miss > 0.1 : a > 17.6) { dynOk = 0; if (++dynBad > 1) { k = step ? max(0.7, 1 - miss) : 15 / a; dynBad = 0; dynWait = min(dynWait * 2, 60); } }
+      else { dynBad = 0; if (!step && a < 12.5) k = 15 / a; else if (++dynOk > dynWait) { k = 1.17; dynOk = 0; } }
       k = k < 0.5 ? 0.5 : k > 1.7 ? 1.7 : k;
       const top = min(PIXMAX, st.DW * st.DH), mid = max(top / 2, PIXMIN), was = st.pix + st.det;
       // too slow: pixels down to `mid` first, then draw distance, then the remaining pixels; faster goes back the same way
@@ -280,7 +287,7 @@ export function createGL(canvas, Q) {
         st.pix *= k; if (k < 1 ? st.pix < end : st.pix > end) st.pix = end;
       } else { st.det *= sqrt(k); st.det = st.det < DETMIN ? DETMIN : st.det > 1 ? 1 : st.det; }
       if (was !== st.pix + st.det) Q.keep('q', [Q.tier, st.pix < top ? st.pix | 0 : '', st.det]);
-      dynN = dynT = 0; dynLong = 0; if (resize()) dynCool = 500;
+      dynN = dynT = dynMiss = 0; dynLong = 0; if (resize()) dynCool = 500;
     }
     G.uDet.value = st.det;
   }

@@ -92,6 +92,7 @@ async function boot() {
   // a short buzz in the hand on phones that can (follows the sound button; silent where it is not allowed)
   const buzz = (ms) => { try { if (soundOn && body.classList.contains('t') && navigator.vibrate) navigator.vibrate(ms); } catch {} };
   let labRides = null; // FROM LAB
+  let lastStation = null; // (the train's small stations: the last one named)
   const player = createPlayer({ duck, camera, solids: () => (space.world || player.P.pos.y > 5000 ? space.bodies : player.P.pos.y < 0 && player.P.size < 1.5 ? life.solidsNear(player.P.pos.x, player.P.pos.y, player.P.pos.z, 4, solidList, nFixed) : solidList), events: {
     onBoost() { audio.boostKick(); buzz(12); },
     onGear(g) { audio.boostKick(); audio.chirp(); buzz([10, 30, 20]); gl.fx.flash = 0.5; toast('Gear ' + g, g >= player.P.gearMax ? 'Top gear' : '', 1100); },
@@ -712,7 +713,7 @@ async function boot() {
   let goalText = '', gearText = '', rush = 0; const gearTip = $('gearTip');
 
   let paused = false;
-  const FPS = params.has('fps') ? +params.get('fps') : 0, CAP = !params.has('fps') || FPS > 0;
+  const FPS = params.has('fps') ? +params.get('fps') : 60, CAP = !params.has('fps') || FPS > 0;
   let prevNow = 0, prevCb = 0, menuSince = -1, lowRate = false, since = 0, gi = 0, every = 1, iv = 1000 / 60;
   const gaps = new Float32Array(8), gs = new Float32Array(8);
   function loop(now) {
@@ -741,7 +742,7 @@ async function boot() {
     const tDt = window.__fixedDt || 0; if (tDt) dt = tDt;
 
     if (inRoom) { aState.mode = 'room'; room.update(dt, time); room.render(); return; } // (the game's sound steps back in the room, and its tune stops)
-    if (!lowRate) gl.adapt(dtr, menu); // (20 frames a second behind the menu are a choice, not a slow GPU)
+    if (!lowRate) gl.adapt(dtr, menu, CAP && FPS > 0 && every > 1 && !menu ? every * iv : 0); // (20 frames a second behind the menu are a choice, not a slow GPU; a capped frame is judged by the cap's step)
     if (gl.st.W !== lastW || gl.st.H !== lastH) { lastW = gl.st.W; lastH = gl.st.H; camera.aspect = lastW / lastH; camera.updateProjectionMatrix(); }
 
     if (menu && played && !auto.on && !tDt && !goWait) { time -= dt; G.uTime.value = time; aState.speed = 0; aState.boost = 0; gl.frame(scene, camera); return; }
@@ -861,7 +862,9 @@ async function boot() {
     const ek = clamp((-camera.position.y - 8) / 26, 0, 1);
     expo = damp(expo, under ? 0.62 * (0.6 + 0.4 * ek) * (1 - 0.55 * pitDark(camera.position.x, camera.position.y, camera.position.z)) : 0.36, 3, dt);
     const onRailFx = P.mode === 'drive' && P.veh && P.veh.rail, railFx = onRailFx ? clamp(Math.log(max(P.speed, 60) / 60) / Math.log(40), 0, 1) : 0;
-    if (onRailFx) P.veh.boost = railFx;
+    if (onRailFx) P.veh.boost = clamp((P.railT || 0) / 4, 0, 1) * (0.45 + 0.55 * railFx);
+    // a small station: the train has stopped at its platform (player.js), the game names it once
+    if (P.station !== lastStation) { lastStation = P.station; if (lastStation && P.mode === 'drive') toast(lastStation.name, touchUI() ? 'A small station · thumb up to go on, or change vehicle to step off' : 'A small station · Up to go on, keys 1 to 5 to step off', 2600); }
     const sf = onRailFx ? railFx * railFx : sstep(0.25, 1, P.speed / P.top);
     gl.fx.exposure = expo; gl.fx.blur = (0.018 * sf + 0.034 * P.boost * sf) * (P.mode === 'walk' ? 0 : 1);
     const rushT = menu || P.mode === 'walk' ? 0 : sf * P.boost * (P.mode === 'drive' ? 0.45 : 0.55) + 0.3 * max(0, P.gear - 1) * sf + (onRailFx ? 0.75 * railFx * railFx : 0);
@@ -925,14 +928,22 @@ async function boot() {
     } else { arrow.style.opacity = 0; arrowD.style.opacity = 0; goalAim.has = false; }
     if (space.places) {
       const showPl = !menu && (env.alt > 9000 || away);
+      const gid = space.guide && space.guide.id, lab = [];
       for (const p of space.places) {
-        const e = placeEl(p);
-        if (!showPl || !p.found || (away && space.world.id === p.id) || (p.id === 'home' && qs.goal && qs.goal.id === 'home')) { if (e.on) { e.style.opacity = 0; e.on = false; } continue; }
+        const e = placeEl(p), nw = !p.found; // nw: not visited yet
+        if (!showPl || (away && space.world.id === p.id) || (p.id === 'home' && qs.goal && qs.goal.id === 'home')) { if (e.on) { e.style.opacity = 0; e.on = false; } continue; }
         const behind = aim(p.pos, e), nx = aimX, ny = aimY;
         const on = !behind && Math.abs(nx) < 0.86 && Math.abs(ny) < 0.8, m = max(Math.abs(nx) / 0.86, Math.abs(ny) / 0.7, 1e-3), ex = on ? nx : nx / m, ey = on ? ny : ny / m;
         const px = (ex * 0.5 + 0.5) * innerWidth, py = (-ey * 0.5 + 0.5) * innerHeight, d = max(0, p.pos.distanceTo(P.pos) - p.r);
+        // a world not visited yet shows its name on itself only: no arrow at the screen's edge, nothing when a world hides it
+        // or when another name already stands there; the one the guide leads to always shows, with the arrow
+        if (nw && p.id !== gid && (!on || p.hidden || lab.some((q) => Math.abs(q[0] - px) < 150 && Math.abs(q[1] - py) < 18))) { if (e.on) { e.style.opacity = 0; e.on = false; } continue; }
+        // nor on the duck itself (in the middle of the screen, a bit low): only the guide's target may stand there
+        if (on && p.id !== gid && Math.abs(px - innerWidth / 2) < 150 && py > innerHeight * 0.3 && py < innerHeight * 0.9) { if (e.on) { e.style.opacity = 0; e.on = false; } continue; }
+        lab.push([px, py]);
+        if (e.nw !== nw) { e.nw = nw; e.classList.toggle('nw', nw); }
         e.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px)`; e.firstChild.style.transform = `rotate(${(on ? PI : atan2(nx, ny)).toFixed(3)}rad)`;
-        const txt = `${p.name} · ${d < 1e6 ? round(d / 1000) + ' km' : (round(d / 1e5) * 100).toLocaleString('en-US') + ' km'}`, left = px > innerWidth * 0.6;
+        const txt = `${p.name} · ${d < 1e6 ? round(d / 1000) + ' km' : (round(d / 1e5) * 100).toLocaleString('en-US') + ' km'}${nw && p.id === gid && p.hint ? ' · ' + p.hint : ''}`, left = px > innerWidth * 0.6; // (the guide's target says what waits there)
         if (e.txt !== txt) { e.txt = txt; e.lastChild.textContent = txt; }
         if (e.left !== left) { e.left = left; e.classList.toggle('l', left); }
         if (!e.on) { e.style.opacity = 1; e.on = true; }

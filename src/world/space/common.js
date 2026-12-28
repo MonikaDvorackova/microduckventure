@@ -189,7 +189,7 @@ float planetR() { return uBall.x; }
 // from its side of the sky (weaker the further out), and a little starlight so that nothing is ever a black hole.
 const vec3 NIGHT = vec3(.20, .21, .25);
 vec3 spaceLight(vec3 n, float sh) {
-  float dn = .5 + .5 * dot(n, uEarth.xyz);
+  float dn = max(.5 + .5 * dot(n, uEarth.xyz), 0.);   // (never a hair under 0: its square root is taken)
   return SUNC * 2.4 * max(dot(n, uSun), 0.) * sh + SHINE * (1.5 * uEarth.w * uEarth.w * dn * sqrt(dn)) + vec3(.016, .019, .028) + NIGHT * uNight;
 }
 // the big moon's shadow at p, a place counted from the camera (1 = in the sun)

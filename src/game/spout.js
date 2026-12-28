@@ -128,7 +128,7 @@ void main() {
 const F_RAIN = /* glsl */`
 precision highp float; in float vA; in float vU;
 layout(location = 0) out highp vec4 fragColor;
-void main() { float u = vU * 2. - 1.; float a = (1. - u * u) * vA * .55; fragColor = vec4(vec3(.75, .8, .88) * a, a); }`;
+void main() { float u = clamp(vU, 0., 1.) * 2. - 1.; float a = clamp((1. - u * u) * vA * .55, 0., 1.); fragColor = vec4(vec3(.75, .8, .88) * a, a); }`;
 
 const PREMUL = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
 
@@ -193,7 +193,7 @@ export function createSpout({ scene, P, home }) {
   const tmp = new THREE.Vector3();
 
   const TOPWAIT = 10;                                            // seconds of circling at the top before the gentle release
-  const up = () => { const I = st.I || {}; return (I.inv ? -(I.y || 0) : (I.y || 0)); }; // (the stick pushed up, whatever the invert setting)
+  const up = () => { const I = st.I || {}; return (I.flip ? -(I.y || 0) : (I.y || 0)); }; // (the stick pushed up, whatever the invert setting: main.js flips I.y only in swim, fly and jet, and says so in I.flip)
   const bowOf = () => P.yaw + P.spin;                            // where the bow points (the model turns by yaw + spin)
   function ride(dt, onWater) {
     const t = G.uTime.value, pos = P.pos, vel = P.vel;

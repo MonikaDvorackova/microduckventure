@@ -232,7 +232,7 @@ void main() {
               float w1 = texture(uMap, p2 * (1. / 19.) + vec2(uTime * .011, 0.)).g, w2 = texture(uMap, p2 * (1. / 7.) - vec2(0., uTime * .017)).a;
               N = normalize(n + (uVolE * (w1 - .5) + cross(uVolM, uVolE) * (w2 - .5)) * .2);
               alb = mix(vec3(.11, .36, .36), vec3(.03, .15, .25), ss(.95, .25, ra / uMeadow.z)) * (.85 + .3 * w1);
-              float fr = .2 + .8 * pow(1. - max(dot(N, -rdu), 0.), 3.);
+              float fr = .2 + .8 * pow(sat(1. - dot(N, -rdu)), 3.);
               // what it mirrors: the Earth (straight down in the universe's axes, wide in this sky) or space
               em = SHINE * (.5 * uShineK * uShineK * fr * ss(.3, .55, -reflect(rdu, N).y)) + uAir.rgb * (.05 * fr);
               gloss = 1.5;
@@ -269,11 +269,11 @@ void main() {
       if (ca > -cr && ca < 40. * cr) sh *= 1. - .8 * ss(cr * 1.05, cr * .5, length(ck - uSun * ca));
       under *= 1. - .5 * ss(1.5 * cr, .45 * cr, length(ck));
     }
-    float dn = .5 - .5 * N.y;     // the Earth is always straight down, in the universe's axes
+    float dn = max(.5 - .5 * N.y, 0.);     // (never a hair under 0: its square root is taken) the Earth is always straight down, in the universe's axes
     vec3 E = SUNC * 2.4;
     col = alb * (E * max(dot(N, sunU), 0.) * sh + SHINE * (1.5 * uShineK * uShineK * dn * sqrt(dn)) + vec3(.016, .019, .028) + NIGHT * (1. - uShineK * uShineK) + uGlow.rgb * (uGlow.w * .05) + lit) * under;
     col += E * gloss * sh * pow(max(dot(N, normalize(sunU - rdu)), 0.), 48.) + em;
-    col += uAir.rgb * (uAir.w * .8 * pow(1. - max(dot(n, -rdu), 0.), 3.) * ss(-.2, .5, dot(n0, sunU)));
+    col += uAir.rgb * (uAir.w * .8 * pow(sat(1. - dot(n, -rdu)), 3.) * ss(-.2, .5, dot(n0, sunU)));
     if (uLamp.w > 0.) {   // a pool of light on the ground ahead of a vehicle
       vec3 lp = uCam + rd * t - uLamp.xyz; float al = dot(lp, uLampDir);
       if (al > 0. && al < 120.) { float sd = length(lp - uLampDir * al) / (1.1 + .38 * al); col += alb * vec3(1., .92, .72) * (uLamp.w * 1.7 * exp(-sd * sd * 2.2) * ss(0., 2.5, al) / (1. + al * al * .0011)); }
@@ -355,7 +355,7 @@ void main() {
     float tq = -dot(pn, uPole) / (abs(sdn) > 1e-4 ? sdn : 1e-4);
     float shr = tq > 0. ? rings(length(pn + uSun * tq) / r).a : 0.;
     c = alb * (E * ss(-.10, .55, ndl) * max(ndl + .12, 0.) * .9 * (1. - .8 * shr) + vec3(.02, .025, .04));
-    c += vec3(1., .82, .6) * pow(1. - nv, 3.) * ss(-.1, .4, ndl) * .9;      // its own air, glowing at the edge
+    c += vec3(1., .82, .6) * pow(max(1. - nv, 0.), 3.) * ss(-.1, .4, ndl) * .9;      // its own air, glowing at the edge
   }
   // nearest first
   bool ringFirst = tr > 0. && (cov <= 0. || tr < ts);

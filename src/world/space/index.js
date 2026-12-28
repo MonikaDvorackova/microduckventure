@@ -12,6 +12,7 @@ import { createVehicles } from './vehicles.js';
 import { createHole } from './hole.js';
 import { createWake } from './wake.js';
 import { createPlume } from './plume.js';
+import { createGuide } from './guide.js';
 
 const sstep = (a, b, x) => { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
 const wrapE = (v) => v - EARTH_W * Math.floor((v + EARTH_W * 0.5) / EARTH_W);   // into one period of the Earth, around 0
@@ -68,7 +69,14 @@ export function createSpace(ctx) {
   const places = [place('home', 'Home', 'home', null, 3000), ...L.worlds.map((B) => place(B.id, B.name, B.r >= 100000 ? 'planet' : 'moon', B.c, B.r)),
     place('giant', 'Ringed Giant', 'giant', L.giant.c, L.giant.r), place('hole', 'Black Hole', 'hole', L.hole.c, 2500 * KM)];
   places[0].found = true;
-  const reactorU = new THREE.Vector3(), spots = { reactor: new THREE.Vector3(), blackhole: new THREE.Vector3(), volcano: new THREE.Vector3(), nest: new THREE.Vector3(), nestPond: new THREE.Vector3() };
+  // a few words on what waits there, for the game's HUD (the guide's target: a reason to go)
+  { const H = { moon: 'a rover, a star', moon2: 'a car to drive', pebble: 'a tiny world, a scooter', cheese: 'a train to ride', snow: 'ice, and something hums',
+      ember: 'a volcano', bonbon: 'a sweet as big as a planet', nest: 'your ducklings', giant: 'rings of rocks', hole: 'no way back?' };
+    for (const p of places) p.hint = H[p.id] || ''; }
+  // the guide: a light on each of them, and a trail of star dust from the duck to one target (guide.js)
+  const guide = createGuide(U, F, places, { hole: 2 * L.hole.rs }, balls);
+  group.add(guide.mesh);
+  const reactorU = new THREE.Vector3(), spots = { reactor: new THREE.Vector3(), blackhole: new THREE.Vector3(), volcano: new THREE.Vector3(), nest: new THREE.Vector3(), nestPond: new THREE.Vector3(), cheeseHole: new THREE.Vector3() };
   // the Nest: the ducklings' ground is the shoulder of its hill at the point that faces home (where the duck comes
   // down), 70 m from the middle of the pond
   const nestU = new THREE.Vector3(), pondU = new THREE.Vector3();
@@ -97,6 +105,7 @@ export function createSpace(ctx) {
 
   // ---- vehicles the duck finds on the worlds (vehicles.js): what is seen and where they stand; the game drives
   const veh = createVehicles(U, F, worlds, bodies);
+  let railStations = null;   // the stations on the train's rail: their places are kept live for the game (handOver)
   // a place to stand one: near the direction n (from wd's centre), on flat ground, clear of hollows and boulders
   function freeSpot(wd, n, clear) {
     const e1 = new THREE.Vector3(n.z, 0, -n.x).normalize(), e2 = new THREE.Vector3().crossVectors(n, e1), p = new THREE.Vector3(), q = new THREE.Vector3();
@@ -128,8 +137,22 @@ export function createSpace(ctx) {
   for (const [id, kind, wid] of [['truck', 'truck', 'bonbon'], ['train', 'train', 'cheese']]) {
     const wd = worlds.find((w) => w.id === wid), n = wd.c.clone().multiplyScalar(-1).normalize(), at = kind === 'train' ? n : freeSpot(wd, n, 12);
     const v = veh.make(id, kind, wd, at, new THREE.Vector3(n.z, 0, -n.x));
-    if (v.rail) wd.railN = new THREE.Vector3().crossVectors(v.rail.n0, v.rail.e1);   // no stones on the rail (rocks.js)
+    if (v.rail) {
+      wd.railN = new THREE.Vector3().crossVectors(v.rail.n0, v.rail.e1);   // no stones on the rail (rocks.js)
+      wd.stations = v.rail.stations;                                       // nor on its stations
+      const g0 = wd.ground; wd.ground = (x, z) => veh.platform(wd, x, z, g0(x, z));   // a platform is ground to walk on
+      railStations = v.rail.stations;
+    }
   }
+  // the floor of the Cheese Moon's steepest hole (its wall leaves the rim at 70 degrees): a place to test a walker
+  const cheeseHoleU = new THREE.Vector3();
+  { const wd = worlds.find((w) => w.id === 'cheese'); let bq = 0;
+    for (let i = 0; i < 6000; i++) {
+      const y = 1 - 2 * (i + 0.5) / 6000, rr = Math.sqrt(1 - y * y), t = i * 2.399963;
+      const H = hollowAt(rr * Math.cos(t), y, rr * Math.sin(t), wd.r, wd.lat, 0);
+      if (H && H.q + 1e-4 * H.a > bq) { bq = H.q + 1e-4 * H.a; cheeseHoleU.set(H.mx, H.my, H.mz); }
+    }
+    cheeseHoleU.multiplyScalar(radiusAt(cheeseHoleU.x, cheeseHoleU.y, cheeseHoleU.z, wd.r, wd.lat) + 1.5).add(wd.c); }
   group.add(...veh.groups, ...veh.beams);
 
   const api = {
@@ -155,6 +178,12 @@ export function createSpace(ctx) {
     // The game sets the two calls: onSwallowed() at the point of no return, onTunnelEnd() when the tunnel ends
     // (the game then puts the duck back over home; not set: the duck is put 30 km over home here).
     hole: hole.st, onSwallowed: null, onTunnelEnd: null,
+    // The guide (guide.js). guideTo: where the trail of star dust leads: a place's id ('nest', 'ember'...), a live
+    // point in the game's coordinates (a Vector3: a gem, a quest's goal), or null for no trail; left undefined, the
+    // nearest world not visited yet. guide: what it leads to now, for the game's HUD: { id (null: nothing), name,
+    // pos (live, the game's coordinates), dist (metres from the duck to its ground) }. Each of space.places also has
+    // `hidden`: true while a world stands between the camera and it.
+    guideTo: undefined, guide: guide.state,
     gravity: 1,   // how strongly a moon or a planet draws a flying duck that is near it (0: not at all)
     setFound(ids) { for (const p of places) if (ids && ids.includes(p.id)) p.found = true; },
     // the game wrapped the duck round its periodic Earth: everything here moves with it
@@ -177,6 +206,8 @@ export function createSpace(ctx) {
     F.toGame(spots.blackhole.copy(L.hole.c));
     F.toGame(spots.volcano.copy(volcanoU));
     F.toGame(spots.nest.copy(nestU)); F.toGame(spots.nestPond.copy(pondU));
+    F.toGame(spots.cheeseHole.copy(cheeseHoleU));
+    if (railStations) for (const st of railStations) F.toGame(st.pos.copy(st.u));
     for (const p of places) {
       if (p.u) F.toGame(p.pos.copy(p.u));
       else F.toGame(p.pos.set(pU.x + wrapE(homeU.x - pU.x), 0, pU.z + wrapE(homeU.z - pU.z)));   // the nearest home
@@ -243,6 +274,7 @@ export function createSpace(ctx) {
       const p = places[i]; if (p.found) continue;
       if (pU.distanceTo(p.u) - p.r < Math.max(p.r, 3000)) { p.found = true; if (api.onFound) api.onFound(p); }
     }
+    guide.choose(pU, api.guideTo);
   }
 
   function update(dt, camera, P, env) {
@@ -318,6 +350,7 @@ export function createSpace(ctx) {
     // the boat that sails among the stars (the game's P.sky) leaves a wake of star dust
     wake.update(dt, P, (P.sky ? 1 : 0) * sstep(7, 12, ak));
     glow.update(time, F, camU, camU.y, beacon, cover);
+    guide.update(dt, camU, pU, P, camera, sp, cur ? sstep(150, 600, api.clearance) : 1);
     veh.update(dt, camera, cur, vehE, api.driven);
     if (dbg.frame) dbg.frame(dt);
     if (warming) { rocks.warm(); dust.mesh.visible = true; }

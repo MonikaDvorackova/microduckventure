@@ -28,7 +28,7 @@ const FRAG = /* glsl */`
 ${GLSL_COMMON}${SPACE_GLSL}${OUT}
 in vec2 vUv; flat in vec4 vC; flat in vec3 vK;
 void main() {
-  float u = vUv.x * 2. - 1., v = vUv.y, I = 0.; vec3 col = vC.rgb;
+  float u = clamp(vUv.x, 0., 1.) * 2. - 1., v = clamp(vUv.y, 0., 1.), I = 0.; vec3 col = vC.rgb;
   if (vC.w < 1.) {
     // comet: the head sits a little way in from the start of the quad; lengths below are in radii of the head
     const float v0 = .03;
@@ -42,7 +42,7 @@ void main() {
     I = ss(1., .9, v);
   } else if (vC.w < 2.) {
     // pillar: brightest at its foot, with light running up it
-    I = exp(-u * u * 7.) * pow(1. - v, 1.6) * (.65 + .35 * sin(v * 36. - uTime * 3.)) * ss(0., .01, v);
+    I = exp(-u * u * 7.) * pow(max(1. - v, 0.), 1.6) * (.65 + .35 * sin(v * 36. - uTime * 3.)) * ss(0., .01, v);
     I += exp(-u * u * 90.) * (1. - v) * 2.5;
   } else I = (1. - u * u) * ss(0., .08, v) * ss(1., .92, v) * ss(.6, 1., uSp.z);
   fragColor = vec4(min(col * I * uSp.w, vec3(30.)), 0.);

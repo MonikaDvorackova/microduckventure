@@ -39,7 +39,7 @@ in vec3 vWp; in vec3 vN; flat in vec4 vS; in float vTube; flat in float vRad;
 void main() {
   if (vS.w <= 0.) discard;
   vec3 V = normalize(uCam - vWp); float d = length(vWp - uCam);
-  float rim = pow(1. - abs(dot(normalize(vN), V)), 1.5);
+  float rim = pow(max(1. - abs(dot(normalize(vN), V)), 0.), 1.5);
   // sea rings are warm gold (it carries through the blue), sky rings white-gold
   vec3 col = mix(vec3(1., .62, .14), vec3(1., .86, .42), min(vS.z, 1.)) * mix(1., 1.35, vS.x);
   if (vS.z > 1.5) col = mix(vec3(.45, .85, 1.), vec3(1., .9, .5), vS.x);   // towards the star: from blue to its gold
