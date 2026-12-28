@@ -41,7 +41,7 @@ export const PARTS = [
   { id: 'jet', label: 'jetpack', can: 'jet', beacon: true, farCol: [1.0, 0.1, 0.05], color: [1.0, 0.35, 0.3], hint: 'Something waits on the island peak', got: 'Jetpack! The sky is not the limit', how: ['Hold BOOST in the air to rocket up', 'Hold Shift in the air to rocket up'], r: 9, mag: 60 },
   { id: 'giant', label: 'star', can: 'giant', color: [1.0, 0.85, 0.3], hint: 'A star hums far above the sky', got: 'The star! You are a GIANT', how: ['Dive home and walk on the islands', 'Dive home and walk on the islands'], r: 1500, mag: 14000, far: true },
   { id: 'home', label: 'home', can: 'home', color: [0.6, 1.0, 0.5], hint: 'Dive home and walk on the islands', got: 'A giant among tiny houses', how: ['Tap the arrows to be tiny again', 'Press G to be tiny again'], r: 340, bare: true },
-  { id: 'reactor', label: 'reactor', can: 'reactor', color: [0.45, 0.75, 1.0], hint: 'A reactor hums on the Ring Moon', got: 'The reactor! Two more gears', how: ['In space, tap BOOST again and again: up to gear 5', 'In space, tap Shift again and again: up to gear 5'], r: 30, mag: 120, far: true },
+  { id: 'reactor', label: 'reactor', can: 'reactor', color: [0.45, 0.75, 1.0], hint: 'A reactor hums on the Ring Moon', got: 'The reactor! Two more gears', how: ['In space, tap BOOST again and again: up to gear 5', 'In space, tap Shift again and again: up to gear 5'], r: 30, mag: 120, far: true, grow: true },
 ];
 
 // the star: a spiky golden thing that glows
@@ -139,11 +139,11 @@ export function createQuest({ scene, duck, makeIcon, extra = {} }) {
     if (!hasLast || last.distanceToSquared(P.pos) > 4e8) last.copy(P.pos);
     hasLast = true; seg.set(last, P.pos); seg.closestPointToPoint(it.pos, true, near); last.copy(P.pos);
     let d = it.pos.distanceTo(P.pos), dn = near.distanceTo(it.pos);
-    // the magnet: close enough, it comes to the duck (faster and faster, so a duck flying past is caught up)
-    if (it.mag && !it.pulled && d < it.mag * (it.far ? 1 : max(1, P.size * 0.5))) { it.pulled = true; it.pullT = 0; }
+    const reach = it.far && !it.grow ? 1 : max(1, P.size * 0.5);
+    if (it.mag && !it.pulled && d < it.mag * reach) { it.pulled = true; it.pullT = 0; }
     if (it.pulled) { it.pullT += dt; it.pos.lerp(P.pos, 1 - Math.exp(-dt * (2 + 9 * it.pullT))); d = it.pos.distanceTo(P.pos); dn = min(dn, d); }
     state.goal = it; state.dist = d;
-    const ok = it.id === 'home' ? !api.away && P.size > 1.5 && P.mode === 'walk' && P.pos.y + 0.55 * P.size > 0 && hypot(P.pos.x - it.pos.x, P.pos.z - it.pos.z) < it.r : dn < (it.r || 3.2) * (it.far ? 1 : max(1, P.size * 0.5));
+    const ok = it.id === 'home' ? !api.away && P.size > 1.5 && P.mode === 'walk' && P.pos.y + 0.55 * P.size > 0 && hypot(P.pos.x - it.pos.x, P.pos.z - it.pos.z) < it.r : dn < (it.r || 3.2) * reach;
     if (ok) { it.got = true; it.group.visible = false; current = items.findIndex((i) => !i.got); onGot(it); }
     return state;
   }

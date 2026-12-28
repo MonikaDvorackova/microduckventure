@@ -204,7 +204,7 @@ async function boot() {
   gemCardEl.onclick = () => gemCardEl.classList.remove('on');
   let gemSeen = null;
   function allGems() {
-    save.allGems = 1; store(save); applyParts();
+    save.allGems = 1; store(save); applyParts(); gems.crown(true, true);
     gemCardEl.innerHTML = `<div class="all">${GEMS.map((d) => `<i style="--c:${d.css}"></i>`).join('')}</div><h3>All 8 gems</h3><p class="u">everything that can be measured, and freedom</p><p class="p">One more gear in space: 3 times faster again</p><p class="n">${(save.rings | 0).toLocaleString('en-US')} rings · ${featherN} feathers · ${((m) => m + (m > 1 ? ' minutes' : ' minute'))(Math.max(1, Math.round((save.secs || 0) / 60)))} of play</p>`;
     gemCardEl.classList.add('on'); clearTimeout(gemCard.t); gemCard.t = setTimeout(() => gemCardEl.classList.remove('on'), 9000);
     audio.pickup(0); setTimeout(() => audio.pickup(4), 350); setTimeout(() => audio.pickup(7), 700); flash.v = 1.2; buzz([30, 60, 30, 60, 90]);
@@ -220,6 +220,7 @@ async function boot() {
   } });
   gems.load(save.gems); gemPow(); showGems();
   space.driven = new Set(save.drove || []); // (the vehicles already driven: no column of light on them)
+  if (save.allGems) gems.crown(true);       // all 8 found: the small crown of gems above the duck
   // ---- ducklings (src/game/ducklings.js): one tiny Microduck behind the duck for each part found
   // (var and function: applyParts, above, has already run once)
   var ducklings = createDucklings({ scene, duck, look: lookShop });
@@ -348,7 +349,7 @@ async function boot() {
     const b2 = tb('tUnlock', 'Giant', () => { unlock(4); save.got.giant = 1; save.small = 0; store(save); applyParts(true); quest.load(save.got); done(b2, 'Giant'); });
     const b3 = tb('tUnlock', 'Reactor: gears 4 and 5', () => { unlock(4); save.got.reactor = 1; store(save); applyParts(); quest.load(save.got); done(b3, 'Unlocked'); });
     const b4 = tb('tUnlock', '7 gems (all but Pressure)', () => { for (const d of GEMS) if (d.id !== 'pressure') save.gems[d.id] = 1; store(save); gems.load(save.gems); gemPow(); showGems(); done(b4, '7 of 8'); });
-    const b5 = tb('tUnlock', 'No gems', () => { save.gems = {}; save.allGems = 0; store(save); gems.load(save.gems); gemPow(); showGems(); applyParts(); done(b5, '0 of 8'); });
+    const b5 = tb('tUnlock', 'No gems', () => { save.gems = {}; save.allGems = 0; store(save); gems.load(save.gems); gems.crown(false); gemPow(); showGems(); applyParts(); done(b5, '0 of 8'); });
     for (const [id, label] of [['start', 'The start'], ['pit', 'The pit · Pressure'], ['ramp', 'Boat ramp · Freedom'], ['storm', 'Storm cloud · Current'], ['summit', 'Snowy summit · Temperature'], ['far', 'Far side · Distance'], ['home', 'Home island']]) tb('tEarth', label, () => go(id));
     tb('tSpace', 'Above the Earth', () => go('space'));
     for (const p of space.places || []) if (p.id !== 'home' && p.id !== 'hole' && (space.worlds || []).some((w) => w.id === p.id)) tb('tSpace', p.name, () => go(p.id));
@@ -614,16 +615,15 @@ async function boot() {
 
   let paused = false;
   const FPS = params.has('fps') ? +params.get('fps') : 60;
-  let acc = 0, prevNow = 0, menuSince = -1, lowRate = false;
+  let prevNow = 0, menuSince = -1, lowRate = false;
   function loop(now) {
     requestAnimationFrame(loop);
     if (paused) return;
     if (FPS > 0) {
       if (menu && !inRoom) { if (menuSince < 0) menuSince = now; } else menuSince = -1;
       const idle = menuSince >= 0 && now - menuSince > 2000, step = 1000 / (idle ? 20 : FPS);
-      acc += prevNow ? now - prevNow : step; prevNow = now;
-      if (acc < step - 2) return; // (2 ms of slack: a 60 Hz screen's callbacks come every 16.4 to 17 ms)
-      acc = Math.min(Math.max(acc - step, 0), step);
+      if (prevNow && now - prevNow < step * (idle ? 0.9 : 0.6)) return;
+      prevNow = now;
       lowRate = idle;
     }
     frame(now);

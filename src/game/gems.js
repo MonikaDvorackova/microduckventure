@@ -133,9 +133,29 @@ export function createGems({ scene, on = {} }) {
       if (can && o.pos.distanceTo(P.pos) < o.r * size) { give(o.id); continue; }
       if (!can && d < o.mag * size) { o.saidT -= dt; if (o.saidT <= 0) { o.saidT = 6; on.refused?.(o.def, o.need); } }
     }
+    crownStep(dt, P);
+  }
+  const crown = new THREE.Group(); crown.visible = false; scene.add(crown);
+  const crownGems = GEMS.map((def) => {
+    const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: V, fragmentShader: F_GEM, uniforms: { uTime: G.uTime, uCam: G.uCam, uCol: { value: new THREE.Vector3(...def.color) }, uOn: { value: 0.55 } } })); // (0.55: at full light the small gems all read white)
+    m.frustumCulled = false; crown.add(m); return m;
+  });
+  let crownOn = false, crownT = 9;
+  function setCrown(yes, arrive) { crownOn = !!yes; crownT = arrive ? 0 : 9; if (!yes) crown.visible = false; }
+  function crownStep(dt, P) {
+    if (!crownOn) return;
+    crownT += dt; crown.visible = true;
+    const S = P.size, k = min(1, crownT / 5), e = 1 - (1 - k) * (1 - k), t = G.uTime.value;
+    // (the duck is 1.1 m tall in the game; on foot its place is at its feet, in flight at its middle)
+    const r = (2.4 - 2.1 * e) * S, up = ((P.mode === 'walk' || P.mode === 'drive' || P.mode === 'boat' || P.mode === 'climb' ? 1.28 : 0.74) + 0.5 * (1 - e)) * S, sc = (0.13 - 0.075 * e) * S;
+    crown.position.copy(P.pos);
+    for (let i = 0; i < crownGems.length; i++) {
+      const m = crownGems[i], a = t * (1.1 + 2.4 * (1 - e)) + i * 6.2832 / crownGems.length;
+      m.position.set(Math.cos(a) * r, up + 0.03 * S * sin(t * 2.3 + i), Math.sin(a) * r); m.scale.setScalar(sc); m.rotation.y = t * 1.8 + i;
+    }
   }
   // the game's coordinates turned and moved (a world's frame): the Earth's gems keep their own; the pulled ones follow
-  const api = { group, items, put, track, load, give, count, nearest, update, by, total: GEMS.length,
+  const api = { group, items, put, track, load, give, count, nearest, update, by, total: GEMS.length, crown: setCrown,
     warped(q, t) { for (const o of items) if (o.pulled) o.pos.applyQuaternion(q).add(t); } };
   return api;
 }
