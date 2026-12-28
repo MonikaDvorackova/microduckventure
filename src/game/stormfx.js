@@ -24,10 +24,12 @@ void main() {
   float g = vn(vec2(q.x * .006 - uT * .55, q.y * .03)) * .6 + vn(vec2(q.x * .015 - uT * 1.3, q.y * .07)) * .4;
   float dark = ss(.45, .8, g);
   // whitecaps: small bright flecks that come and go where the gusts are
-  float c = vn(vec2(q.x * .16 - uT * 2.2, q.y * .32 + uT * .4)), cap = ss(.83, .93, c) * ss(.35, .7, g);
+  float d = length(vW - uCam);
+  float c = vn(vec2(q.x * .16 - uT * 2.2, q.y * .32 + uT * .4)), cap = ss(.83, .93, c) * ss(.35, .7, g) * ss(450., 150., d);
+  // (the flecks fade out with distance: seen from far they shrank below a pixel and sparkled)
   vec3 col = mix(vec3(.05, .07, .09), vec3(.9, .93, .95) * (1. + 2. * uLit), cap);
   float al = (dark * .42 + cap * .55) * edge * uK;
-  float d = length(vW - uCam); al *= ss(1.5, 8., d);
+  al *= ss(1.5, 8., d);
   col = applyMedium(col, vW);
   fragColor = vec4(col * al, al);
 }`;

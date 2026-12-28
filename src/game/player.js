@@ -119,6 +119,37 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     P.veh = null; car.ridden = false; pos.x -= cos(P.yaw) * w; pos.z -= sin(P.yaw) * w; pos.y = ground(pos.x, pos.z) + STAND * P.size; vel.set(0, 0, 0); P.pitch = 0; P.vehRoll = 0; P.grounded = true; setMode('walk');
     return at;
   }
+  // On foot against solid spheres: out of them, and round them. Met at an angle, the part of the step along the thing is
+  // kept; met head on, the duck still goes round at half its speed. The side is chosen once and held until it is clear,
+  // so that it follows a row of rocks or the wreck's hull from bump to bump instead of settling in the notch between
+  // two. Shut in all the same (under 0.7 m in 1 s with the key held), it walks through for a moment: never stuck.
+  const hitX = new Float64Array(8), hitZ = new Float64Array(8);
+  function touching(L, push = true) { // pushes the duck out of what it is in; how many things it touched, their outward ways in hitX, hitZ
+    let c = 0;
+    for (let i = 0; i < L.length; i++) {
+      const s = L[i], rr = s.r + 0.28 * P.size, dy = pos.y + 0.3 * P.size - s.y; if (abs(dy) >= rr) continue;
+      const rh = Math.sqrt(rr * rr - dy * dy), ex = pos.x - s.x, ez = pos.z - s.z, e = hypot(ex, ez);
+      if (e < rh && e > 1e-4) { if (push) { pos.x = s.x + ex / e * rh; pos.z = s.z + ez / e * rh; } if (c < 8) { hitX[c] = ex / e; hitZ[c++] = ez / e; } }
+    }
+    return c;
+  }
+  function walkRound(L, wx, wz, step, dt, mag) {
+    if (P.ghostT > 0) { P.ghostT -= dt; if (P.ghostT <= 0 && touching(L, false)) P.ghostT = 0.05; return; } // (until it is out on the other side)
+    const c = touching(L); P.sideT = max(0, (P.sideT || 0) - dt);
+    if (!mag) P.shutT = 0; if (!c || !mag || step < 1e-5) return;
+    const vh = hypot(vel.x, vel.z), dx = vel.x / vh, dz = vel.z / vh;
+    if (!(P.sideT > 0)) { P.side = dz * hitX[0] - dx * hitZ[0] >= 0 ? 1 : -1; P.shutT = 0; }
+    P.sideT = 0.4;
+    // along the thing whose edge leads into none of the others
+    let bx = 0, bz = 0, best = -9;
+    for (let i = 0; i < c; i++) {
+      const tx = -hitZ[i] * P.side, tz = hitX[i] * P.side; let w = 9; for (let j = 0; j < c; j++) if (j !== i) w = min(w, tx * hitX[j] + tz * hitZ[j]);
+      if (w > best) { best = w; bx = tx; bz = tz; }
+    }
+    const k = step * max(0.5, dx * bx + dz * bz); pos.x = wx + bx * k; pos.z = wz + bz * k; touching(L);
+    if (!(P.shutT > 0) || hypot(pos.x - P.shutX, pos.z - P.shutZ) > 0.7) { P.shutT = 0; P.shutX = pos.x; P.shutZ = pos.z; }
+    P.shutT += dt; if (P.shutT > 1) { P.shutT = 0; P.ghostT = 1; }
+  }
   function setMode(m) { if (P.mode !== m) { const from = P.mode; P.mode = m; events.onMode?.(m, from); } }
 
   function update(dt, I) {
@@ -129,7 +160,7 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     const inWater = pos.y < 0 && !P.dry, deep = pos.y + 0.55 * S < 0 && !P.dry; // deep: the head is under water too
     const boostStart = I.boost && !P.boostHeld; P.boostHeld = !!I.boost;
     P.boost = damp(P.boost, I.boost ? 1 : 0, I.boost ? 9 : 4, dt);
-    P.rev = I.boost ? min(1, (P.rev || 0) + dt / 2.2) : max(0, (P.rev || 0) - dt / 0.6);
+    P.rev = I.boost ? min(1, (P.rev || 0) + dt * P.pow.surge / 2.2) : max(0, (P.rev || 0) - dt / 0.6); // (the Time gem: the boost builds up twice as fast)
     const revK = P.rev * P.rev * (3 - 2 * P.rev);
     const C = P.cam;
 
@@ -152,24 +183,19 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       want.set(sin(P.yaw) * sp, 0, -cos(P.yaw) * sp);
       vel.x = damp(vel.x, want.x, 12 / slow, dt); vel.z = damp(vel.z, want.z, 12 / slow, dt);
       ground(pos.x + vel.x * dt, pos.z + vel.z * dt);
-      const gx = TO[1], gz = TO[2], gl = hypot(gx, gz); let stepK = 1;
-      if (big) { const vh = hypot(vel.x, vel.z), up = vh > 0.01 ? (vel.x * gx + vel.z * gz) / vh : 0; if (up > 1) stepK = 1 / up; }
-      else if (gl > 1.25 && vel.x * gx + vel.z * gz > 0) { const k = (vel.x * gx + vel.z * gz) / (gl * gl); vel.x -= gx * k; vel.z -= gz * k; }
+      const vh = hypot(vel.x, vel.z), up = vh > 0.01 ? (vel.x * TO[1] + vel.z * TO[2]) / vh : 0, easy = big ? 1 : 1.25, stepK = up > easy ? easy / up : 1;
+      const wx = pos.x, wz = pos.z, step = vh * dt * stepK;
       pos.x += vel.x * dt * stepK; pos.z += vel.z * dt * stepK;
       // the little duck walks round solid things (rocks, the wreck); the giant steps over them
       const L = big ? null : solids();
-      if (L) for (let i = 0; i < L.length; i++) {
-        const s = L[i], rr = s.r + 0.28 * S, dy = pos.y + 0.3 * S - s.y; if (abs(dy) >= rr) continue;
-        const rh = Math.sqrt(rr * rr - dy * dy), ex = pos.x - s.x, ez = pos.z - s.z, e = hypot(ex, ez);
-        if (e < rh && e > 1e-4) { pos.x = s.x + ex / e * rh; pos.z = s.z + ez / e * rh; }
-      }
+      if (L && L.length) walkRound(L, wx, wz, step, dt, mag);
       const h = ground(pos.x, pos.z) + STAND * S, g = (deep ? 7 : 24) * pow(S, 0.5) * P.grav;
       // Space: a jump (slow and high under water, where the duck half floats; a giant's jump shakes the ground when
       // it lands). A second press in the air pushes off into a swim (with webbed feet) or a flight (with wings).
       const swimOff = deep && P.can.swim && !big && I.go;
       if (I.jump && !swimOff) {
-        if (P.grounded) { vel.y = (deep ? 6.2 : 9.5) * pow(S, 0.66); P.grounded = false; events.onJump?.(deep); }
-        else if ((!deep || big) && P.can.fly) { setMode('fly'); P.pitch = 0.45; vel.set(sin(P.yaw) * 26 * Sf, max(vel.y, 15 * Sf), -cos(P.yaw) * 26 * Sf); events.onBoost?.(); C.lag += 1.2; }
+        if (P.grounded && !(P.can.fly && !deep && !big)) { vel.y = (deep ? 6.2 : 9.5) * pow(S, 0.66); P.grounded = false; events.onJump?.(deep); }
+        else if ((!deep || big) && P.can.fly) { P.grounded = false; setMode('fly'); P.pitch = 0.45; vel.set(sin(P.yaw) * 26 * Sf, max(vel.y, 15 * Sf), -cos(P.yaw) * 26 * Sf); events.onBoost?.(); C.lag += 1.2; }
       }
       // little floaty hops when running under water
       if (P.mode === 'walk' && !swimOff && P.grounded && I.boost && mag > 0.3 && deep && !big) { vel.y = 3.4; P.grounded = false; events.onHop?.(); }
@@ -205,13 +231,10 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       P.surge = max(0, P.surge - dt / (1.7 * P.pow.surge)); P.hover = false; P.top = top; P.prone = damp(P.prone, 0, 10, dt); P.moving = 0; P.climb = 0;
       prev.copy(pos);
       if (car.rail) {
-        // a train: no steering; go, fast, or back, along its rail
-        // (the second action is its brake: a way to stop in every vehicle)
-        // an express: the longer the boost is held, the faster it goes (up to 20 times its speed: the rail goes all
-        // the way round its moon, 31 km, and a lap is what the Time gem asks)
-        const hold = !!I.brake; P.railK = damp(P.railK || 0, I.boost && !hold ? 1 : 0, I.boost && !hold ? 0.25 : 1.2, dt);
-        const wantR = I.boost && wantV > 0 ? wantV * (1 + 19 * P.railK) : wantV;
-        P.drv = damp(P.drv, hold ? 0 : wantR, hold ? 5 : wantR ? 0.8 : 1.5, dt); car.s = (car.s || 0) + P.drv * dt; car.rail.place(car.s);
+        const hold = !!I.brake; P.railT = I.boost && !hold && wantV > 0 ? min(24, (P.railT || 0) + dt) : max(0, (P.railT || 0) - dt * (hold ? 12 : 3));
+        P.railK = min(1, P.railT / 24);
+        const wantR = wantV > 0 ? max(wantV, min(2400, top + 4.2 * P.railT * P.railT) * (I.boost ? 1 : 0)) : wantV;
+        P.drv = damp(P.drv, hold ? 0 : wantR, hold ? 5 : wantR > abs(P.drv) ? 2.5 : wantR ? 0.8 : 1.5, dt); car.s = (car.s || 0) + P.drv * dt; car.rail.place(car.s);
         pos.copy(car.group.position); v.set(0, 0, -1).applyQuaternion(car.group.quaternion);
         P.yaw = atan2(v.x, -v.z); P.pitch = Math.asin(clamp(v.y, -1, 1)); P.yawRate = 0; P.vehRoll = 0;
         vel.copy(v).multiplyScalar(P.drv); P.fwd.copy(v); P.grounded = true;

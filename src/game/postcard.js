@@ -110,7 +110,9 @@ export function createPostcard({ getPicture, getFacts, touch, link = GAME_LINK }
     img = document.createElement('img');
     const row = document.createElement('div'), button = (text, fn) => { const b = document.createElement('button'); b.textContent = text; b.onclick = fn; row.append(b); };
     button('Save picture', save); button('Close', close);
-    panel.append(img, row); document.body.append(panel);
+    const hint = document.createElement('p'); hint.textContent = touch && touch() ? 'A postcard: the camera button takes one anywhere' : 'A postcard: the camera button, or key C, takes one anywhere';
+    hint.style.cssText = 'margin:.6em 0 0;color:#e8f6fb;font:600 .8em/1.3 system-ui,sans-serif;opacity:.85;text-align:center';
+    panel.append(img, hint, row); document.body.append(panel);
     panel.addEventListener('click', (e) => { if (e.target === panel) close(); });
     // the keys are the panel's while it is open (Escape would open the game's menu behind it)
     addEventListener('keydown', (e) => { if (!isOpen()) return; e.stopImmediatePropagation(); if (e.code === 'Escape') { e.preventDefault(); close(); } }, true);

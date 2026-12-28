@@ -12,11 +12,12 @@ export function createRides(ctx) {
   spout.sound(audio);
   spout.on = {
     near(inBoat) { toast('A waterspout!', inBoat ? 'Sail the boat into it' : 'Come back in the boat: it lifts you up', 3000); },
-    lift() { audio.boostKick(); audio.splash(1); buzz([20, 40, 20, 40, 20]); flash.v = max(flash.v, 0.3); toast('Waterspout!', 'Hold on · steer to spin more · ' + (touchUI() ? 'HOP' : 'Space') + ' jumps off', 2600); },
+    lift() { audio.boostKick(); audio.splash(1); buzz([20, 40, 20, 40, 20]); flash.v = max(flash.v, 0.3); toast('Waterspout!', 'Steer to spin · push up to climb faster · ' + (touchUI() ? 'HOP' : 'Space') + ' throws you where the bow points', 3000); },
+    top() { buzz([15, 30, 15]); toast('The top', 'Aim the bow, then ' + (touchUI() ? 'HOP' : 'Space') + ' · push up + ' + (touchUI() ? 'HOP' : 'Space') + ': into the storm cloud', 3400); },
+    cloud() { audio.boostKick(); buzz([20, 30, 20, 30, 40]); flash.v = max(flash.v, 0.5); }, // (up through the storm cloud's middle, where the Current gem hangs: the game says the rest)
     fling() { audio.trail(); buzz([10, 30, 10]); },
     land(turns) { toast('Waterspout ride', turns ? turns * 360 + '!' : 'Splash!', 2400); },
     gust() { audio.boostKick(); toast('Updraft', 'The waterspout spins you up', 1500); },
-    pull() { buzz(15); toast('The waterspout pulls you in', 'Keep the bow on it', 2000); },
   };
   const sfx = createStormFx({ scene, P, storm, spout, audio, flash, G: ctx.G });
 
@@ -35,7 +36,7 @@ export function createRides(ctx) {
   let cometWait = 0;
   return {
     spout, surf, sfx,
-    frame(I) { P.jumpEdge = !!(I && I.jump); surf.frame(I); },
+    frame(I) { P.jumpEdge = !!(I && I.jump); spout.frame(I); surf.frame(I); },
     update(dt, camera, away) {
       spout.update(dt, camera, away); sfx.update(dt, camera, away); surf.update(dt, camera, away); surf.lean();
       // the game moored the boat where the surf ended (in space): put it away, unless the boat sails on in the sky
@@ -47,7 +48,7 @@ export function createRides(ctx) {
     toSpout() {
       const b = spout.baseAt(ctx.G.uTime.value), s = storm.home, a = Math.atan2(s.z - b.z, s.x - b.x) + Math.PI;
       player.place(b.x + Math.cos(a) * 170, b.z + Math.sin(a) * 170, 0.7); player.setMode('boat');
-      P.yaw = Math.atan2(b.x - P.pos.x, -(b.z - P.pos.z)) + 0.22; P.cam.yaw = P.yaw; P.vel.set(0, 0, 0);
+      P.yaw = Math.atan2(b.x - P.pos.x, -(b.z - P.pos.z)) + 0.1; P.cam.yaw = P.yaw; P.vel.set(0, 0, 0);
     },
     // in space, 9 km outside a comet's tail, flying at it with the jetpack
     toComet() {

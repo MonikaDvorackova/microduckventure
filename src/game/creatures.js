@@ -30,7 +30,7 @@ export const CREATURES = [
     lives: (h, s, b) => ((b[2] > 0.6 && h > 60) || (b[1] > 0.6 && h > 190)) && s < 0.6, icon: 'M12 3c3 0 4 2 4 4.500 4 1 5 5 4.500 9.500h-2.500l-1-4V21h-4v-3h-2v3H7v-8l-1 4H3.500C3 12.500 4 8.500 8 7.500 8 5 9 3 12 3zM10.500 7v.01M13.500 7v.01M10.500 9.500h3' },
   { id: 'camel', name: 'Camel', rarity: 'common', how: 'Crosses the desert, two or three together', size: 1.1, r: 1.3, far: 220, n: [1, 3], go: 1.1, run: 4, step: 1.9, leg: 0.42, tilt: 0.7, shy: 0, low: 2,
     lives: (h, s, b) => b[3] > 0.6 && h > 3 && s < 0.32, icon: 'M5 20v-8c0-1.500 1-2 2-2 .5-3 3-3 3.500 0 .5-3.500 3.500-3.500 4 0 1.500.5 2.500 0 3-2l.5-3.500h3.500M8 20v-5.500h6V20M16.500 20l-.5-6c3 0 4-3 4-6' },
-  { id: 'lizard', name: 'Sand lizard', rarity: 'uncommon', how: 'Suns itself on the desert sand', size: 1.5, r: 0.6, far: 120, n: [1, 2], go: 1.4, run: 6, step: 6, leg: 0.5, tilt: 1, shy: 4, low: 1.5,
+  { id: 'lizard', name: 'Sand lizard', rarity: 'uncommon', how: 'Suns itself on the desert sand', size: 1.5, r: 1, far: 120, n: [1, 2], go: 1.4, run: 6, step: 6, leg: 0.5, tilt: 1, shy: 4, low: 1.5,
     lives: (h, s, b) => b[3] > 0.6 && h > 2.500 && s < 0.45, icon: 'M12 2.500c1.800 0 2.500 1.500 2 3.500 1 3 1 6-1 8.500-2 2.500-1 4.500 1.500 6-4 .5-6-3-4.500-6-1-2.500-1-5.500 0-8.500-.5-2 .2-3.500 2-3.500zM9.500 8 6 6.500M14.500 8 18 6.500M9.500 12.500 6 14.500M14 12.500l3.500 2' },
   { id: 'fennec', name: 'Fennec', rarity: 'rare', how: 'A tiny desert fox with giant ears', size: 1.45, r: 0.5, far: 150, n: [1, 1], go: 1.5, run: 7, step: 4, leg: 0.55, tilt: 0.9, shy: 7, low: 2,
     lives: (h, s, b) => b[3] > 0.6 && h > 6 && s < 0.4, icon: 'M12 20 6.500 13 3 3.500 10 10h4l7-6.500L17.500 13zM9.500 13.500v.01M14.500 13.500v.01M11 18h2' },
@@ -82,7 +82,7 @@ function modeller() {
 const MODELS = {
   penguin(m) {
     const dark = [0.03, 0.04, 0.075], white = [0.88, 0.89, 0.9], org = [0.95, 0.38, 0.04];
-    m.egg(0, 0.62, 0, 0.34, 0.57, 0.32, (n, p) => (p[2] > 0.1 && abs(p[0]) < 0.25 ? white : dark), 12, 8);
+    m.egg(0, 0.62, 0, 0.34, 0.57, 0.32, (n, p) => (abs(atan2(p[0], p[2])) < PI / 4 && p[1] < 1.02 && p[1] > 0.1 ? white : dark), 12, 8);
     m.both((s) => { m.on(s < 0 ? LEG_A : LEG_B, s * 0.15, 0.3, 0); m.egg(s * 0.16, 0.05, 0.13, 0.12, 0.05, 0.19, org, 6, 4); });
     m.on(); m.limb([0, 0.2, -0.2], [0, 0.06, -0.45], 0.12, 0, dark, 4);
     m.both((s) => { m.on(ARM, s * 0.3, 0.95, 0); m.egg(s * 0.37, 0.66, 0, 0.05, 0.34, 0.15, dark, 6, 5, 0, s * 0.12); });
@@ -92,8 +92,8 @@ const MODELS = {
   walrus(m) {
     const skin = (n) => (n[1] < -0.2 ? [0.3, 0.17, 0.12] : [0.4, 0.21, 0.13]), fin = [0.24, 0.12, 0.08], pale = [0.66, 0.45, 0.32], ivory = [0.95, 0.9, 0.76];
     m.egg(0, 0.62, -0.35, 0.78, 0.62, 1.35, skin, 10, 7); m.egg(0, 0.95, 0.6, 0.62, 0.8, 0.62, skin, 9, 7, 0.25); m.egg(0, 0.3, -1.65, 0.4, 0.28, 0.5, skin, 7, 5);
-    m.both((s) => { m.on(TAIL, 0, 0.2, -1.9); m.egg(s * 0.27, 0.1, -2.2, 0.2, 0.06, 0.38, fin, 6, 4); });
-    m.both((s) => { m.on(s < 0 ? LEG_A : LEG_B, s * 0.5, 0.4, 0.7); m.egg(s * 0.78, 0.1, 0.85, 0.42, 0.08, 0.26, fin, 6, 4); });
+    m.both((s) => { m.on(TAIL, 0, 0.2, -1.9); m.limb([s * 0.12, 0.2, -1.85], [s * 0.26, 0.1, -2.15], 0.17, 0.1, fin, 5); m.egg(s * 0.3, 0.08, -2.3, 0.22, 0.07, 0.34, fin, 6, 4); });
+    m.both((s) => { m.on(s < 0 ? LEG_A : LEG_B, s * 0.5, 0.4, 0.7); m.limb([s * 0.42, 0.55, 0.75], [s * 0.8, 0.12, 0.92], 0.26, 0.15, fin, 6); m.egg(s * 0.86, 0.08, 1.0, 0.3, 0.08, 0.34, fin, 7, 4); });
     m.on(HEAD, 0, 1.25, 0.8); m.egg(0, 1.52, 1.05, 0.42, 0.4, 0.45, skin, 9, 6);
     m.both((s) => {
       m.egg(s * 0.18, 1.37, 1.44, 0.23, 0.19, 0.2, pale, 7, 5); m.limb([s * 0.17, 1.3, 1.52], [s * 0.21, 0.62, 1.62], 0.075, 0.025, ivory, 5);
@@ -171,7 +171,7 @@ const MODELS = {
     m.eyes(0.1, 0.73, 0.54, 0.04, 0.5, 0.85, false);
   },
   stag(m) {
-    const c = [0.33, 0.13, 0.05], cream = [0.85, 0.72, 0.52], dark = [0.1, 0.05, 0.03], coat = (n) => (n[1] < -0.5 ? cream : c), gold = [1, 0.6, 0.1];
+    const c = [0.33, 0.13, 0.05], cream = [0.85, 0.72, 0.52], dark = [0.1, 0.05, 0.03], coat = (n) => (n[1] < -0.5 ? cream : c), gold = [1, 0.42, 0.03];
     m.egg(0, 1.32, 0, 0.33, 0.36, 0.76, coat, 9, 7); m.egg(0, 1.4, 0.5, 0.29, 0.38, 0.32, c, 7, 6); m.egg(0, 1.42, -0.68, 0.2, 0.22, 0.14, cream, 7, 5);
     for (const x of [-1, 1]) for (const z of [-1, 1]) { m.on(x * z > 0 ? LEG_A : LEG_B, x * 0.18, 1.2, z * 0.5); m.limb([x * 0.18, 1.3, z * 0.5], [x * 0.18, 0.65, z * 0.52], 0.15, 0.07, c, 6); m.limb([x * 0.18, 0.67, z * 0.52], [x * 0.18, 0.12, z * 0.5], 0.065, 0.05, c, 5); m.limb([x * 0.18, 0.13, z * 0.5], [x * 0.18, 0, z * 0.52], 0.06, 0.07, dark, 5); }
     m.on(TAIL, 0, 1.5, -0.74); m.egg(0, 1.42, -0.84, 0.07, 0.15, 0.06, cream, 5, 4);
@@ -227,14 +227,14 @@ ${GLSL_COMMON}
 ${U}
 out vec2 vQ; out float vF; out vec3 vWp;
 void main() {
-  vec4 A = uA[gl_InstanceID], D = uD[gl_InstanceID]; vec2 o = position.xy * D.z; vQ = position.xy; vF = A.w > .02 ? 1. : 0.;
+  vec4 A = uA[gl_InstanceID], D = uD[gl_InstanceID]; vec2 o = position.xy * D.z - uSun.xz * D.z * .45; vQ = position.xy; vF = A.w > .02 ? 1. : 0.;
   vec3 w = vec3(A.x + o.x, D.w + D.x * o.x + D.y * o.y + .07, A.z + o.y); vWp = w;
   gl_Position = projectionMatrix * viewMatrix * vec4(bend(w), 1.);
 }`;
 const F_SHADE = /* glsl */`
 ${GLSL_COMMON}${OUT}
 in vec2 vQ; in float vF; in vec3 vWp;
-void main() { float a = ss(1., .15, length(vQ)) * .5 * vF * ss(160., 90., distance(vWp, uCam)); if (a < .004) discard; fragColor = vec4(.01, .015, .03, a); }`;
+void main() { float a = ss(1., .3, length(vQ)) * .62 * vF * ss(160., 90., distance(vWp, uCam)); if (a < .004) discard; fragColor = vec4(.01, .015, .03, a); }`;
 
 // ---------------------------------------------------------------- where they live
 // the villages stand where src/world/land/index.js puts them (villageCentre is not exported there: this is the same rule)
@@ -292,7 +292,7 @@ export function createCreatures({ scene, P, save, store, on = {} }) {
     const c = CREATURES[cell.k], wx = cell.cx & MASK, wz = cell.cz & MASK;
     let free = 0; for (const o of pool) if (!o.on) free++; if (free < cell.n) return;
     for (let m = 0; m < cell.n; m++) {
-      const a = TAU * ihash(wx, wz, 540 + m), d = m ? c.r * (1.7 + 2.2 * ihash(wx, wz, 550 + m)) + 0.5 * m * c.r : 0, x = cell.x + cos(a) * d, z = cell.z + sin(a) * d;
+      const a = TAU * ihash(wx, wz, 540) + 2.4 * m, d = c.r * Math.sqrt(m) * (2.4 + 0.7 * ihash(wx, wz, 550 + m)), x = cell.x + cos(a) * d, z = cell.z + sin(a) * d;
       const h = terrain(x, z); if (m && !ok(c, h)) continue;
       const o = pool.find((e) => !e.on);
       o.on = true; o.c = c; o.cell = cell; o.cx = cell.cx; o.cz = cell.cz; o.hx = o.x = o.tx = x; o.hz = o.z = o.tz = z; o.y = h; o.gx = TO[1]; o.gz = TO[2];
@@ -353,7 +353,7 @@ export function createCreatures({ scene, P, save, store, on = {} }) {
     A[i] = o.x; A[i + 1] = o.y + up - 0.02; A[i + 2] = o.z; A[i + 3] = size;
     B[i] = PI - o.yaw; B[i + 1] = o.ph; B[i + 2] = c.leg * o.amp; B[i + 3] = -Math.atan(clamp(o.gx * s - o.gz * k, -0.8, 0.8)) * tilt - (c.hop ? 0.3 * cos(o.ph) * sin(o.ph) * o.amp : 0);
     C[i] = -o.look; C[i + 1] = o.nod; C[i + 2] = -Math.atan(clamp(o.gx * k + o.gz * s, -0.8, 0.8)) * tilt + (c.roll || 0) * cos(o.ph) * o.amp; C[i + 3] = o.seed;
-    D[i] = o.gx; D[i + 1] = o.gz; D[i + 2] = 1.35 * c.r * size / c.size; D[i + 3] = o.y;
+    D[i] = o.gx; D[i + 1] = o.gz; D[i + 2] = 1.75 * c.r * size / c.size; D[i + 3] = o.y;
   }
 
   // is one of them clearly seen for the first time? near, in the picture, and no hill between

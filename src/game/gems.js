@@ -5,19 +5,32 @@ import { sin, max, min, damp } from '../core/math.js';
 
 // color: what the crystal and its beam glow with; css: the same for the screen's row and card
 export const GEMS = [
-  { id: 'pressure', name: 'Pressure', unit: 'pascal', css: '#2f62ff', color: [0.12, 0.3, 1.0], where: 'In a pit under the sea, near where you started', power: 'You swim half as fast again' },
+  { id: 'pressure', name: 'Pressure', unit: 'pascal', css: '#2f62ff', color: [0.12, 0.3, 1.0], where: 'In a pit under the sea, near where you started', power: 'You swim faster' },
   { id: 'freedom', name: 'Freedom', unit: '', css: '#7fe8d8', color: [0.42, 0.95, 0.82], farCol: [0.05, 0.85, 0.62], where: 'High above a jump ramp, out at sea: take the boat', power: 'A third hop for the boat' },
-  { id: 'current', name: 'Current', unit: 'ampere', css: '#ffe23a', color: [1.0, 0.86, 0.16], where: 'Inside a storm cloud', power: 'Rings pull you in from further' },
-  { id: 'temperature', name: 'Temperature', unit: 'kelvin', css: '#e9fbff', color: [0.8, 0.96, 1.0], farCol: [0.0, 0.5, 1.0], where: 'On the highest snowy summit', power: 'Hot feet: you run half as fast again' },
-  { id: 'distance', name: 'Distance', unit: 'metre', css: '#2fc46b', color: [0.16, 0.9, 0.4], where: 'On the far side of the Earth', power: 'A compass to the nearest gem' },
-  { id: 'time', name: 'Time', unit: 'second', css: '#a45cf0', color: [0.62, 0.34, 1.0], where: 'One full lap on the Cheese Moon’s train', power: 'A ring’s speed surge lasts twice as long' },
-  { id: 'energy', name: 'Energy', unit: 'joule', css: '#ff6a1f', color: [1.0, 0.4, 0.08], where: 'At the bottom of a volcano on Ember', power: 'A dash: each press of the boost gives a burst' },
-  { id: 'mass', name: 'Mass', unit: 'kilogram', css: '#8a5cff', color: [0.45, 0.28, 1.0], where: 'Inside the black hole', power: 'A stomp: the giant’s landing shakes the ground' },
+  { id: 'current', name: 'Current', unit: 'ampere', css: '#ffe23a', color: [1.0, 0.86, 0.16], where: 'Inside a storm cloud', power: 'You catch rings from further away' },
+  { id: 'temperature', name: 'Temperature', unit: 'kelvin', css: '#e9fbff', color: [0.8, 0.96, 1.0], farCol: [0.0, 0.5, 1.0], where: 'On the highest snowy summit', power: 'You run faster' },
+  { id: 'distance', name: 'Distance', unit: 'metre', css: '#2fc46b', color: [0.16, 0.9, 0.4], farCol: [0.015, 0.8, 0.09], where: 'On the far side of the Earth', power: 'A compass to the nearest gem' },
+  { id: 'time', name: 'Time', unit: 'second', css: '#a45cf0', color: [0.62, 0.34, 1.0], where: 'One full lap on the Cheese Moon’s train', power: 'Your boost builds up twice as fast' },
+  { id: 'energy', name: 'Energy', unit: 'joule', css: '#ff6a1f', color: [1.0, 0.4, 0.08], where: 'At the bottom of a volcano on Ember', power: 'Each boost starts with a burst' },
+  { id: 'mass', name: 'Mass', unit: 'kilogram', css: '#8a5cff', color: [0.45, 0.28, 1.0], where: 'Inside the black hole', power: 'The giant’s landing shakes the ground' },
 ];
 
 const V = /* glsl */`
 out vec3 vP; out vec3 vW;
 void main() { vP = position; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+// the beam's own: uLong (0 for a plain beam, 1 for one that shows from space): the column widens with the distance of each
+// point of it, so that it stays the same few pixels wide from its foot to its top, however far
+const V_BEAM = /* glsl */`
+uniform vec3 uCam; uniform float uLong; uniform float uH;
+out vec3 vP; out vec3 vW;
+void main() {
+  vP = position; vec3 p = position;
+  if (uLong > .5) {
+    vec3 ax = (modelMatrix * vec4(0., p.y, 0., 1.)).xyz;
+    p.xz = normalize(p.xz) * (1. + 2.2 * min(1., p.y * uH / 320.) + .0050 * length(ax - uCam));
+  }
+  vec4 w = modelMatrix * vec4(p, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
+}`;
 // the crystal: flat facets that catch the light as it turns, a bright edge, lit from inside
 const F_GEM = /* glsl */`
 precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn;
@@ -32,7 +45,7 @@ void main() {
 }`;
 // the beam: a tall column of the gem's colour; uZone: from how far it shows
 const F_BEAM = /* glsl */`
-precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn; uniform float uH; uniform float uZone; uniform float uAxis; uniform float uSolid; uniform vec3 uFar;
+precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn; uniform float uH; uniform float uZone; uniform float uAxis; uniform float uSolid; uniform vec3 uFar; uniform float uLong;
 layout(location = 0) out highp vec4 fragColor;
 void main() {
   float h = clamp(vP.y, 0., 1.), a = atan(vP.z, vP.x); // (the column is 1 high, stretched to uH metres)
@@ -42,16 +55,25 @@ void main() {
   // bright enough to read against a daytime sky (the picture is in HDR: the sky is about 2.5 there), with a pale core
   // (uAxis: dim when the eye is in the column, looking along it. uSolid: from far in daylight the column also hides
   // the sky behind it, so that its own colour shows instead of white)
+  if (uLong > .5) {
+    // a line seen from space: soft edges, no streaks (finer than a pixel from there), a foot that starts at the
+    // ground, and nothing of the part that is seen end-on, from straight above
+    vec3 v = uCam - vW; float c = abs(dot(normalize(vP.xz), v.xz / max(length(v.xz), 1e-3)));
+    fade = (1. - h * h) * smoothstep(0., 5. / uH, h) * (1. + 1.2 * exp(-d * .02));
+    streak = mix(streak, c * c * smoothstep(.015, .08, length(v.xz) / d), uSolid);
+  }
   float I = streak * fade * uOn * uAxis;
   fragColor = vec4(mix(mix(uCol, vec3(1.), .25) * 4.2, uFar * 3.4, uSolid) * I, uSolid * clamp(I * 2.2, 0., .92));
 }`;
 const F_HALO = /* glsl */`
-precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn; uniform float uZone;
+precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn; uniform float uZone; uniform float uGlow; uniform vec3 uFar;
 layout(location = 0) out highp vec4 fragColor;
 void main() {
   float r = length(vP.xy), d = length(vW - uCam);
   float g = exp(-r * r * 5.) * .9 + exp(-pow((r - .7 - .06 * sin(uTime * 2.6)) * 8., 2.)) * .5;
   fragColor = vec4(uCol * g * uOn * (1. - smoothstep(uZone * .8, uZone * 1.1, d)) * (1.6 + .6 * exp(-d * .02)), 0.);
+  // (uGlow: the wide ring round the foot of a beam seen from above; it hides what is under it, to keep its colour)
+  if (uGlow > 0.) { float k = min(1., g * 1.5) * uGlow * uOn; fragColor = vec4(mix(fragColor.rgb, uFar * 3. * k, uGlow), k * .9); }
 }`;
 
 export function createGems({ scene, on = {} }) {
@@ -60,23 +82,18 @@ export function createGems({ scene, on = {} }) {
   const group = new THREE.Group(); scene.add(group);
   const items = GEMS.map((def) => {
     const g = new THREE.Group(); g.visible = false; group.add(g);
-    const u = { uTime: G.uTime, uCam: G.uCam, uCol: { value: new THREE.Vector3(...def.color) }, uOn: { value: 0 }, uH: { value: 160 }, uZone: { value: 1500 }, uAxis: { value: 1 }, uSolid: { value: 0 }, uFar: { value: new THREE.Vector3(...(def.farCol || def.color)) } };
-    const mat = (frag, extra) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: V, fragmentShader: frag, uniforms: u, ...extra });
+    const u = { uTime: G.uTime, uCam: G.uCam, uCol: { value: new THREE.Vector3(...def.color) }, uOn: { value: 0 }, uH: { value: 160 }, uZone: { value: 1500 }, uAxis: { value: 1 }, uSolid: { value: 0 }, uLong: { value: 0 }, uGlow: { value: 0 }, uFar: { value: new THREE.Vector3(...(def.farCol || def.color)) } };
+    const mat = (frag, extra, vert = V) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vert, fragmentShader: frag, uniforms: u, ...extra });
     const crystal = new THREE.Mesh(geo, mat(F_GEM, { transparent: true })); // (in the see-through pass, after the storm's puffs: it shows inside its cloud)
-    const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat(F_HALO, addBlend));
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 1, 1, 16, 6, true).translate(0, 0.5, 0), mat(F_BEAM, { ...addBlend, blendDst: THREE.OneMinusSrcAlphaFactor })); // (alpha 0 = light added)
+    const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat(F_HALO, def.id === 'distance' ? { ...addBlend, blendDst: THREE.OneMinusSrcAlphaFactor } : addBlend));
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 1, 1, 16, 6, true).translate(0, 0.5, 0), mat(F_BEAM, { ...addBlend, blendDst: THREE.OneMinusSrcAlphaFactor }, V_BEAM)); // (alpha 0 = light added)
     crystal.frustumCulled = halo.frustumCulled = beam.frustumCulled = false; crystal.renderOrder = 29; beam.renderOrder = 30; halo.renderOrder = 31;
     g.add(beam, halo, crystal);
     return { def, id: def.id, group: g, crystal, halo, beam, u, pos: g.position, home: new THREE.Vector3(), placed: false, got: false, earth: true, live: null, upv: null, aim: null, need: null, r: 3.4, mag: 16, zone: 1500, beamH: 160, lift: 0, pulled: false, pullT: 0, saidT: 0, seen: false };
   });
   const by = (id) => items.find((o) => o.id === id), tmp = new THREE.Vector3(), AY = new THREE.Vector3(0, 1, 0);
 
-  // put(id, { x, y, z, ... }): a gem on the Earth (its nearest image is the one met).
-  // track(id, () => Vector3 | null, { ... }): a gem whose place is given every frame, in the game's coordinates
-  // (the worlds' spots move with the frame); up: () => true when a beam straight up makes sense there.
-  // need: the only way of moving that can take it ('boat'); r: touched within r metres; mag: it flies to the duck
-  // from mag metres; zone: its beam shows from that far.
-  function put(id, { x, y, z, ...opt }) { const o = by(id); Object.assign(o, { placed: true, earth: true, live: null }, opt); o.home.set(x, y, z); o.pos.copy(o.home); o.pulled = false; }
+  function put(id, { x, y, z, ...opt }) { const o = by(id); Object.assign(o, { placed: true, earth: true, live: null }, opt); o.u.uLong.value = o.far ? 1 : 0; if (o.far && !o.long) { o.long = true; o.beam.geometry.dispose(); o.beam.geometry = new THREE.CylinderGeometry(1, 1, 1, 16, 48, true).translate(0, 0.5, 0); } o.home.set(x, y, z); o.pos.copy(o.home); o.pulled = false; }
   function track(id, live, opt = {}) { const o = by(id); Object.assign(o, { placed: true, earth: false, live }, opt); o.pulled = false; }
   function load(got = {}) { for (const o of items) { o.got = !!got[o.id]; if (o.got) o.group.visible = false; o.pulled = false; if (o.earth && o.placed) o.pos.copy(o.home); } }
   const count = () => items.reduce((n, o) => n + (o.got ? 1 : 0), 0);
@@ -93,6 +110,41 @@ export function createGems({ scene, on = {} }) {
     return best ? { item: best, dist: bd, pos: bp } : null;
   }
 
+  // ---- a gem whose beam shows from space (far: true)
+  // Its place: the Earth repeats every WORLD metres and the start is as far from four copies of it, so the nearest
+  // one changed at every step there and the line jumped across the sky. It keeps its copy until another is clearly
+  // nearer, then the line comes up again there. (The game's own jump of WORLD metres takes it along.)
+  function farPlace(o, P) {
+    const h = o.home, wr = (v) => WORLD * Math.round(v / WORLD); let moved = false;
+    if (o.ox === undefined) { o.ox = wr(P.pos.x - h.x); o.oz = wr(P.pos.z - h.z); } else { o.ox += wr(P.pos.x - o.lx); o.oz += wr(P.pos.z - o.lz); }
+    o.lx = P.pos.x; o.lz = P.pos.z;
+    if (Math.abs(P.pos.x - h.x - o.ox) > WORLD * 0.56) { o.ox = wr(P.pos.x - h.x); moved = true; }
+    if (Math.abs(P.pos.z - h.z - o.oz) > WORLD * 0.56) { o.oz = wr(P.pos.z - h.z); moved = true; }
+    if (moved) o.u.uOn.value = 0;
+    o.gy = o.ground ? o.ground() : 0; o.pos.set(h.x + o.ox, h.y + o.gy, h.z + o.oz);
+  }
+  // where it is drawn: sunk with the planet's curve like the ground it stands on (the beam is thin: one sink for all of
+  // it), and beside the camera's own copy of the Earth on the frame when only the duck has been moved. Its height grows
+  // with the camera's, so that it is a long line from space too.
+  function farStep(o, camera, P) {
+    const c = camera.position, wr = (v) => WORLD * Math.round(v / WORLD);
+    o.fx = wr(c.x - P.pos.x); o.fz = wr(c.z - P.pos.z);
+    const dx = o.pos.x + o.fx - c.x, dz = o.pos.z + o.fz - c.z; o.drop = (dx * dx + dz * dz) * G.uCurve.value;
+    o.alt = max(0, c.y - (o.gy || 0)); o.beamH = min(16000 + 0.85 * o.alt, 400000);
+    o.beam.position.set(o.fx, -o.drop, o.fz);
+    return Math.hypot(dx, o.pos.y - o.drop - c.y, dz);
+  }
+  // how it looks from far: its own colour over whatever is behind it, by day and in space; and from above, where the
+  // line is seen end-on, a wide ring round its foot (drawn half-way to the eye, so that the hills do not cut it)
+  function farLook(o, camera, dc) {
+    const c = camera.position, t = min(1, max(0, (dc - 60) / 240)); o.u.uSolid.value = c.y > 0 ? t : 0;
+    const st = min(1, max(0, (o.alt / max(dc, 1) - 0.3) / 0.4)) * min(1, max(0, (dc - 1500) / 3500)); o.u.uGlow.value = st;
+    if (st > 0) {
+      const S = o.halo.scale.x + (0.045 * dc - o.halo.scale.x) * st, m = 0.5 * st;
+      o.halo.scale.setScalar(S * (1 - m)); tmp.copy(c).sub(o.pos); o.halo.position.lerp(tmp, m);
+    }
+  }
+
   function update(dt, camera, P, away) {
     for (const o of items) {
       let here = o.placed && !o.got;
@@ -101,27 +153,29 @@ export function createGems({ scene, on = {} }) {
       if (here && o.live) { const p = o.live(); if (p) { if (!o.pulled) { o.pos.copy(p); if (upv) o.pos.addScaledVector(upv, o.lift); else o.pos.y += o.lift; } } else here = false; }
       if (here && o.earth) {
         if (away) here = false;
+        else if (o.far && !o.pulled) farPlace(o, P);
         else if (!o.pulled) { o.pos.copy(o.home); o.pos.x += WORLD * Math.round((P.pos.x - o.pos.x) / WORLD); o.pos.z += WORLD * Math.round((P.pos.z - o.pos.z) / WORLD); }
       }
       o.here = here;
       if (!here) { o.group.visible = false; o.u.uOn.value = 0; continue; }
-      const d = o.pos.distanceTo(P.pos), dc = o.pos.distanceTo(camera.position);
-      o.group.visible = true; o.u.uOn.value = damp(o.u.uOn.value, 1, 2.5, dt); o.u.uZone.value = o.zone; o.u.uH.value = o.beamH;
+      const d = o.pos.distanceTo(P.pos), dc = o.far ? farStep(o, camera, P) : o.pos.distanceTo(camera.position);
+      o.group.visible = true; o.u.uOn.value = damp(o.u.uOn.value, 1, 2.5, dt); o.u.uZone.value = o.far ? 1e8 : o.zone; o.u.uH.value = o.beamH;
       // from far it stays a bright point a few pixels wide; close, it is the size of the duck
       const k = min(max(1, dc / 55), 40) * (0.8 + 0.25 * max(1, P.size * 0.3));
       o.crystal.scale.setScalar(k); o.crystal.rotation.y += dt * 1.5; o.crystal.position.y = 0.35 * k * sin(G.uTime.value * 1.6 + o.pos.x);
+      if (o.far) { o.crystal.position.x = o.fx; o.crystal.position.y -= o.drop; o.crystal.position.z = o.fz; }
       o.halo.scale.setScalar(3.4 * k); o.halo.quaternion.copy(camera.quaternion); o.halo.position.copy(o.crystal.position);
       const up = o.up ? !!o.up() : true;
       // (a negative height: the beam goes down, from a gem in the sky to the sea)
       if (upv) o.beam.quaternion.setFromUnitVectors(AY, upv); else o.beam.quaternion.identity();
       o.beam.visible = up && o.beamH !== 0;
       if (o.beam.visible) {
-        const w = min(max(1, dc / 170), 12); o.beam.scale.set(w, o.beamH, w);
+        const w = o.far ? 1 : min(max(1, dc / 170), 12); o.beam.scale.set(w, o.beamH, w);
         // how far the eye is from the column's axis
         tmp.copy(camera.position).sub(o.pos); const along = upv ? tmp.dot(upv) : tmp.y, side = Math.sqrt(max(0, tmp.lengthSq() - along * along));
         o.u.uAxis.value = 0.06 + 0.94 * min(1, max(0, (side - 3.5 * w) / (22 * w)));
         // in the Earth's daylight only: under the sea and in space the added light is what shows
-        { const t = min(1, max(0, (dc - 200) / 500)); o.u.uSolid.value = !away && camera.position.y > 0 && camera.position.y < 9000 ? t * t * (3 - 2 * t) : 0; }
+        { const t = min(1, max(0, (dc - 200) / 500)); o.u.uSolid.value = !away && camera.position.y > 0 && camera.position.y < 9000 ? t * t * (3 - 2 * t) : 0; if (o.far) farLook(o, camera, dc); }
       }
       if (!o.seen && dc < o.zone * 0.8 && (!o.earth || (o.pos.y < 0) === (camera.position.y < 0))) {
         tmp.copy(o.pos).project(camera); if (tmp.z < 1 && Math.abs(tmp.x) < 0.8 && Math.abs(tmp.y) < 0.8) { o.seen = true; on.seen?.(o.def, d); }

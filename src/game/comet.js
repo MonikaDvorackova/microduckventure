@@ -14,7 +14,7 @@ void main() {
   vec3 c = uC + (uS * cos(ang) + uU * sin(ang)) * r + uD * mix(-220., 160., k);
   vec3 a = c, b = c + uD * (6. + 22. * iS.y);
   vec3 q = position.y > .5 ? b : a;
-  vec3 side = normalize(cross(uD, cameraPosition - q)) * (.06 + .14 * iS.y) * (position.x * 2. - 1.);
+  vec3 side = normalize(cross(uD, cameraPosition - q) + vec3(0., 1e-5, 0.)) * (.06 + .14 * iS.y) * (position.x * 2. - 1.);
   gl_Position = projectionMatrix * viewMatrix * vec4(q + side, 1.);
   vUv = position.xy; vA = sin(3.14159 * k) * uOn; vH = iS.y;
 }`;

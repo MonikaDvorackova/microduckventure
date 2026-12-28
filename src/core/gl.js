@@ -96,10 +96,14 @@ void main() {
 // bloom chain
 const F_DOWN0 = HEAD + /* glsl */`
 uniform sampler2D t; uniform vec2 e;
-vec4 kar(vec3 c) { float w = 1. / (1. + max(c.r, max(c.g, c.b))); return vec4(c * w, w); }
+// a NaN or Inf texel (one bad pixel of any scene shader) would be smeared by the chain into a black square: dropped
+// here with a bit test (an all-ones exponent), which no fast-math compiler can fold away as it may isnan()
+bool bad(vec3 c) { return any(equal(floatBitsToUint(c) & uvec3(0x7f800000u), uvec3(0x7f800000u))); }
+vec4 kar(vec3 c) { if (bad(c)) return vec4(0.); c = min(c, vec3(24.)); float w = 1. / (1. + max(c.r, max(c.g, c.b))); return vec4(c * w, w); }
 void main() {
-  vec4 m = kar(min(texture(t, vUv + e * vec2(-1., -1.)).rgb, vec3(24.))) + kar(min(texture(t, vUv + e * vec2(1., -1.)).rgb, vec3(24.)))
-         + kar(min(texture(t, vUv + e * vec2(-1., 1.)).rgb, vec3(24.))) + kar(min(texture(t, vUv + e * vec2(1., 1.)).rgb, vec3(24.)));
+  vec4 m = kar(texture(t, vUv + e * vec2(-1., -1.)).rgb) + kar(texture(t, vUv + e * vec2(1., -1.)).rgb)
+         + kar(texture(t, vUv + e * vec2(-1., 1.)).rgb) + kar(texture(t, vUv + e * vec2(1., 1.)).rgb);
+  if (m.a <= 0.) { fragColor = vec4(0., 0., 0., 1.); return; }
   fragColor = vec4(m.rgb / m.a, 1.);
 }`;
 const F_DOWN = HEAD + /* glsl */`
@@ -157,6 +161,8 @@ void main() {
   } else c = texture(tS, uv).rgb;
   c += texture(tR, uv).rgb * uFx.y;
   vec3 bl = texture(tB, uv).rgb;
+  // a NaN or Inf pixel left by a scene shader shows as a black or white dot: the bloom (made finite) stands in for it
+  if (any(equal(floatBitsToUint(c) & uvec3(0x7f800000u), uvec3(0x7f800000u)))) c = bl;
   c = mix(c, bl, .06 * uFx2.z) + bl * .03 * uFx2.z;
   c = c * uFx.x * uTint + uFx.w;
   if (uRush.x > .01) {

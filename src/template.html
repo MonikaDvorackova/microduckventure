@@ -101,6 +101,17 @@ body.t .game .del:not(.sure) { min-width: 44px; padding: 0; font-size: 1.05em; }
 #tricks { padding-bottom: 0; }
 #tricksFoot { position: sticky; bottom: 0; padding: 1.6em 0 max(1em, env(safe-area-inset-bottom)); background: radial-gradient(closest-side, #071b25f5 50%, #071b2500); }
 #tricksClose { margin: 0; }
+/* the creatures: the same badges as the tricks, with how rare each one is */
+#creatures { padding-bottom: 0; }
+#creatures > div { width: min(60em, 100%); }
+#creatures h2 { margin-bottom: .3em; }
+#creaturesN { margin: 0; font-size: 1.15em; font-weight: 800; color: #fff; }
+#creaturesList { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17em), 1fr)); gap: .5em; margin-top: 1em; text-align: left; }
+#creaturesList em { margin-left: .35em; font: 800 max(11px, .66em)/1 system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #b9cfd6; }
+#creaturesList em.uncommon { color: #9ff6ff; }
+#creaturesList em.rare { color: #ff9d5c; }
+#creaturesFoot { position: sticky; bottom: 0; padding: 1.6em 0 max(1em, env(safe-area-inset-bottom)); background: radial-gradient(closest-side, #071b25f5 50%, #071b2500); }
+#creaturesClose { margin: 0; }
 /* the saved games on the first screen: the list scrolls by itself when there are many */
 #saved { width: min(30em, calc(100vw - 2em)); }
 #slotsSay { margin: 0 0 .5em; font-size: .78em; font-weight: 600; color: #cfeef5; }
@@ -150,6 +161,10 @@ body.t .game .del:not(.sure) { min-width: 44px; padding: 0; font-size: 1.05em; }
 #gems i, #gemPanel i { display: inline-block; width: .82em; height: .82em; border-radius: 2px; transform: rotate(45deg); background: #8c9aa3; box-shadow: inset 0 0 0 1px #dfe9ee99; opacity: .9; }
 #gems i.on, #gemPanel p.on i { background: linear-gradient(135deg, #fff 0%, var(--c) 45%, var(--c) 100%); opacity: 1; box-shadow: 0 0 .5em var(--c); }
 #gems span { margin-left: .3em; opacity: .85; }
+/* it is a button, and looks like one: a rim, a small arrow, a lift under the pointer */
+#gems { box-shadow: inset 0 0 0 1.5px #ffffff4d; }
+#gems::after { content: ''; width: .42em; height: .42em; margin: -.2em .1em 0 .35em; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); opacity: .85; }
+#gems:hover { background: #0b3246cc; }
 #gemPanel { position: absolute; left: 50%; top: calc(max(.7em, env(safe-area-inset-top)) + 5.6em); transform: translateX(-50%); width: min(24em, 88vw); padding: .7em 1em .8em; border-radius: 14px; background: #03131ce6; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font: 500 .8em/1.35 system-ui, sans-serif; color: #e8f6fb; display: none; pointer-events: auto; z-index: 5; }
 #gemPanel.on { display: block; }
 #gemPanel h4 { margin: 0 0 .4em; font: 800 .9em/1 system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: #ffd27a; }
@@ -240,7 +255,7 @@ body.t #jump { display: grid; }
   <div id="arrowD"></div>
   <div id="spd"></div>
   <div id="gearTip"></div>
-  <button id="gems" aria-label="Gems"></button>
+  <button id="gems" aria-label="Gems: the list, and where each one hides" title="The gems: where each one hides"></button>
   <div id="gemPanel"></div>
   <div id="gemCard"></div>
   <button id="verHud"></button>
@@ -248,7 +263,7 @@ body.t #jump { display: grid; }
   <button id="snd" class="hb" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path id="sndOn" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></button>
   <div id="savedTick">&#10003; Saved</div>
   <button id="menuBtn" class="hb" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
-  <button id="shot" class="hb" aria-label="Postcard"><svg viewBox="0 0 24 24"><path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg></button>
+  <button id="shot" class="hb" aria-label="Postcard" title="Postcard · key C"><svg viewBox="0 0 24 24"><path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg></button>
   <button id="nest" class="hb" aria-label="Customize and pet your duck"><svg viewBox="0 0 24 24"><path d="M3 13c1 4.5 4.6 7 9 7s8-2.5 9-7M5 13h14M9.5 13a2.5 3.2 0 0 1 5 0M7 16.5l2 1M17 16.5l-2 1M11 17.5h2"/></svg><span class="l">Customize &amp; pet your duck</span><span class="s">Pet &amp; customize</span></button>
   <button id="sizeBtn" class="hb" aria-label="Change size" style="display:none"><svg viewBox="0 0 24 24"><path id="sizeIco" d=""/></svg></button>
   <div id="ride" style="display:none"><button id="rideL" aria-label="Previous vehicle">&#8249;</button><span id="rideName"></span><button id="rideR" aria-label="Next vehicle">&#8250;</button></div>
@@ -264,7 +279,7 @@ body.t #jump { display: grid; }
   <div id="bar"><i id="barI"></i></div>
   <p id="status">Loading</p>
   <button id="go">Dive in</button>
-  <div id="row" class="pills"><button id="saveBtn" style="display:none">Save</button><button id="newBtn">New game</button><button id="tricksBtn">Tricks</button><button id="optBtn">Options</button></div>
+  <div id="row" class="pills"><button id="saveBtn" style="display:none">Save</button><button id="newBtn">New game</button><button id="tricksBtn">Tricks</button><button id="creaturesBtn" style="display:none">Creatures</button><button id="optBtn">Options</button></div>
   <div id="saved"><p id="slotsSay" aria-live="polite"></p><div id="slots"></div></div>
   <p id="ver"></p>
   <div id="games" class="panel"><div>
@@ -296,6 +311,13 @@ body.t #jump { display: grid; }
     <p>Hop: Space or HOP. Boost: Shift or BOOST.</p>
     <div id="tricksList"></div>
     <div id="tricksFoot"><button id="tricksClose" class="close">Close</button></div>
+  </div></div>
+  <div id="creatures" class="panel"><div>
+    <h2>Creatures</h2>
+    <p id="creaturesN"></p>
+    <p>They live on the Earth's lands. Come close to one to add it to the list.</p>
+    <div id="creaturesList"></div>
+    <div id="creaturesFoot"><button id="creaturesClose" class="close">Close</button></div>
   </div></div>
   <div id="tests" class="panel"><div>
     <h2>Test shortcuts</h2>
