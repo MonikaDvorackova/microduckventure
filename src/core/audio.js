@@ -9,12 +9,16 @@
 //   layers of each medium -> bus of that medium (cross-fade) -> amb (ducked in the petting room) -+
 //   speed sound: rush, boost whoosh, sub, rocket roar --------> amb                               +-> out -> limiter -> ceiling
 //   one-shots ------------------------------------------------> sfx                             --+
+//   the theme of the place (music.js) ----------------------------------------------------------+
 // Every bus also has a send to one shared reverb.
 import { min, max, pow, exp, abs, clamp, sat, mix } from './math.js';
+import { createMusic } from './music.js';
 
 const VOL = 0.78;        // master level, as in the original
 const FADE = 0.2;        // time constant of the medium cross-fade (95 % done after 0.6 s)
 const ROOM = 0.35;       // ambience level in the petting room
+const BED = 0.7;         // ambience level under the music (-3 dB)
+const DUCK = { ring: 0.35, trail: 0.8, pickup: 0.9, door: 0.5, chirp: 0.25 }; // these turn the music down for so many seconds
 const MAX_VOICES = 64;   // throwaway sources alive at once; one-shots beyond that are dropped
 const NOTES = [0, 2, 5, 7, 9, 12, 14, 17, 19]; // D major pentatonic, in semitones above A4
 const TUNE = [293.66, 329.63, 392, 440, 523.25, 587.33, 659.26, 783.99, 880]; // C major pentatonic, D4 to A5: the key of the ring notes
@@ -136,14 +140,20 @@ function buildGraph(ac, ambience) {
     else { next.tune = at + 0.8 + (answer ? rt(3.5, 6) : rt(2, 3.2)) * (1 - 0.2 * k); next.tune = max(next.tune, at + 2.8); answer = !answer; }
   };
 
-  const update = (s) => {
+  // ---- the music: built the first time it is wanted, so with the option off nothing here changes
+  let mus = null, bedK = 1;
+  const update = (s, music = false) => {
+    if (music && !mus) mus = createMusic(ac, { out, wet, noise: white });
+    if (mus) mus.update(s, music);
     const now = ac.currentTime, t = now + 0.05, dt = min(now - last, 0.5); last = now;
     const med = s.medium === 'air' || s.medium === 'space' ? s.medium : 'water';
     const water = med === 'water', air = med === 'air', space = med === 'space';
     const v = max(0, num(s.speed, 0)), boost = sat(num(s.boost, 0)), depth = num(s.depth, water ? 20 : -40);
+    const under = mus && mus.id ? BED + (1 - BED) * boost : 1; // under the music, but a boost keeps its full roar
     const room = s.mode === 'room', jet = s.mode === 'jet', live = !room;
-    for (const [b, on] of [[W, water], [A, air], [S, space]]) { to(b.d.gain, on ? 1 : 0, FADE); to(b.w.gain, on ? 1 : 0, FADE); }
-    to(amb.gain, ambience * (room ? ROOM : 1), FADE); to(ambWet.gain, ambience * (room ? ROOM : 1), FADE);
+    for (const [b, on] of [[W, water], [A, air], [S, space]]) { to(b.d.gain, on ? bedK : 0, FADE); to(b.w.gain, on ? bedK : 0, FADE); }
+    to(amb.gain, ambience * (room ? ROOM : under), FADE); to(ambWet.gain, ambience * (room ? ROOM : under), FADE);
+    if (air) to(pad.gain, music ? 0.2 : 0.7, 0.8); // the theme brings its own chords
 
     // speed, 0..1 of the top speed of the medium: quiet at cruise, big at boost
     const k = sat(v / (water ? 45 : air ? 160 : 3000));
@@ -180,7 +190,7 @@ function buildGraph(ac, ambience) {
       for (let n = 2 + rnd() * 2 | 0; n--;) { const f = rr(170, 380), d = rr(1.6, 3.2); play(whale, tt, f, f * rr(0.6, 1.7), d, 0.08, d * 0.4); tt += d * 0.8; }
       next.whale = tt + rr(20, 50);
     }
-    sing(air && live, now, k);
+    sing(false, now, k); // (the older random tune of the air is retired: the themes replace it, and Music off means no tune at all)
     if (due('gull', air && live && depth > -400, t)) { // a far bird: 2-4 falling cries from one direction, each a little lower and softer
       let tt = t, f = rr(1250, 1750), a = rr(0.012, 0.022); const pan = rr(-0.8, 0.8);
       for (let n = 2 + rnd() * 3 | 0; n--;) { const d = rr(0.2, 0.34); play(gull, tt, f, f * rr(0.58, 0.72), d, a, 0.04, pan); tt += d + rr(0.03, 0.12); f *= 0.95; a *= 0.85; }
@@ -289,14 +299,14 @@ function buildGraph(ac, ambience) {
     },
     door(t) { for (const [i, f] of [440, 587.33].entries()) { const at = t + i * 0.17; tone(at, 'sine', f, f, 0.9, 0.2, 0.012, 0.7); tone(at, 'sine', f * 2.01, f * 2.01, 0.45, 0.05, 0.008, 0.4); } },
   };
-  return { out, master, update, shots, full: () => voices > MAX_VOICES };
+  return { out, master, update, shots, setBed: (on) => { bedK = on ? 1 : 0; }, theme: () => (mus ? mus.name : null), duck: (secs) => { if (mus) mus.duck(secs); }, full: () => voices > MAX_VOICES };
 }
 
 // createAudio(getState, { contextFactory, ambience })
 //   contextFactory: returns the BaseAudioContext to build on (an OfflineAudioContext for the tests: then no timer
 //   runs and the caller drives tick() itself). ambience: 0..1, level of everything but the one-shots.
 export function createAudio(getState, { contextFactory, ambience = 1 } = {}) {
-  let ac = null, g = null, muted = false, asked = -1e9, state = {};
+  let ac = null, g = null, muted = false, asked = -1e9, state = {}, music = true, bed = true;
   const offline = () => !ac.resume || !!ac.startRendering;
   const hidden = () => typeof document !== 'undefined' && document.hidden;
   const quiet = (p) => { if (p && p.catch) p.catch(() => {}); }; // the browser may refuse until a real gesture
@@ -304,7 +314,7 @@ export function createAudio(getState, { contextFactory, ambience = 1 } = {}) {
   const tick = () => {
     if (!g || (!offline() && ac.state !== 'running')) return;
     try { state = (getState && getState()) || state; } catch { /* keep the last state */ }
-    g.update(state);
+    g.update(state, music && ambience > 0);
   };
   const level = (tau) => { if (g) g.out.gain.setTargetAtTime(muted ? 0 : VOL, ac.currentTime, tau); };
 
@@ -314,7 +324,7 @@ export function createAudio(getState, { contextFactory, ambience = 1 } = {}) {
       if (!g) {
         try {
           ac = ac || (contextFactory ? contextFactory() : new AudioContext({ latencyHint: 'interactive' }));
-          g = buildGraph(ac, ambience); level(0.3);
+          g = buildGraph(ac, ambience); g.setBed(bed); level(0.3);
           if (!offline()) setInterval(tick, 100);
         } catch (e) { g = null; console.warn('audio: not started', e); return; }
       }
@@ -326,6 +336,11 @@ export function createAudio(getState, { contextFactory, ambience = 1 } = {}) {
     get muted() { return muted; },
     setMuted(m) { muted = !!m; level(0.08); },
     toggleMute() { api.setMuted(!muted); return muted; },
+    setAmbience(on) { bed = !!on; if (g) g.setBed(bed); },   // the background sounds of each place (sea, wind, space), apart from the music
+    get ambienceOn() { return bed; },
+    setMusic(on) { music = !!on; },               // the themes of music.js; off = the ambience and the older soft tune
+    get musicOn() { return music; },
+    music: () => (g ? g.theme() : null),          // name of the theme playing, or null
     tick,
   };
   // one-shots: silent before start(), on a hidden page, or when the browser keeps the context suspended
@@ -334,7 +349,7 @@ export function createAudio(getState, { contextFactory, ambience = 1 } = {}) {
     api[name] = (...args) => {
       if (!g || g.full()) return;
       if (!offline() && (hidden() || (ac.state !== 'running' && performance.now() - asked > 1000))) return;
-      try { g.shots[name](ac.currentTime + 0.005, ...args); } catch (e) { console.warn('audio: ' + name, e); }
+      try { g.shots[name](ac.currentTime + 0.005, ...args); if (DUCK[name]) g.duck(DUCK[name]); } catch (e) { console.warn('audio: ' + name, e); }
     };
   }
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (!ac || offline()) return; if (hidden()) quiet(ac.suspend()); else resume(); });

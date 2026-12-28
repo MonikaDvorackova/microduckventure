@@ -6,7 +6,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { G, GLSL_COMMON, worldMaterial } from '../core/shaderlib.js';
-import { TERRAIN_GLSL, CLIPMAP_VERT_GLSL, KELP_GLSL, clipmapGeometry, terrain, O as TO, kelpDensity } from './terrain.js';
+import { TERRAIN_GLSL, CLIPMAP_VERT_GLSL, KELP_GLSL, clipmapGeometry, terrain, O as TO, kelpDensity, PIT } from './terrain.js';
 import { rnd, rr, rseed, TAU, PI, floor, cos, sin, pow, min, max, mix, ihash, hypot } from '../core/math.js';
 
 const OUT = /* glsl */`layout(location = 0) out highp vec4 fragColor;`;
@@ -28,6 +28,7 @@ const F_TERRAIN = /* glsl */`
 ${GLSL_COMMON}${TERRAIN_GLSL}${KELP_GLSL}${OUT}
 in vec3 vWp;
 in vec2 vSh; in vec4 vDs;
+uniform vec3 uPit; // the pit's centre (x, z) and the level of the floor around it
 void main() {
   vec3 p = vWp;
   TerrainOut t = terrainDS(p.xz, vSh, vDs);
@@ -82,7 +83,36 @@ void main() {
   vec3 c = alb * (dl + am) + alb * flu * dot(dl + am, vec3(.1, .5, .5));
   float gloss = .1;
   c += E * (.25 + ca) * pow(sat(dot(N, normalize(V + L))), 10.) * gloss * ndl * 1.8 * ss(.3, -.3, p.y); // wet shine: under water only
-  fragColor = fin(applyMedium(c, p));
+  // the pit near the start: its walls get no light from the sides, a dark ring marks the mouth, and a soft blue glow
+  // comes up from the bottom
+  float pd = length(p.xz - uPit.xy), pk = 0., ring = 0.;
+  if (pd < float(${PIT.r2})) {
+    pk = ss(4., 26., uPit.z - p.y); ring = ss(float(${PIT.r2}), float(${PIT.r1}), pd);
+    c *= (1. - .7 * ring) * (1. - .5 * pk);
+    c += vec3(.012, .10, .42) * exp((uPit.z - float(${PIT.depth}) - p.y) / 16.) * (.25 + 1.2 * hgt) * 1.7;
+  }
+  fragColor = fin(applyMedium(c, p) * (1. - .45 * ring) * (1. - .3 * pk));
+}`;
+
+// ---------------------------------------------------------------- the glow that rises from the pit: what shows it from afar
+// (a wide open cone of faint light; its edges are soft because it fades where it is seen edge-on)
+const PIT_H0 = 14, PIT_H1 = 26; // metres under and over the floor
+const V_PITGLOW = /* glsl */`
+${GLSL_COMMON}
+out vec3 vWp; out vec3 vN; out float vH;
+void main() {
+  vec4 w = modelMatrix * vec4(position, 1.); vWp = w.xyz; vN = vec3(position.x, 0., position.z); vH = position.y;
+  gl_Position = projectionMatrix * viewMatrix * vec4(bend(vWp), 1.);
+}`;
+const F_PITGLOW = /* glsl */`
+${GLSL_COMMON}${OUT}
+in vec3 vWp; in vec3 vN; in float vH;
+void main() {
+  vec3 v = vWp - uCam; float d = length(v), an = atan(vN.z, vN.x);
+  float edge = abs(dot(normalize(vN.xz), normalize(v.xz + 1e-4)));
+  float h = ss(float(${-PIT_H0}), 0., vH) * pow(sat(1. - vH / float(${PIT_H1})), 2.);
+  float str = .7 + .3 * sin(an * 5. + uTime * .35) * sin(an * 3. - uTime * .22 + vH * .08);
+  fragColor = vec4(vec3(.02, .16, .62) * (edge * edge * h * str * .42 * ss(4., 26., d) * exp(-d * .008)), 0.);
 }`;
 
 // ---------------------------------------------------------------- backdrop: open water below, sky above
@@ -314,12 +344,17 @@ export function createSea(ctx) {
   // ---- terrain clipmap: level l has cells of S0 * 2^l metres
   const M = Q.tier > 1 ? 96 : Q.tier ? 128 : 160, S0 = Q.tier > 1 ? 1.5 : 1.25, NL = 12;
   const gFull = clipmapGeometry(M, false), gRing = clipmapGeometry(M, true);
-  const levels = [];
+  const levels = [], uPit = { value: new THREE.Vector3(PIT.x, PIT.z, PIT.top) };
   for (let l = 0; l < NL; l++) {
-    const m = worldMaterial({ vert: V_TERRAIN, frag: F_TERRAIN, uniforms: { uLevel: { value: new THREE.Vector4(S0 * 2 ** l, 0, 0, M / 2) } } });
+    const m = worldMaterial({ vert: V_TERRAIN, frag: F_TERRAIN, uniforms: { uPit, uLevel: { value: new THREE.Vector4(S0 * 2 ** l, 0, 0, M / 2) } } });
     const mesh = new THREE.Mesh(l ? gRing : gFull, m); mesh.frustumCulled = false; mesh.renderOrder = -50 + l;
     group.add(mesh); levels.push(mesh);
   }
+
+  // ---- the pit's glow
+  const pitGeo = new THREE.CylinderGeometry(PIT.r1 - 1, PIT.r1 - 5, PIT_H0 + PIT_H1, 40, 10, true).translate(0, (PIT_H1 - PIT_H0) / 2, 0);
+  const pitGlow = new THREE.Mesh(pitGeo, worldMaterial({ vert: V_PITGLOW, frag: F_PITGLOW, side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation }));
+  pitGlow.position.set(PIT.x, PIT.top, PIT.z); pitGlow.renderOrder = 14; group.add(pitGlow);
 
   // ---- water surface
   const surfGeo = new THREE.PlaneGeometry(2, 2, 1, 1); surfGeo.rotateX(-PI / 2);
@@ -468,7 +503,7 @@ export function createSea(ctx) {
       u.y = Math.round(cp.x / (2 * s)) * 2 * s; u.z = Math.round(cp.z / (2 * s)) * 2 * s;
     }
     surfBelow.visible = under; surfAbove.visible = !under;
-    snow.visible = under;
+    snow.visible = under; pitGlow.visible = under && hypot(cp.x - PIT.x, cp.z - PIT.z) < 260;
     if (cp.y < 30) { updateSlots(cp.x, cp.z); fillKelp(camera); } else for (const k of kelp) k.mesh.visible = false;
   }
   return { group, update, camU, stats: () => ({ nLeaf, NSLOT, kelpTris, kelpCols, levels: NL, M }) };

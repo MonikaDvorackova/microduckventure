@@ -28,18 +28,19 @@ void main() {
   vec3 l = normalize(vec3(.4, .8, .45));
   float fr = pow(1. - max(dot(n, v), 0.), 2.5), sp = pow(max(dot(reflect(-l, n), v), 0.), 24.), fac = .5 + .5 * dot(n, l);
   vec3 c = uCol * (.6 + 1.6 * fac * fac) + vec3(1.) * (fr * .8 + sp * 2.2);
-  fragColor = vec4(c * (1.25 + .25 * sin(uTime * 2.4)) * uOn, 1.);
+  fragColor = vec4(c * (2. + .4 * sin(uTime * 2.4)) * uOn, 1.);
 }`;
 // the beam: a tall column of the gem's colour; uZone: from how far it shows
 const F_BEAM = /* glsl */`
-precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn; uniform float uH; uniform float uZone;
+precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn; uniform float uH; uniform float uZone; uniform float uAxis;
 layout(location = 0) out highp vec4 fragColor;
 void main() {
-  float h = clamp(vP.y / uH, 0., 1.), a = atan(vP.z, vP.x);
-  float streak = .6 + .4 * sin(a * 5. + uTime * 1.1 + vP.y * .07) * sin(a * 2. - uTime * .6);
+  float h = clamp(vP.y, 0., 1.), a = atan(vP.z, vP.x); // (the column is 1 high, stretched to uH metres)
+  float streak = .6 + .4 * sin(a * 5. + uTime * 1.1 + vP.y * abs(uH) * .07) * sin(a * 2. - uTime * .6);
   float d = length(vW - uCam);
-  float fade = (1. - h) * smoothstep(0., .015, h) * (1. - smoothstep(uZone * .6, uZone, d)) * (.5 + 1.7 * exp(-d * .02));
-  fragColor = vec4(uCol * streak * fade * uOn * 1.25, 0.);
+  float fade = (1. - h * h) * smoothstep(0., .015, h) * (1. - smoothstep(uZone * .75, uZone, d)) * (1. + 1.2 * exp(-d * .02));
+  // bright enough to read against a daytime sky (the picture is in HDR: the sky is about 2.5 there), with a pale core
+  fragColor = vec4(mix(uCol, vec3(1.), .25) * streak * fade * uOn * 4.2 * uAxis, 0.); // (uAxis: dim when the eye is in the column, looking along it)
 }`;
 const F_HALO = /* glsl */`
 precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn; uniform float uZone;
@@ -47,7 +48,7 @@ layout(location = 0) out highp vec4 fragColor;
 void main() {
   float r = length(vP.xy), d = length(vW - uCam);
   float g = exp(-r * r * 5.) * .9 + exp(-pow((r - .7 - .06 * sin(uTime * 2.6)) * 8., 2.)) * .5;
-  fragColor = vec4(uCol * g * uOn * (1. - smoothstep(uZone * .7, uZone * 1.1, d)) * (.5 + .7 * exp(-d * .02)), 0.);
+  fragColor = vec4(uCol * g * uOn * (1. - smoothstep(uZone * .8, uZone * 1.1, d)) * (1.6 + .6 * exp(-d * .02)), 0.);
 }`;
 
 export function createGems({ scene, on = {} }) {
@@ -56,16 +57,16 @@ export function createGems({ scene, on = {} }) {
   const group = new THREE.Group(); scene.add(group);
   const items = GEMS.map((def) => {
     const g = new THREE.Group(); g.visible = false; group.add(g);
-    const u = { uTime: G.uTime, uCam: G.uCam, uCol: { value: new THREE.Vector3(...def.color) }, uOn: { value: 0 }, uH: { value: 160 }, uZone: { value: 1500 } };
+    const u = { uTime: G.uTime, uCam: G.uCam, uCol: { value: new THREE.Vector3(...def.color) }, uOn: { value: 0 }, uH: { value: 160 }, uZone: { value: 1500 }, uAxis: { value: 1 } };
     const mat = (frag, extra) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: V, fragmentShader: frag, uniforms: u, ...extra });
-    const crystal = new THREE.Mesh(geo, mat(F_GEM, {}));
+    const crystal = new THREE.Mesh(geo, mat(F_GEM, { transparent: true })); // (in the see-through pass, after the storm's puffs: it shows inside its cloud)
     const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat(F_HALO, addBlend));
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 1, 1, 16, 6, true).translate(0, 0.5, 0), mat(F_BEAM, addBlend));
     crystal.frustumCulled = halo.frustumCulled = beam.frustumCulled = false; crystal.renderOrder = 29; beam.renderOrder = 30; halo.renderOrder = 31;
     g.add(beam, halo, crystal);
-    return { def, id: def.id, group: g, crystal, halo, beam, u, pos: g.position, home: new THREE.Vector3(), placed: false, got: false, earth: true, live: null, need: null, r: 3.4, mag: 16, zone: 1500, beamH: 160, lift: 0, pulled: false, pullT: 0, saidT: 0, seen: false };
+    return { def, id: def.id, group: g, crystal, halo, beam, u, pos: g.position, home: new THREE.Vector3(), placed: false, got: false, earth: true, live: null, upv: null, aim: null, need: null, r: 3.4, mag: 16, zone: 1500, beamH: 160, lift: 0, pulled: false, pullT: 0, saidT: 0, seen: false };
   });
-  const by = (id) => items.find((o) => o.id === id);
+  const by = (id) => items.find((o) => o.id === id), tmp = new THREE.Vector3(), AY = new THREE.Vector3(0, 1, 0);
 
   // put(id, { x, y, z, ... }): a gem on the Earth (its nearest image is the one met).
   // track(id, () => Vector3 | null, { ... }): a gem whose place is given every frame, in the game's coordinates
@@ -78,16 +79,23 @@ export function createGems({ scene, on = {} }) {
   const count = () => items.reduce((n, o) => n + (o.got ? 1 : 0), 0);
   function give(id) { const o = by(id); if (!o || o.got) return false; o.got = true; o.group.visible = false; on.got?.(o.def, count()); return true; }
   // the nearest gem not taken yet that has a place and can be pointed at now (for the Distance gem's compass)
+  // (a gem with no place of its own, the train's lap or the black hole, is pointed at through its `aim`)
   function nearest(P, away) {
-    let best = null, bd = 1e30;
-    for (const o of items) { if (o.got || !o.placed || !o.here || (o.earth && away)) continue; const d = o.pos.distanceTo(P.pos); if (d < bd) { bd = d; best = o; } }
-    return best ? { item: best, dist: bd } : null;
+    let best = null, bd = 1e30, bp = null;
+    for (const o of items) {
+      if (o.got) continue;
+      const p = o.placed ? (o.here && !(o.earth && away) ? o.pos : null) : o.aim ? o.aim() : null; if (!p) continue;
+      const d = p.distanceTo(P.pos); if (d < bd) { bd = d; best = o; bp = p; }
+    }
+    return best ? { item: best, dist: bd, pos: bp } : null;
   }
 
   function update(dt, camera, P, away) {
     for (const o of items) {
       let here = o.placed && !o.got;
-      if (here && o.live) { const p = o.live(); if (p) { if (!o.pulled) { o.pos.copy(p); o.pos.y += o.lift; } } else here = false; }
+      // (on a world the way up is not +y everywhere: upv gives it where the gem is)
+      const upv = here && o.upv ? o.upv() : null;
+      if (here && o.live) { const p = o.live(); if (p) { if (!o.pulled) { o.pos.copy(p); if (upv) o.pos.addScaledVector(upv, o.lift); else o.pos.y += o.lift; } } else here = false; }
       if (here && o.earth) {
         if (away) here = false;
         else if (!o.pulled) { o.pos.copy(o.home); o.pos.x += WORLD * Math.round((P.pos.x - o.pos.x) / WORLD); o.pos.z += WORLD * Math.round((P.pos.z - o.pos.z) / WORLD); }
@@ -101,8 +109,18 @@ export function createGems({ scene, on = {} }) {
       o.crystal.scale.setScalar(k); o.crystal.rotation.y += dt * 1.5; o.crystal.position.y = 0.35 * k * sin(G.uTime.value * 1.6 + o.pos.x);
       o.halo.scale.setScalar(3.4 * k); o.halo.quaternion.copy(camera.quaternion); o.halo.position.copy(o.crystal.position);
       const up = o.up ? !!o.up() : true;
-      o.beam.visible = up && o.beamH > 0; if (o.beam.visible) { const w = min(max(1, dc / 240), 7); o.beam.scale.set(w, o.beamH, w); }
-      if (!o.seen && dc < o.zone * 0.8) { o.seen = true; on.seen?.(o.def, d); }
+      // (a negative height: the beam goes down, from a gem in the sky to the sea)
+      if (upv) o.beam.quaternion.setFromUnitVectors(AY, upv); else o.beam.quaternion.identity();
+      o.beam.visible = up && o.beamH !== 0;
+      if (o.beam.visible) {
+        const w = min(max(1, dc / 170), 12); o.beam.scale.set(w, o.beamH, w);
+        // how far the eye is from the column's axis
+        tmp.copy(camera.position).sub(o.pos); const along = upv ? tmp.dot(upv) : tmp.y, side = Math.sqrt(max(0, tmp.lengthSq() - along * along));
+        o.u.uAxis.value = 0.06 + 0.94 * min(1, max(0, (side - 3.5 * w) / (22 * w)));
+      }
+      if (!o.seen && dc < o.zone * 0.8 && (!o.earth || (o.pos.y < 0) === (camera.position.y < 0))) {
+        tmp.copy(o.pos).project(camera); if (tmp.z < 1 && Math.abs(tmp.x) < 0.8 && Math.abs(tmp.y) < 0.8) { o.seen = true; on.seen?.(o.def, d); }
+      }
       // touched, or close enough for it to come to the duck by itself
       const size = max(1, P.size * 0.5), can = !o.need || P.mode === o.need;
       if (can && !o.pulled && d < o.mag * size) { o.pulled = true; o.pullT = 0; }

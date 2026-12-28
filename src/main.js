@@ -6,7 +6,11 @@ import { pickQuality, createGL } from './core/gl.js';
 import { G, lightUniforms } from './core/shaderlib.js';
 import { createInput } from './core/input.js';
 import { createAudio } from './core/audio.js';
-import { makeNoiseTextures, chooseOrigin, terrain, O as TO, HALFW, wrapW, deltaW, setGround } from './world/terrain.js';
+import { makeNoiseTextures, chooseOrigin, terrain, O as TO, HALFW, wrapW, deltaW, setGround, pitDark, PIT } from './world/terrain.js';
+import { createGems, GEMS } from './game/gems.js';
+import { createPostcard } from './game/postcard.js';
+import { createStorm } from './game/storm.js';
+import { createDucklings } from './game/ducklings.js';
 import { createSea } from './world/sea.js';
 import { createSeaLife } from './world/sealife.js';
 import { createSky } from './world/sky/index.js';
@@ -80,7 +84,8 @@ async function boot() {
     onBoost() { audio.boostKick(); buzz(12); },
     onGear(g) { audio.boostKick(); audio.chirp(); buzz([10, 30, 20]); gl.fx.flash = 0.5; toast('Gear ' + g, g >= player.P.gearMax ? 'Top gear' : '', 1100); },
     onSplash(s, up) { life.burst(player.P.pos.x, -0.6, player.P.pos.z, 26, 1.6, 0.16); audio.splash(s); flash.v = max(flash.v, 0.2 + 0.35 * s); if (up && player.P.can.fly) audio.quack(1.1, 1); },
-    onStep(s, landing) { audio.step(s); if (landing && player.P.size > 1.5) stomp(player.P.pos.x, player.P.pos.z, 14); },
+    onStep(s, landing) { audio.step(s); if (landing && player.P.size > 1.5) stomp(player.P.pos.x, player.P.pos.z, player.P.pow.stomp ? 36 : 14); }, // (the Mass gem: a wider stomp)
+    onDash() { audio.boostKick(); },
     onHop() { audio.step(0.5); },
     onTrick(turns) { audio.trail(); buzz([10, 30, 10]); flash.v = Math.max(flash.v, 0.3); toast(turns * 360 + '!', 'Speed surge', 1500); save.tricks = (save.tricks | 0) + turns; },
     onSkim() { toast('Skimming the ground', touchUI() ? 'To land: STOP, close to the ground' : 'To land: Space, close to the ground', 2600); },
@@ -94,11 +99,11 @@ async function boot() {
   player.place(0, 0); P.yaw = 0; P.cam.yaw = 0;
   let resumeAt = Array.isArray(save.at) && save.at.length === 5 && save.at.every((v, i) => (i === 4 ? typeof v === 'string' : Number.isFinite(v))) ? save.at : null;
   const quest = createQuest({ scene, duck, makeIcon: makePartIcon, extra: { giant: space.goal, reactor: (space.spots && space.spots.reactor) || space.goal } });
-  let homeSet = false, wraps = 0, gearTold = false, blockT = 0, wasAway = false;
-  const WARP = (q, t) => { player.warp(q, t); G.uSun.value.applyQuaternion(q).normalize(); quest.warped(q, t); rings.warped(q, t); lastCam.applyQuaternion(q).add(t); space.warped(q, t); warps++; };
+  let homeSet = false, wraps = 0, gearTold = false, blockT = 0, wasAway = null;
+  const WARP = (q, t) => { player.warp(q, t); G.uSun.value.applyQuaternion(q).normalize(); quest.warped(q, t); rings.warped(q, t); gems.warped(q, t); ducklings.warped(q, t); lastCam.applyQuaternion(q).add(t); space.warped(q, t); warps++; };
   let warps = 0;
   if (space.setFound) space.setFound(save.places || []);
-  space.onFound = (p) => { save.places = [...new Set([...(save.places || []), p.id])]; store(save); toast(p.name, 'You can land on it · a feather', 3600); audio.pickup(aState.medium === 'water' ? 0 : -2); feathers(true); };
+  space.onFound = (p) => { save.places = [...new Set([...(save.places || []), p.id])]; store(save); toast(p.name, p.kind === 'hole' ? 'Its pull grows as you come near · a feather' : 'You can land on it · a feather', 3600); audio.pickup(aState.medium === 'water' ? 0 : -2); feathers(true); };
   let aimX = 0, aimY = 0; const aimV = new THREE.Vector3();
   function aim(pos, st) {
     aimV.copy(pos).applyMatrix4(camera.matrixWorldInverse);
@@ -115,7 +120,7 @@ async function boot() {
   const placeEl = (p) => { let e = placeEls.get(p.id); if (!e) { e = document.createElement('div'); e.className = 'pl'; e.innerHTML = '<i></i><span></span>'; $('hud').appendChild(e); placeEls.set(p.id, e); } return e; };
   const onName = (n) => (/^the /i.test(n) ? n : /moon|giant|planet/i.test(n) ? 'the ' + n : n); // "the Ring Moon", "Snowball"
   const starItem = quest.items.find((q) => q.id === 'giant'), boatItem = quest.items.find((q) => q.id === 'boat'), reactorItem = quest.items.find((q) => q.id === 'reactor');
-  let modeWas = null;
+  let modeWas = null, sailWas = false, skyT = 0;
   function settleHome() {
     const j = quest.spots.jet; if (hypot(P.pos.x - j.x, P.pos.z - j.z) > 1300) return;
     const v = land.nearestVillage ? land.nearestVillage(j.x, j.z) : null; if (!v) return;
@@ -150,7 +155,7 @@ async function boot() {
   const RIDES = [{ part: null, name: 'On foot', tip: 'Walks and runs everywhere' }, { part: 'palms', name: 'Webbed feet', tip: 'Swims under water' }, { part: 'boat', name: 'Boat', tip: 'Sails on the water' }, { part: 'wings', name: 'Wings', tip: 'Flies · from the ground: boost and up' }, { part: 'jet', name: 'Jetpack', tip: 'Rockets to space' }];
   const rideMax = () => { let m = 0; for (let i = 1; i < RIDES.length; i++) if (save.got[RIDES[i].part]) m = i; return m; };
   const rideNow = () => { let r = Math.min(Number.isInteger(save.ride) ? save.ride : 9, rideMax()); while (r > 0 && !save.got[RIDES[r].part]) r--; return r; };
-  const applyParts = (now) => { const r = rideNow(); P.gearMax = save.got.reactor ? 5 : 3; P.can.swim = !!save.got.palms && r >= 1; P.can.boat = !!save.got.boat && r === 2; P.can.fly = !!save.got.wings && r >= 3; P.can.jet = !!save.got.jet && r >= 4; showSize(); showRide(); player.setSize(save.got.giant && !save.small ? GIANT : 1, now); duck.setParts({ palms: +!!save.got.palms, wings: +!!save.got.wings, jet: +!!save.got.jet }); };
+  const applyParts = (now) => { const r = rideNow(); P.gearMax = (save.got.reactor ? 5 : 3) + (save.allGems ? 1 : 0); P.can.swim = !!save.got.palms && r >= 1; P.can.boat = !!save.got.boat && r === 2; P.can.fly = !!save.got.wings && r >= 3; P.can.jet = !!save.got.jet && r >= 4; P.skyBoat = !!save.sky && !!save.got.boat && r >= 3; showSize(); showRide(); player.setSize(save.got.giant && !save.small ? GIANT : 1, now); duck.setParts({ palms: +!!save.got.palms, wings: +!!save.got.wings, jet: +!!save.got.jet }); showDucklings(); };
   if ((save.got.wings || save.got.jet) && !save.got.boat) { save.got.boat = 1; store(save); } // a game from before the boat existed
   applyParts(true);
   if (resumeAt && !params.has('start')) { // come back where the duck was (a flying duck comes back gliding)
@@ -175,6 +180,199 @@ async function boot() {
   const ramps = createRamps({ scene, Q, P, clear: [quest.spots.boat, quest.spots.wings], on: { ramp() { buzz(20); } } }); P.ride = ramps.ride;
   const moorBoat = () => { boat.ride(false); if (save.got.boat) boat.moor(null); else boat.moor(quest.spots.boat.x, quest.spots.boat.z); }; // not found yet: it waits at its spot
   moorBoat();
+  save.gems ||= {};
+  const gemPow = () => { const g = save.gems, w = P.pow; w.swim = g.pressure ? 1.5 : 1; w.hops = g.freedom ? 3 : 2; w.magnet = g.current ? 1.6 : 1; w.run = g.temperature ? 1.5 : 1; w.surge = g.time ? 2 : 1; w.dash = g.energy ? 1 : 0; w.stomp = g.mass ? 1 : 0; };
+  const gemsEl = $('gems'), gemPanel = $('gemPanel'), gemCardEl = $('gemCard');
+  function showGems() {
+    const n = gems.count();
+    gemsEl.innerHTML = GEMS.map((d) => `<i${save.gems[d.id] ? ` class="on" style="--c:${d.css}"` : ''}></i>`).join('') + `<span>${n} of ${GEMS.length}</span>`;
+    gemPanel.innerHTML = '<h4>Gems</h4>' + GEMS.map((d) => `<p${save.gems[d.id] ? ' class="on"' : ''}><i style="--c:${d.css}"></i><b>${d.name}</b>${d.unit ? ' · ' + d.unit : ''}<br><span>${save.gems[d.id] ? d.power : d.where}</span></p>`).join('');
+  }
+  gemsEl.onclick = () => gemPanel.classList.toggle('on');
+  gemPanel.onclick = () => gemPanel.classList.remove('on');
+  function gemCard(d, n) {
+    gemCardEl.innerHTML = `<i style="--c:${d.css}"></i><h3>${d.name}</h3><p class="u">${d.unit ? 'the gem of the ' + d.unit : 'the only gem with no unit'}</p><p class="p">${d.power}</p><p class="n">${n} of ${GEMS.length} gems</p>`;
+    gemCardEl.classList.add('on'); clearTimeout(gemCard.t); gemCard.t = setTimeout(() => gemCardEl.classList.remove('on'), 6200);
+  }
+  gemCardEl.onclick = () => gemCardEl.classList.remove('on');
+  function allGems() {
+    save.allGems = 1; store(save); applyParts();
+    gemCardEl.innerHTML = `<div class="all">${GEMS.map((d) => `<i style="--c:${d.css}"></i>`).join('')}</div><h3>All 8 gems</h3><p class="u">everything that can be measured, and freedom</p><p class="p">One more gear in space: 3 times faster again</p><p class="n">${(save.rings | 0).toLocaleString('en-US')} rings · ${featherN} feathers · ${Math.max(1, Math.round((save.secs || 0) / 60))} minutes of play</p>`;
+    gemCardEl.classList.add('on'); clearTimeout(gemCard.t); gemCard.t = setTimeout(() => gemCardEl.classList.remove('on'), 9000);
+    audio.pickup(0); setTimeout(() => audio.pickup(4), 350); setTimeout(() => audio.pickup(7), 700); flash.v = 1.2; buzz([30, 60, 30, 60, 90]);
+  }
+  const gems = createGems({ scene, on: {
+    got(d, n) {
+      save.gems[d.id] = 1; store(save); gemPow(); showGems(); gemCard(d, n);
+      audio.pickup(aState.medium === 'water' ? 0 : -2); setTimeout(() => audio.pickup(aState.medium === 'water' ? 5 : 3), 320); flash.v = max(flash.v, 0.9); buzz([20, 40, 20, 40, 60]);
+      if (n >= GEMS.length && !save.allGems) setTimeout(allGems, 7000);
+    },
+    seen(d) { if (time > 25 && !$('toast').classList.contains('on')) toast(`The ${d.name} gem`, 'Its light is near: follow the beam', 3200); },
+    refused(d, need) { toast(`The ${d.name} gem`, need === 'boat' ? 'Only a boat is free enough: take the ramp flat out' : 'Not this way', 2800); },
+  } });
+  gems.load(save.gems); gemPow(); showGems();
+  // ---- ducklings (src/game/ducklings.js): one tiny Microduck behind the duck for each part found
+  // (var and function: applyParts, above, has already run once)
+  var ducklings = createDucklings({ scene, duck, look: lookShop });
+  function showDucklings() { ducklings?.setCount(['palms', 'boat', 'wings', 'jet', 'giant'].filter((k) => save.got[k]).length); }
+  showDucklings();
+  if (PIT) gems.put('pressure', { x: PIT.x, z: PIT.z, y: terrain(PIT.x, PIT.z) + 1.8, zone: 450, beamH: 200, mag: 9 });
+  { const b = quest.spots.boat, j = quest.spots.jet, L = hypot(j.x - b.x, j.z - b.z) || 1, r = ramps.near(b.x - (j.x - b.x) / L * 1100, b.z - (j.z - b.z) / L * 1100);
+    if (r) gems.put('freedom', { x: r.x + r.dx * 33, z: r.z + r.dz * 33, y: 10.5, need: 'boat', r: 4, mag: 5, zone: 1700, beamH: 230 }); }
+  { const h = quest.spots.jet, x = h.x + HALFW, z = h.z + HALFW; gems.put('distance', { x, z, y: max(terrain(x, z), 0) + 8, zone: 3200, beamH: 320 }); }
+  // Current: inside the storm cloud, a short flight from home, on the side away from the boat
+  const storm = (() => { const b = quest.spots.boat, j = quest.spots.jet, L = hypot(j.x - b.x, j.z - b.z) || 1, ux = (j.x - b.x) / L, uz = (j.z - b.z) / L;
+    return createStorm({ scene, x: j.x + ux * 900 - uz * 1500, z: j.z + uz * 900 + ux * 1500, y: 430, on: { inside() { flash.v = max(flash.v, 0.5); buzz(25); } } }); })();
+  gems.put('current', { x: storm.home.x, z: storm.home.z, y: storm.home.y + 10, zone: 3000, beamH: -430, mag: 30, r: 5 });
+  const findSummit = () => {
+    if (space.world) { setTimeout(findSummit, 5000); return; }
+    let best = null;
+    for (let i = 0; i < 96; i++) for (let j = 0; j < 96; j++) { const x = (i + 0.5) / 96 * 2 * HALFW - HALFW, z = (j + 0.5) / 96 * 2 * HALFW - HALFW, y = terrain(x, z); if (!best || y > best.y) best = { x, y, z }; }
+    for (let k = 0; k < 400; k++) { terrain(best.x, best.z); const g = hypot(TO[1], TO[2]); if (g < 0.02) break; best.x += TO[1] / g * 5; best.z += TO[2] / g * 5; }
+    gems.put('temperature', { x: best.x, z: best.z, y: terrain(best.x, best.z) + 3, zone: 2800, beamH: 280 }); gems.load(save.gems);
+  };
+  setTimeout(findSummit, 2500);
+  if (space.spots) {
+    const volcW = (space.worlds || []).find((w) => w.id === (space.volcanoWorld || 'ember')), vc = new THREE.Vector3(), vu = new THREE.Vector3();
+    gems.track('energy', () => space.spots.volcano || null, { lift: 2.4, zone: 4200, beamH: 420, mag: 20, r: 4,
+      upv: volcW && space.toLocal ? () => { space.toLocal(vc.copy(volcW.c)); return vu.copy(space.spots.volcano).sub(vc).normalize(); } : null });
+    // for the compass: the train on the Cheese Moon (Time), the black hole (Mass)
+    const train = (space.vehicles || []).find((v) => v.rail), trainW = train && (space.worlds || []).find((w) => w.id === train.world), tc = new THREE.Vector3();
+    if (train && trainW && space.toLocal) gems.by('time').aim = () => (space.world && space.world.id === train.world ? train.pos : space.toLocal(tc.copy(trainW.c)));
+    if (space.spots.blackhole) gems.by('mass').aim = () => space.spots.blackhole;
+  }
+  space.onSwallowed = () => { gems.give('mass'); };
+  space.onTunnelEnd = () => { const h = quest.spots.home; player.place(h.x, h.z, 3000); player.setMode(P.can.jet ? 'jet' : 'fly'); P.vel.set(0, -40, 0); P.yaw = P.cam.yaw = 0; P.pitch = -0.5; P.cam.pitch = -0.5; P.gear = 1; P.hover = false; flash.v = 1.2; }; // (player.place puts the camera at z + 5: with yaw 0 that is behind the duck)
+  // ---- postcards (src/game/postcard.js): the camera button, or C
+  const cardAt = new THREE.Vector3();
+  const postcard = createPostcard({ touch: touchUI,
+    // one more frame, sharp (the game may be running at fewer pixels) and without a flash, then the player's own again
+    getPicture() {
+      const st = gl.st, pix = st.pix, flashWas = gl.fx.flash, c = document.createElement('canvas');
+      cardAt.copy(P.pos).project(camera);
+      try {
+        st.pix = max(pix, 1.4e6); gl.resize(); gl.fx.flash = 0; gl.frame(scene, camera);
+        c.width = st.W; c.height = st.H; c.getContext('2d').drawImage(renderer.domElement, 0, 0);
+      } finally { st.pix = pix; gl.resize(); gl.fx.flash = flashWas; gl.frame(scene, camera); }
+      return { canvas: c, x: clamp(cardAt.x * 0.5 + 0.5, 0, 1), y: clamp(0.5 - cardAt.y * 0.5, 0, 1) };
+    },
+    getFacts() {
+      const x = P.pos.x, y = P.pos.y, z = P.pos.z, n = (v, one) => `${v.toLocaleString('en-US')} ${one}${v === 1 ? '' : 's'}`, near = (q, r) => hypot(deltaW(x - q.x), deltaW(z - q.z)) < r;
+      const place = space.world ? onName(space.world.name) : y > 100000 ? 'space' : y > 12000 ? 'the edge of space'
+        : near(storm.home, 230) && Math.abs(y - storm.home.y) < 230 ? 'the storm' : y < PIT.top && near(PIT, PIT.r2) ? 'the deep pit' : y < 0 && P.mode !== 'boat' ? 'under the sea'
+        : near(quest.spots.home, 250) && y < 400 ? 'the home island' : P.mode === 'boat' ? 'the open sea' : terrain(x, z) > 0 ? (P.mode === 'walk' ? 'the islands' : 'above the islands') : 'above the sea';
+      const ride = P.mode === 'drive' ? (P.veh && P.veh.name) || 'Vehicle' : RIDES[{ walk: 0, swim: 1, boat: 2, fly: max(rideNow(), 3), jet: 4 }[P.mode] ?? 0].name; // (in the air: what the chooser says)
+      const speed = P.speed > 2778 ? `${(P.speed / 1000).toFixed(P.speed < 99500 ? 1 : 0)} km/s` : `${round(P.speed * 3.6)} km/h`; // (as on the speed line)
+      return { place, lines: [ride, P.speed * 3.6 < 0.5 ? '' : speed, `${gems.count()} of ${GEMS.length} gems`, rings.total ? n(rings.total, 'ring') : '', featherN ? n(featherN, 'feather') : ''].filter(Boolean) };
+    } });
+  const takeCard = () => { if (menu || inRoom) return; audio.chirp(); postcard.take(); };
+  $('shot').onclick = () => { $('shot').blur(); takeCard(); };
+  addEventListener('keydown', (e) => { if (e.code === 'KeyC' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) takeCard(); });
+  const tv = new THREE.Vector3(), tw = new THREE.Vector3(), KM = 1000;
+  let goWait = null; // a step that waits for the game's coordinates to be the right ones (the Earth's again, or a world's)
+  const unlock = (n) => { ['palms', 'boat', 'wings', 'jet'].slice(0, n).forEach((id) => { save.got[id] = 1; }); delete save.ride; save.sky = 0; store(save); applyParts(); quest.load(save.got); moorBoat(); modeWas = null; sailWas = false; };
+  const hold = (mode, yaw, pitch = 0) => { if (P.veh) stepOut(); player.setMode(mode); P.vel.set(0, 0, 0); P.pitch = pitch; if (yaw !== undefined) P.yaw = P.cam.yaw = yaw; P.hover = mode === 'fly' || mode === 'jet'; P.grounded = mode === 'walk'; P.gear = 1; };
+  const face = (x, z) => atan2(x - P.pos.x, -(z - P.pos.z));
+  // to a point of the universe (the Earth's own coordinates are the universe's): the game's coordinates may be a
+  // world's, or folded far out in space, so the point is first brought into them
+  const tp = (U, mode = 'jet') => { space.toLocal(tv.copy(U)); player.place(tv.x, tv.z, tv.y); hold(mode); };
+  const onEarth = (x, y, z, fn) => {
+    const home = () => !space.world && Math.abs((space.earthAlt ?? P.pos.y) - P.pos.y) < 1;
+    if (home()) { fn(); return; }
+    tp(tw.set(x, y, z)); goWait = { n: 0, f: () => home() && (fn(), true) };
+  };
+  const overWorld = (id, then) => {
+    const wd = (space.worlds || []).find((w) => w.id === id); if (!wd) return false;
+    unlock(4); tp(tw.copy(wd.c).multiplyScalar(-1).normalize().multiplyScalar(wd.r + 300).add(wd.c));
+    goWait = { n: 0, f: () => !!space.world && space.world.id === id && (then && then(), true) };
+    return true;
+  };
+  const beside = (v) => { // on foot beside a vehicle
+    tv.set(((v.size && v.size.width) || 1.6) * 0.5 + 1.6, 1.2, 0).applyQuaternion(v.group.quaternion).add(v.pos);
+    player.place(tv.x, tv.z, tv.y); hold('walk'); P.yaw = P.cam.yaw = face(v.pos.x, v.pos.z);
+  };
+  const overSpot = (spot, worldId, h) => { // h metres above a spot on a world's ground
+    const wd = (space.worlds || []).find((w) => w.id === worldId); if (!wd || !spot) return false;
+    unlock(4); space.toLocal(tw.copy(wd.c)); tv.copy(spot).sub(tw).normalize(); // the way up there
+    tw.set(1, 0, 0).addScaledVector(tv, -tv.x).normalize(); // a way along the ground
+    tv.multiplyScalar(h).addScaledVector(tw, h * 0.8).add(spot);
+    player.place(tv.x, tv.z, tv.y); hold('jet'); P.yaw = P.cam.yaw = face(spot.x, spot.z); P.pitch = -0.9; return true; // (looking down at it: 0.8 h to the side, h up)
+  };
+  const GO = {
+    home() { const h = quest.spots.home; unlock(4); onEarth(h.x - 120, h.y + 60, h.z, () => { player.place(h.x - 120, h.z, h.y + 60); hold('fly', PI / 2); }); return 'Home'; },
+    start() { onEarth(0, -20, 0, () => { player.place(0, 0); hold(P.can.swim ? 'swim' : 'walk', 0); }); return 'The start'; },
+    pit() { onEarth(PIT.x + 30, PIT.top + 4, PIT.z, () => { player.place(PIT.x + 30, PIT.z, P.can.swim ? terrain(PIT.x + 30, PIT.z) + 3 : undefined); hold(P.can.swim ? 'swim' : 'walk', -PI / 2); }); return 'The pit'; },
+    ramp() {
+      const o = gems.by('freedom'); if (!o.placed) return '';
+      unlock(2); save.ride = 2; store(save); applyParts();
+      onEarth(o.home.x, 2, o.home.z, () => { const r = ramps.near(o.home.x, o.home.z); if (!r) return; player.place(r.x - r.dx * 240, r.z - r.dz * 240, 0.7); hold('boat', atan2(r.dx, -r.dz)); });
+      return 'The boat ramp';
+    },
+    storm() { const s = storm.home; unlock(4); onEarth(s.x - 420, s.y, s.z, () => { player.place(s.x - 420, s.z, s.y); hold('fly', PI / 2); }); return 'The storm cloud'; },
+    summit() { const o = gems.by('temperature'); if (!o.placed) return ''; unlock(4); onEarth(o.home.x - 260, o.home.y + 50, o.home.z, () => { player.place(o.home.x - 260, o.home.z, o.home.y + 50); hold('fly', PI / 2); }); return 'The snowy summit'; },
+    far() { const o = gems.by('distance'); unlock(4); onEarth(o.home.x - 400, o.home.y + 60, o.home.z, () => { player.place(o.home.x - 400, o.home.z, o.home.y + 60); hold('fly', PI / 2); }); return 'The far side'; },
+    space() { const h = quest.spots.home; unlock(4); tp(tw.set(h.x, 60000, h.z)); P.pitch = 0.5; return 'Space'; },
+    volcano() { return overWorld(space.volcanoWorld || 'ember', () => overSpot(space.spots.volcano, space.volcanoWorld || 'ember', 160)) ? 'The volcano' : ''; },
+    reactor() { return overWorld(space.reactorWorld || 'snow', () => overSpot(space.spots.reactor, space.reactorWorld || 'snow', 110)) ? 'The reactor' : ''; },
+    star() { return overWorld(space.goalWorld || 'moon', () => overSpot(space.goal, space.goalWorld || 'moon', 110)) ? 'The star' : ''; },
+    hole() { // 6,000 km from it, on the home side, looking at it (first gear still holds its own there)
+      const b = space.spots && space.spots.blackhole, h = (space.places || []).find((p) => p.id === 'home'); if (!b || !h) return '';
+      unlock(4); tv.copy(h.pos).sub(b).normalize().multiplyScalar(6000 * KM).add(b); player.place(tv.x, tv.z, tv.y); hold('jet');
+      P.yaw = P.cam.yaw = face(b.x, b.z); P.pitch = Math.asin(clamp((b.y - P.pos.y) / max(b.distanceTo(P.pos), 1), -1, 1)); return 'The black hole';
+    },
+  };
+  function go(id) {
+    let name = '';
+    try {
+      const v = (space.vehicles || []).find((c) => c.id === id), w = (space.places || []).find((p) => p.id === id && p.id !== 'home' && p.id !== 'hole');
+      if (GO[id]) name = GO[id]();
+      else if (v) name = overWorld(v.world, () => { goWait = { n: 0, f: () => (beside(v), true) }; }) ? v.name : '';
+      else if (w) name = overWorld(id) ? w.name : '';
+    } catch (e) { console.warn('goto', id, e); }
+    if (!name) { toast('Not there yet', id, 1600); return false; }
+    panel('tests', false); panel('opts', false); if (menu) $('go').click(); toast(name, 'Test shortcut', 1800); return true;
+  }
+  {
+    const tb = (box, label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; $(box).appendChild(b); return b; };
+    const done = (b, text) => { const was = b.textContent; b.textContent = text; b.className = 'on'; setTimeout(() => { b.textContent = was; b.className = ''; }, 1400); };
+    const b1 = tb('tUnlock', 'All vehicles', () => { unlock(4); done(b1, 'Unlocked'); });
+    const b2 = tb('tUnlock', 'Giant', () => { unlock(4); save.got.giant = 1; save.small = 0; store(save); applyParts(true); quest.load(save.got); done(b2, 'Giant'); });
+    const b3 = tb('tUnlock', 'Reactor: gears 4 and 5', () => { unlock(4); save.got.reactor = 1; store(save); applyParts(); quest.load(save.got); done(b3, 'Unlocked'); });
+    const b4 = tb('tUnlock', '7 gems (all but Pressure)', () => { for (const d of GEMS) if (d.id !== 'pressure') save.gems[d.id] = 1; store(save); gems.load(save.gems); gemPow(); showGems(); done(b4, '7 of 8'); });
+    const b5 = tb('tUnlock', 'No gems', () => { save.gems = {}; save.allGems = 0; store(save); gems.load(save.gems); gemPow(); showGems(); applyParts(); done(b5, '0 of 8'); });
+    for (const [id, label] of [['start', 'The start'], ['pit', 'The pit · Pressure'], ['ramp', 'Boat ramp · Freedom'], ['storm', 'Storm cloud · Current'], ['summit', 'Snowy summit · Temperature'], ['far', 'Far side · Distance'], ['home', 'Home island']]) tb('tEarth', label, () => go(id));
+    tb('tSpace', 'Above the Earth', () => go('space'));
+    for (const p of space.places || []) if (p.id !== 'home' && p.id !== 'hole' && (space.worlds || []).some((w) => w.id === p.id)) tb('tSpace', p.name, () => go(p.id));
+    for (const v of space.vehicles || []) tb('tSpace', v.name + (v.rail ? ' · Time' : ''), () => go(v.id));
+    tb('tSpace', 'The star', () => go('star')); tb('tSpace', 'The reactor', () => go('reactor'));
+    tb('tSpace', 'Volcano · Energy', () => go('volcano')); tb('tSpace', 'Black hole · Mass', () => go('hole'));
+    $('testBtn').onclick = () => { panel('opts', false); panel('tests', true); }; $('testClose').onclick = () => panel('tests', false);
+  }
+  const MILES = [{ v: 343, name: 'Mach 1', sub: 'The speed of sound · 343 m/s', air: true }, { v: 7900, name: 'Orbital speed', sub: '7.9 km/s · fast enough to circle the Earth' },
+    { v: 11200, name: 'Escape speed', sub: '11.2 km/s · fast enough to leave the Earth' }, { v: 2997925, name: '1 % of light speed', sub: '2,998 km/s' }];
+  const boom = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 56), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 3.2, 3.4), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false }));
+  boom.frustumCulled = false; boom.visible = false; boom.renderOrder = 33; scene.add(boom);
+  const mile = { i: 0, t: 9, said: {}, dir: new THREE.Vector3() };
+  function miles(dt) {
+    const v = P.speed, flying = P.mode === 'fly' || P.mode === 'jet';
+    while (mile.i > 0 && v < MILES[mile.i - 1].v * 0.6) mile.i--;
+    while (flying && mile.i < MILES.length && v >= MILES[mile.i].v) {
+      const m = MILES[mile.i++]; if (m.air && (P.dry || P.pos.y > 30000)) continue; // no sound barrier where there is no air
+      const n = mile.said[m.name] = (mile.said[m.name] || 0) + 1;
+      if (m.air) { // the ring, every time; the words, the first two times
+        mile.t = 0; mile.dir.copy(P.vel).normalize(); boom.position.copy(P.pos); boom.quaternion.setFromUnitVectors(Z1, mile.dir); boom.visible = true;
+        audio.boostKick(); flash.v = max(flash.v, 0.22); P.cam.shake = max(P.cam.shake || 0, 0.7); buzz(30);
+      }
+      if (n <= 2 || !m.air) toast(m.name, m.sub, 2600);
+    }
+    if (boom.visible) { // it stays where the barrier was crossed and opens as the duck leaves it behind
+      mile.t += dt; const k = mile.t / 0.7, s = (3 + 26 * (1 - (1 - k) * (1 - k))) * P.size;
+      boom.scale.setScalar(s); boom.material.opacity = 0.85 * max(0, 1 - k); if (k >= 1) boom.visible = false;
+    }
+  }
+  const Z1 = new THREE.Vector3(0, 0, 1);
+  const lap = { car: null, d: 0, said: 0, pct: -1 }, pitLift = { on: false, wait: 0, bub: 0, said: false };
+  const gemAim = document.createElement('div'); gemAim.className = 'pl gm'; gemAim.innerHTML = '<i></i><span></span>'; $('hud').appendChild(gemAim);
   // a giant foot lands: the land flattens what is under it (and says how many things, and when they spring back)
   let boingAt = 0, boingN = 0;
   function stomp(x, z, r) {
@@ -198,13 +396,28 @@ async function boot() {
   sizeBtn.onclick = toggleSize;
   // the vehicle chip: the name of the vehicle, an arrow each side for the one before and the one after
   function showRide() {
-    const el = $('ride'); if (!el) return; const m = rideMax(), r = rideNow();
+    const el = $('ride'); if (!el) return; const m = rideMax(), r = save.sky && rideNow() >= 3 ? 2 : rideNow(); // (the boat that sails in the sky shows as the boat)
     el.style.display = m > 0 ? '' : 'none'; $('rideName').textContent = P.veh ? P.veh.name || 'Vehicle' : RIDES[r].name;
     if (P.veh) { $('rideL').disabled = $('rideR').disabled = false; return; }
     let lo = r - 1; while (lo > 0 && !save.got[RIDES[lo].part]) lo--; let hi = r + 1; while (hi <= m && !save.got[RIDES[hi].part]) hi++;
-    $('rideL').disabled = r <= 0; $('rideR').disabled = hi > m;
+    $('rideL').disabled = r <= 0; $('rideR').disabled = hi > m && !carOk();
   }
   let nearCar = null, saidCar = null;
+  function carOk() { return !!save.car && !!space.summon && !P.veh && P.mode === 'walk' && P.size < 1.5; } // (a declaration: the chooser is drawn early, before this line runs)
+  space.earthGround = (x, z) => terrain(x, z);
+  function summonCar() {
+    if (menu || inRoom) return;
+    if (P.veh) { stepOut(); return; }
+    const c0 = (space.vehicles || []).find((c) => c.id === save.car), name = c0 ? c0.name : 'Vehicle';
+    if (!save.car || !c0) { toast('No vehicle yet', 'Drive one on a moon first', 1800); return; }
+    if (P.size > 1.5) { toast(name + '?', 'Too small for a giant', 1600); return; }
+    if (P.mode !== 'walk') { toast(name + '?', 'On foot, on the ground', 1600); return; } // (not P.grounded: on a small moon a walker is off the ground half the time)
+    let v = null; const fx = sin(P.yaw), fz = -cos(P.yaw), x = P.pos.x + fx * 3.5, z = P.pos.z + fz * 3.5;
+    try { v = space.summon(save.car, summonAt.set(x, terrain(x, z), z), -P.yaw); } catch (e) { console.warn('summon', e); }
+    if (!v) { toast(name + '?', space.world ? 'Not here' : 'On the moons and planets, for now', 1800); return; }
+    player.drive(v); showRide(); audio.pickup(-2); buzz([15, 40, 15]); toast(v.name || name, 'Brought here · it drives on any ground', 2400);
+  }
+  const summonAt = new THREE.Vector3();
   function stepOut() {
     const at = player.alight(); if (!at) return;
     try { space.park && space.park(at.car.id, at.pos, -at.yaw); } catch (e) { console.warn('park', e); }
@@ -212,14 +425,15 @@ async function boot() {
   }
   function carsNear(I) {
     nearCar = null;
-    if (!space.vehicles || !space.world || P.mode !== 'walk' || P.size > 1.5 || menu) { saidCar = null; return; }
-    let best = 1e9;
-    for (const c of space.vehicles) { if (c.world !== space.world.id || c.ridden) continue; const d = c.pos.distanceTo(P.pos) - ((c.size && c.size.length) || 3) * 0.5; if (d < best) { best = d; nearCar = c; } }
+    if (!space.vehicles || P.mode !== 'walk' || P.size > 1.5 || menu) { saidCar = null; return; }
+    let best = 1e9; const here = space.world ? space.world.id : 'earth';
+    for (const c of space.vehicles) { if (c.world !== here || c.ridden) continue; const d = c.pos.distanceTo(P.pos) - ((c.size && c.size.length) || 3) * 0.5; if (d < best) { best = d; nearCar = c; } }
     if (best > 3.2) { nearCar = null; if (best > 8) saidCar = null; return; }
     if (saidCar !== nearCar) { saidCar = nearCar; toast(nearCar.name || 'A vehicle', touchUI() ? 'JUMP to drive it' : 'Space to drive it', 2600); }
     if (I.jump) {
       I.jump = 0; const c = nearCar; player.drive(c); showRide(); audio.pickup(-2); buzz([15, 40, 15]);
-      toast(c.name || 'Vehicle', c.rail ? (touchUI() ? 'Thumb goes · BOOST goes fast · STOP stops · the arrows top left step out' : 'Up goes · Shift goes fast · Space stops · keys 1 to 5 step out') : (touchUI() ? 'Thumb steers · BOOST drives fast · HOP hops · the arrows top left step out' : 'Arrows steer · Shift drives fast · Space hops · keys 1 to 5 step out'), 5200);
+      toast(c.name || 'Vehicle', c.rail ? (touchUI() ? 'Thumb goes · hold BOOST: faster and faster · STOP stops' : 'Up goes · hold Shift: faster and faster · Space stops · keys 1 to 5 step out') : (touchUI() ? 'Thumb steers · BOOST drives fast · HOP hops · the arrows top left step out' : 'Arrows steer · Shift drives fast · Space hops · keys 1 to 5 step out'), 5200);
+      if (!c.rail && save.car !== c.id) { save.car = c.id; store(save); } // the last one driven (for the chooser's 6th choice: any vehicle, anywhere)
       if (!(save.drove || []).includes(c.id)) { save.drove = [...(save.drove || []), c.id]; store(save); setTimeout(() => { toast('A feather', 'First drive: ' + (c.name || c.id), 2400); feathers(true); }, 5400); }
     }
   }
@@ -227,17 +441,24 @@ async function boot() {
   function setRide(d, to = -1) {
     if (menu || inRoom) return;
     if (P.veh) { stepOut(); return; } // at the wheel: any choice steps out
-    const m = rideMax(); let r = to >= 0 ? to : rideNow() + d;
+    const m = rideMax(), shown = save.sky && rideNow() >= 3 ? 2 : rideNow(); let r = to >= 0 ? to : shown + d;
     if (to >= 0 && (to > m || (to > 0 && !save.got[RIDES[to].part]))) { toast(RIDES[to].name + '?', 'Not found yet', 1400); return; }
+    const flying = P.mode === 'fly' || P.mode === 'jet', aloft = flying && P.pos.y - Math.max(terrain(P.pos.x, P.pos.z), P.dry ? -1e9 : 0) > 12 * P.size;
+    if (r === 2 && save.got.boat && m >= 3 && (aloft || P.dry || (to === 2 && P.mode === 'boat'))) {
+      if (save.sky && flying) { showRide(); return; }
+      save.sky = 1; save.ride = m; store(save); applyParts(); skyT = 1.5; audio.chirp(); buzz(10);
+      toast('Boat', (P.pos.y > 12000 || P.dry ? 'Sails among the stars' : 'Sails through the sky') + ' · same keys as flying', 2400); return;
+    }
     if (to >= 0 && P.dry && to > 0 && to < 3) { toast(RIDES[to].name + '?', 'No sea here', 1400); return; }
-    if (to === rideNow()) { showRide(); return; }
+    if (to === shown) { showRide(); return; }
     while (r > 0 && r <= m && (!save.got[RIDES[r].part] || (P.dry && r < 3))) r += d;
+    if (r > m && d > 0 && carOk()) { summonCar(); return; } // past the last one: the vehicle it drove last
     if (r < 0 || r > m) return;
     if (r < 4 && (P.mode === 'fly' || P.mode === 'jet') && P.pos.y - terrain(P.pos.x, P.pos.z) > 12000) { toast(RIDES[r].name + '?', 'Too high: the jetpack only, up here', 1800); return; }
     // no wings any more would drop the duck out of the sky: not in mid-air
     if (r < 3 && (P.mode === 'fly' || P.mode === 'jet') && P.pos.y - Math.max(terrain(P.pos.x, P.pos.z), P.dry ? -1e9 : 0) > 12 * P.size) { toast(RIDES[r].name + '?', 'Land first', 1600); return; }
-    save.ride = r; store(save); applyParts(); audio.chirp(); buzz(10);
-    toast(RIDES[r].name, RIDES[r].tip + (touchUI() ? '' : ' · keys 1 to 5 change vehicle'), 2000);
+    save.ride = r; save.sky = 0; store(save); applyParts(); audio.chirp(); buzz(10);
+    toast(RIDES[r].name, RIDES[r].tip + (r === 2 && m >= 3 && !touchUI() ? ' · key 3 again: it flies' : touchUI() ? '' : ' · keys 1 to 5 change vehicle'), 2000);
   }
   $('rideL').onclick = () => setRide(-1); $('rideR').onclick = () => setRide(1);
   function give(id) {
@@ -254,7 +475,7 @@ async function boot() {
   }
 
   // ---- input
-  const input = createInput(canvas, { onGesture: () => { if (soundOn) audio.start(); }, onKey: (c) => { if (c === 'KeyM') toggleSound(); if (c === 'KeyH') hudStats = !hudStats; if (c === 'Escape') ui(true); if (c === 'KeyN') enterRoom(); if (c === 'KeyG') toggleSize(); if (c === 'KeyI') toggleInv(true); if (c === 'KeyF') fullScreen(); if (c.length === 6 && c.startsWith('Digit') && +c[5] >= 1 && +c[5] <= 5) setRide(0, +c[5] - 1); /* 1 to 5: the same on every keyboard. (Q and E were beside the steering keys, and Q is where A sits on a French keyboard: a slip changed vehicle in mid-flight) */  } });
+  const input = createInput(canvas, { onGesture: () => { if (soundOn) audio.start(); }, onKey: (c) => { if (c === 'KeyM') toggleSound(); if (c === 'KeyH') hudStats = !hudStats; if (c === 'Escape') ui(true); if (c === 'KeyN') enterRoom(); if (c === 'KeyG') toggleSize(); if (c === 'KeyI') toggleInv(true); if (c === 'KeyF') fullScreen(); if (c === 'KeyT') { ui(true); panel('tests', true); } if (c === 'Digit6') summonCar(); if (c.length === 6 && c.startsWith('Digit') && +c[5] >= 1 && +c[5] <= 5) setRide(0, +c[5] - 1); /* 1 to 5: the same on every keyboard. (Q and E were beside the steering keys, and Q is where A sits on a French keyboard: a slip changed vehicle in mid-flight) */  } });
   // the small button above BOOST is the second action (Space on a keyboard): JUMP on the ground, STOP in water and air
   const jumpBtn = $('jump'); let jumpShown = null;
   const jDown = (e) => { e.preventDefault(); input.setSecondButton(1); jumpBtn.classList.add('on'); try { jumpBtn.setPointerCapture(e.pointerId); } catch {} };
@@ -310,6 +531,15 @@ async function boot() {
   setTimeout(checkNew, 4000); setInterval(checkNew, 120000); document.addEventListener('visibilitychange', checkNew);
   if (typeof TALK === 'string' && TALK) $('talk').innerHTML = `<a href="${TALK}" target="_blank" rel="noopener">Talk to the agent</a> (private copy only)`;
   const panel = (id, on) => $(id).classList.toggle('on', on);
+  // music: the little tunes of each place (music.js), on by default; the choice is kept on this device
+  let musicOn = true; try { musicOn = localStorage.getItem('duckventure.music') !== '0'; } catch (e) { /* private mode */ }
+  const showMus = () => { $('musOn').className = musicOn ? 'on' : ''; $('musOff').className = musicOn ? '' : 'on'; };
+  const setMus = (on) => { musicOn = on; try { localStorage.setItem('duckventure.music', on ? '1' : '0'); } catch (e) { /* private mode */ } audio.setMusic(on); showMus(); };
+  $('musOn').onclick = () => setMus(true); $('musOff').onclick = () => setMus(false); audio.setMusic(musicOn); showMus();
+  let bedOn = true; try { bedOn = localStorage.getItem('duckventure.bed') !== '0'; } catch (e) { /* private mode */ }
+  const showBed = () => { $('bedOn').className = bedOn ? 'on' : ''; $('bedOff').className = bedOn ? '' : 'on'; };
+  const setBed = (on) => { bedOn = on; try { localStorage.setItem('duckventure.bed', on ? '1' : '0'); } catch (e) { /* private mode */ } audio.setAmbience(on); showBed(); };
+  $('bedOn').onclick = () => setBed(true); $('bedOff').onclick = () => setBed(false); audio.setAmbience(bedOn); showBed();
   $('optBtn').onclick = () => panel('opts', true); $('optClose').onclick = () => panel('opts', false);
   $('aboutBtn').onclick = () => panel('about', true); $('aboutClose').onclick = () => panel('about', false);
   $('gamesClose').onclick = () => panel('games', false);
@@ -371,7 +601,7 @@ async function boot() {
   const perf = { n: 0, sum: 0, max: 0, list: new Float32Array(4096) };
   let last = 0, time = 0, hudT = 0, expo = 0.62, stepPhase = 0;
   const arrow = $('arrow'), arrowD = $('arrowD'), goal = $('goal'), spd = $('spd'), stick = $('stick'), fpsEl = $('fps');
-  let goalText = '';
+  let goalText = '', gearText = '', rush = 0; const gearTip = $('gearTip');
 
   let paused = false;
   function loop(now) { requestAnimationFrame(loop); if (!paused) frame(now); }
@@ -396,9 +626,33 @@ async function boot() {
     if (!firstMove && I.go && !menu) { firstMove = true; $('toast').classList.remove('on'); }
     if (auto.on) input.update(dt);
     space.travel(P, WARP);
+    { const w = goWait; if (w && (++w.n > 240 || (w.n > 2 && w.f())) && goWait === w) goWait = null; } // (a test shortcut's second step; it may set a third)
     const away = !!space.world;
-    if (away !== wasAway) { wasAway = away; setGround(away ? space.world.ground : null); P.dry = away; P.grav = away ? space.world.g : 1; quest.away = away; rings.mesh.visible = !away; boat.group.visible = ramps.group.visible = false; life.group.visible = !away; spray.mesh.visible = !away; }
+    // (which world, not only whether there is one: from a world straight to another, by a test shortcut or between
+    // two near moons, the ground and the gravity must follow)
+    if ((space.world || null) !== wasAway) { wasAway = space.world || null; setGround(away ? space.world.ground : null); P.dry = away; P.grav = away ? space.world.g : 1; quest.away = away; rings.mesh.visible = !away; boat.group.visible = ramps.group.visible = false; life.group.visible = !away; spray.mesh.visible = !away; }
     carsNear(I);
+    // The pit: a duck on foot cannot climb its walls. With the Pressure gem in hand (it waits at the bottom, and
+    // comes to the duck), a column of bubbles carries a walker up and sets it down beside the mouth.
+    if (PIT && !away && P.mode === 'walk' && P.size < 1.5 && save.gems.pressure) {
+      const dx = deltaW(P.pos.x - PIT.x), dz = deltaW(P.pos.z - PIT.z), r = hypot(dx, dz);
+      if (!pitLift.on && r < PIT.r1 && P.pos.y < PIT.top - 10) { pitLift.wait += dt; if (pitLift.wait > 1.4) { pitLift.on = true; pitLift.said = false; } } else if (!pitLift.on) pitLift.wait = 0;
+      if (pitLift.on) {
+        const k = r > 0.5 ? 1 / r : 0, ox = k ? dx * k : 0, oz = k ? dz * k : -1; // outwards, from the middle
+        if (!pitLift.said) { pitLift.said = true; toast('Bubbles!', 'The gem lifts you out', 2600); }
+        P.grounded = false;
+        // (a walker's sideways speed is its feet's: the bubbles move the duck itself)
+        if (P.pos.y < PIT.top + 4) { P.vel.y = 26; const k2 = min(1, 2 * dt); P.pos.x -= ox * min(r, 3) * k2; P.pos.z -= oz * min(r, 3) * k2; } // up the middle of the shaft
+        else { P.vel.y = 0.4; P.pos.x += ox * 13 * dt; P.pos.z += oz * 13 * dt; }                                                             // then over the edge, level
+        pitLift.bub -= dt; if (pitLift.bub <= 0) { pitLift.bub = 0.07; life.burst(P.pos.x, P.pos.y - 0.6, P.pos.z, 5, 1.6, 0.14); }
+        if (r > PIT.r2 + 4 && P.pos.y > PIT.top - 2) { pitLift.on = false; pitLift.wait = 0; }
+      }
+    } else if (pitLift.on) { pitLift.on = false; pitLift.wait = 0; }
+    // the boat that sails in the sky: shown while the duck flies; coming down on the sea, it is the boat again
+    P.sky = !!P.skyBoat && (P.mode === 'fly' || P.mode === 'jet'); if (skyT > 0) skyT -= dt;
+    if (P.sky && !away && skyT <= 0 && P.size < 1.5 && P.pos.y < 1.6 && P.vel.y <= 0.5 && terrain(P.pos.x, P.pos.z) < -1.5) {
+      save.ride = 2; save.sky = 0; store(save); applyParts(); player.setMode('boat'); P.pos.y = max(P.pos.y, 0); P.pitch = 0; P.sky = false; audio.splash(0.6);
+    }
     player.update(dt, I);
     if (!away && (Math.abs(P.pos.x) >= HALFW || Math.abs(P.pos.z) >= HALFW) && (space.shift || P.pos.y < 9000)) {
       const dx = wrapW(P.pos.x) - P.pos.x, dz = wrapW(P.pos.z) - P.pos.z;
@@ -408,10 +662,10 @@ async function boot() {
     if (reactorItem && !reactorItem.named && space.places) { const w = space.places.find((p) => p.id === (space.reactorWorld || 'moon')); if (w) { reactorItem.hint = 'A reactor hums on ' + onName(w.name); reactorItem.named = true; } }
     if (reactorItem && !reactorItem.got && !reactorItem.pulled && space.spots && space.spots.reactor) { reactorItem.pos.copy(space.spots.reactor); if (away) reactorItem.pos.y += 5; }
     if (starItem && space.goalWorld && !starItem.onWorld) { starItem.onWorld = true; starItem.r = 25; starItem.mag = 90; const w = (space.places || []).find((p) => p.id === space.goalWorld); starItem.hint = 'A star waits on ' + (w ? onName(w.name) : 'another world'); }
-    const sail = P.mode === 'boat';
-    if (P.mode !== modeWas) { // the boat is the duck's while it rides; left, it stays moored where it was
-      if (sail) boat.ride(true); else if (modeWas === 'boat') { boat.ride(false); boat.moor(P.pos.x, P.pos.z); }
-      modeWas = P.mode;
+    const sail = P.mode === 'boat' || P.sky;
+    if (P.mode !== modeWas || sail !== sailWas) { // the boat is the duck's while it rides; left on the water, it stays moored where it was
+      if (sail && !sailWas) boat.ride(true); else if (!sail && sailWas) { boat.ride(false); if (modeWas === 'boat') boat.moor(P.pos.x, P.pos.z); else boat.moor(null); }
+      modeWas = P.mode; sailWas = sail;
     }
     if (boatItem && !boatItem.got && boat.chainTop.y > -100) { boatItem.pos.x = boat.chainTop.x; boatItem.pos.z = boat.chainTop.z; } // the find is the chain itself
     duck.animate({ onStep, mode: sail ? 'walk' : P.mode === 'climb' ? 'swim' : P.mode, size: P.size, grounded: P.grounded, gait: sail ? 0 : clamp(hypot(P.vel.x, P.vel.z) / P.top, 0, 1), dist: hypot(P.vel.x, P.vel.z) * dt / (5 * P.size), speed: P.speed / 4 / Math.pow(P.size, 0.36), moving: P.moving, boost: P.boost, turn: P.turn, climb: P.climb, dt });
@@ -442,16 +696,29 @@ async function boot() {
     env.space = sstep(9000, 30000, env.alt); G.uSpace.value = env.space;
     G.uCurve.value = 1 / (2 * 600000) * sstep(1500, 12000, env.alt); // the horizon starts to curve high up
     sky.update(dt, camera, P, env); if (!away) land.update(dt, camera, P, env); space.update(dt, camera, P, env);
-    { const cover = space.U && space.U.uSp ? space.U.uSp.value.x : 0, seen = cover < 0.999 && !away; sea.group.visible = seen; land.group.visible = seen; }
+    { const low = !away && env.alt < 6000; if (low && space.U && space.U.uSp && space.U.uSp.value.x > 0) space.U.uSp.value.set(0, 0, 0, 0);
+      const cover = space.U && space.U.uSp && !low ? space.U.uSp.value.x : 0, seen = cover < 0.999 && !away; sea.group.visible = seen; land.group.visible = seen; }
     const qs = quest.update(dt, P, camera, (it) => give(it.id));
+    ducklings.update(dt, P, env, camera, away);
+    gems.update(dt, camera, P, away); storm.update(dt, camera, P, away); miles(dt); if (!menu) save.secs = (save.secs || 0) + dt;
+    // the Time gem: one full lap on the Cheese Moon's train (it goes faster and faster while the boost is held)
+    if (P.mode === 'drive' && P.veh && P.veh.rail) {
+      if (lap.car !== P.veh) { lap.car = P.veh; lap.d = 0; lap.said = 0; }
+      lap.d += (P.drv || 0) * dt; // (the distance really covered: v.s wraps round the moon)
+      const done = Math.abs(lap.d) / P.veh.rail.length; lap.pct = min(100, Math.floor(done * 100));
+      if (!save.gems.time) { if (done >= 1) gems.give('time'); else if (done > 0.5 && !lap.said) { lap.said = 1; toast('Half a lap', 'Keep going: something waits at the end', 2600); } }
+    } else if (lap.car) { lap.car = null; lap.pct = -1; }
     if (!homeSet && perf.n > 3) settleHome();
-    if (!away) { rings.update(dt, P, camera, qs.goal); spray.update(dt, P); boat.update(dt, P, env, time); ramps.update(dt, camera, P, env); }
+    if (!away) { rings.update(dt, P, camera, qs.goal); spray.update(dt, P); ramps.update(dt, camera, P, env); }
+    if (!away || P.sky) boat.update(dt, P, env, time); else boat.group.visible = false; // (the boat sails among the stars too)
 
     // post: exposure by depth, speed blur towards where we are heading, a flash on big moments
     const ek = clamp((-camera.position.y - 8) / 26, 0, 1);
-    expo = damp(expo, under ? 0.62 * (0.6 + 0.4 * ek) : 0.36, 3, dt);
+    expo = damp(expo, under ? 0.62 * (0.6 + 0.4 * ek) * (1 - 0.55 * pitDark(camera.position.x, camera.position.y, camera.position.z)) : 0.36, 3, dt); // (darker down in the pit)
     const sf = sstep(0.25, 1, P.speed / P.top);
     gl.fx.exposure = expo; gl.fx.blur = (0.018 * sf + 0.034 * P.boost * sf) * (P.mode === 'walk' ? 0 : 1);
+    const rushT = menu || P.mode === 'walk' ? 0 : sf * P.boost * (P.mode === 'drive' ? 0.45 : 0.55) + 0.3 * max(0, P.gear - 1) * sf + (P.mode === 'drive' && P.veh && P.veh.rail ? 0.9 * min(1, P.speed / 400) : 0);
+    rush = damp(rush, rushT, rushT > rush ? 5 : 2.5, dt); gl.fx.rush = rush; gl.fx.blur += 0.012 * max(0, P.gear - 1) * sf;
     v3.copy(P.pos).addScaledVector(P.fwd, 60).project(camera);
     gl.fx.blurX = clamp(v3.x * 0.5 + 0.5, 0.25, 0.75); gl.fx.blurY = clamp(v3.y * 0.5 + 0.5, 0.25, 0.75);
     flash.v = damp(flash.v, 0, 6, dt); gl.fx.flash = flash.v * flash.v * 0.6;
@@ -467,10 +734,14 @@ async function boot() {
       hudT = 0;
       const g = qs.goal;
       const tip = g && g.far && P.mode !== 'jet' && P.mode !== 'drive' && P.pos.y < 12000 && !away ? (touchUI() ? ' · hold BOOST and climb' : ' · hold Shift and climb')
-        : g && g.far && P.mode === 'jet' && P.pos.y > 30000 && qs.dist > 60000 && P.gear < P.gearMax ? (touchUI() ? ' · tap BOOST again: gear ' : ' · tap Shift again: gear ') + (P.gear + 1)
         : g && g.id === 'home' && (P.mode === 'fly' || P.mode === 'jet') && qs.dist < 4000 ? (touchUI() ? ' · STOP close to the ground to land' : ' · Space close to the ground to land') : '';
       const t = g ? `${g.hint}${tip} · <b>${qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000).toLocaleString('en-US') + ' km'}</b>` : P.size > 1.5 ? 'You found everything · <b>giant</b>' : 'You found everything · <b>tiny</b>';
       if (t !== goalText) { goalText = t; goal.innerHTML = t; }
+      const gearOk = !menu && P.mode === 'jet' && P.pos.y > 12000;
+      const onRail = !menu && P.mode === 'drive' && P.veh && P.veh.rail;
+      const inPit = !menu && !away && PIT && P.pos.y < PIT.top - 5 && hypot(deltaW(P.pos.x - PIT.x), deltaW(P.pos.z - PIT.z)) < PIT.r2; // (1,025 kg/m3 of sea water, 9.81 m/s2, plus the air above)
+      const gt = inPit ? `Depth <b>${round(-P.pos.y)} m</b> · pressure <b>${((101325 + 1025 * 9.81 * -P.pos.y) / 1e6).toFixed(2)} MPa</b>` : onRail ? (save.gems.time ? '' : `Lap <b>${max(lap.pct, 0)} %</b> · ${touchUI() ? 'hold BOOST' : 'hold Shift'}: faster and faster`) : !gearOk ? '' : P.gear < P.gearMax ? `Gear <b>${P.gear}</b> of ${P.gearMax} · ${touchUI() ? 'tap BOOST again' : 'tap Shift again'}: <b>3 times faster</b>` : `Gear <b>${P.gear}</b> of ${P.gearMax} · top gear`;
+      if (gt !== gearText) { gearText = gt; if (gt) gearTip.innerHTML = gt; gearTip.classList.toggle('on', !!gt); }
       spd.innerHTML = (P.speed > 2778 ? `<b>${(P.speed / 1000).toFixed(P.speed < 99500 ? 1 : 0)}</b> km/s` : `<b>${round(P.speed * 3.6)}</b> km/h`) + (P.gear > 1 ? ` &nbsp;gear <b>${P.gear}</b>` : '') + (rings.total ? ` &nbsp;<b>${rings.total}</b> ring${rings.total > 1 ? 's' : ''}` : '') + (featherN ? ` &nbsp;<b>${featherN}</b> feather${featherN > 1 ? 's' : ''}` : '');
       if (hudStats) fpsEl.textContent = `${(1000 / (perf.sum / max(perf.n, 1))).toFixed(0)} fps  worst ${perf.max.toFixed(0)} ms\n${gl.st.W}x${gl.st.H} det ${gl.st.det.toFixed(2)}  ${renderer.info.render.calls} calls ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris\n${P.mode} ${P.pos.x.toFixed(0)},${P.pos.y.toFixed(0)},${P.pos.z.toFixed(0)}`;
       if (hudStats && perf.n > 600) { perf.n = 0; perf.sum = 0; perf.max = 0; }
@@ -513,6 +784,20 @@ async function boot() {
         if (!e.on) { e.style.opacity = 1; e.on = true; }
       }
     }
+    { // the Distance gem's compass: a small arrow to the nearest gem not found yet
+      const e = gemAim, t = save.gems.distance && !menu ? gems.nearest(P, away) : null;
+      if (!t) { if (e.on) { e.style.opacity = 0; e.on = false; } }
+      else {
+        const behind = aim(t.pos, e), nx = aimX, ny = aimY;
+        const on = !behind && Math.abs(nx) < 0.86 && Math.abs(ny) < 0.8, m = max(Math.abs(nx) / 0.86, Math.abs(ny) / 0.62, 1e-3), ex = on ? nx : nx / m, ey = on ? ny : ny / m;
+        const px = (ex * 0.5 + 0.5) * innerWidth, py = (-ey * 0.5 + 0.5) * innerHeight, d = t.dist;
+        e.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px)`; e.firstChild.style.transform = `rotate(${(on ? PI : atan2(nx, ny)).toFixed(3)}rad)`;
+        const txt = `${t.item.def.name} gem · ${d < 1000 ? round(d) + ' m' : d < 99500 ? (d / 1000).toFixed(1) + ' km' : round(d / 1000).toLocaleString('en-US') + ' km'}`, left = px > innerWidth * 0.6;
+        if (e.txt !== txt) { e.txt = txt; e.lastChild.textContent = txt; e.firstChild.style.borderBottomColor = t.item.def.css; }
+        if (e.left !== left) { e.left = left; e.classList.toggle('l', left); }
+        if (!e.on) { e.style.opacity = 1; e.on = true; }
+      }
+    }
     // (at the wheel it hops, like the boat; on the train it stops it)
     const jl = P.mode === 'walk' ? 'Jump' : P.mode === 'boat' || (P.mode === 'drive' && P.veh && !P.veh.rail) ? 'Hop' : 'Stop';
     if (jl !== jumpShown) { jumpShown = jl; jumpBtn.textContent = jl; }
@@ -524,11 +809,12 @@ async function boot() {
   const IDLE = { x: 0, y: 0, go: 0, boost: 0 };
 
   function start(st) {
+    mile.i = 0;
     // 'boat' starts aboard, between the first swim and the wings; the later starts own the boat too
     const order = ['sea', 'swim', 'boat', 'sky', 'jet', 'space', 'giant'], k = order.indexOf(st); if (k < 0) return;
     save.got = {}; save.small = 0; delete save.ride; ['palms', 'boat', 'wings', 'jet', 'giant'].forEach((id, i) => { if (k > i && !(st === 'space' && id === 'giant')) save.got[id] = 1; });
     if (st === 'space') delete save.got.giant;
-    applyParts(true); quest.load(save.got); moorBoat(); modeWas = null;
+    applyParts(true); quest.load(save.got); moorBoat(); modeWas = null; sailWas = false;
     const isl = quest.spots.jet, w = quest.spots.wings;
     if (st === 'sea') { player.place(0, 0); player.setMode('walk'); }
     else if (st === 'swim') { player.place(0, 0, -20); player.setMode('swim'); }
@@ -593,7 +879,7 @@ async function boot() {
   slots.render();
   if (saves.hasProgress(save)) $('go').textContent = 'Resume';
   // debug and test hooks
-  window.DV = { P, player, gl, Q, camera, scene, duck, quest, rings, spray, boat, ramps, toggleSize, TO, get wraps() { return wraps; }, get warps() { return warps; }, sea, life, sky, land, space, env, audio, auto, perf, give, save, slots, snap, renderer, enterRoom, exitRoom, ui, G, terrain, saves,
+  window.DV = { P, player, gl, Q, camera, scene, duck, quest, rings, spray, boat, ramps, gems, ducklings, lap, storm, pitLift, PIT, go, summonCar, toggleSize, TO, get wraps() { return wraps; }, get warps() { return warps; }, sea, life, sky, land, space, env, audio, auto, perf, give, save, slots, snap, renderer, enterRoom, exitRoom, ui, G, terrain, saves,
     reset() { store({}); location.reload(); }, start, pilot: params.has('pilot'),
     pause(v) { paused = v; }, step(dt) { window.__fixedDt = dt; frame(performance.now()); }, input,
     perfReset() { perf.n = 0; perf.sum = 0; perf.max = 0; },
@@ -618,6 +904,7 @@ async function boot() {
   setTimeout(() => Q.keep('load', ''), 15e3);
   body.className = 'm' + (body.classList.contains('t') ? ' t' : '');
   if (params.has('start')) start(params.get('start'));
+  if (params.has('goto')) setTimeout(() => go(params.get('goto')), 600); // ?goto=pit, ramp, storm, summit, far, home, space, a world's or a vehicle's id, star, reactor, volcano, hole
   if (params.has('at')) { // ?at=x,z[,height above the ground]: put the duck there (looks and tests far from home)
     const [ax, az, ah] = params.get('at').split(',').map(Number);
     if (ah > 0) { player.place(ax, az, Math.max(terrain(ax, az), 0) + ah); player.setMode(P.can.fly ? 'fly' : 'swim'); P.vel.set(0, 0, 0); } else { player.place(ax, az); player.setMode('walk'); P.grounded = true; }

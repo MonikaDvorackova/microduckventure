@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { G } from '../../core/shaderlib.js';
 import { makeNoiseTextures, WORLD } from '../terrain.js';
-import { lattice } from './surface.js';
+import { lattice, volcano } from './surface.js';
 
 export const OUT = /* glsl */`layout(location = 0) out highp vec4 fragColor;`;
 export const KM = 1000;
@@ -53,7 +53,15 @@ export function layout() {
     W('bonbon', 'Bonbon', at(30000, 22000, -25000), 200 * KM, 0.45,
       { tint: [0.78, 0.27, 0.44, 0], tint2: [0.80, 0.72, 0.64], cap: [0.40, 0.72, 0.60, 0.8], air: [1, 0.6, 0.8, 0.45], bands: [1, 17, 0.25, 0.2], floor: [0.9, 0.85, 0.8], stoneTint: [0.95, 0.8, 0.3] }, { seed: 7, dens1: 110, dens2: 100, q0: 0.14, q1: 0.24 }),
   ];
-  return { sunAz, a, p, at, moon, ring, goal, moon2, giant, worlds };
+  // a volcano on Ember, 12 km from the point that faces home: 1.8 km high, 12 km across, a bowl 3 km across and
+  // 600 m deep in its top, a lake of lava 1.4 km across at the bottom
+  { const E = worlds.find((w) => w.id === 'ember'), nh = E.c.clone().multiplyScalar(-1).normalize(), e1 = new THREE.Vector3().crossVectors(nh, up).normalize();
+    E.lat.volc = volcano(E.r, nh.clone().multiplyScalar(Math.cos(0.08)).addScaledVector(e1, Math.sin(0.08)).normalize(), { h: 1800, foot: 6000, bowl: 2000, bottom: 1100, lake: 120 }); }
+  // a black hole, far out and high up: rs = the radius of its shadow, n = the axis of its disc of fire (seen
+  // from home the disc is tilted, nearly on its edge), r0..r1 = the disc, in radii of the shadow
+  const hc = at(-20000, 38000, 26000), hh = hc.clone().multiplyScalar(-1).normalize();
+  const hole = { c: hc, rs: 300 * KM, n: new THREE.Vector3().crossVectors(hh, p).normalize().addScaledVector(hh, 0.27).normalize(), r0: 1.6, r1: 5 };
+  return { sunAz, a, p, at, moon, ring, goal, moon2, giant, worlds, hole };
 }
 
 // ---------------------------------------------------------------- noise

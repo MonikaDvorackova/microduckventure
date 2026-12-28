@@ -23,7 +23,7 @@ float ringDensity(float r) {
   return d;
 }`;
 
-const VERT = /* glsl */`
+export const BODY_VERT = /* glsl */`
 ${GLSL_COMMON}${SPACE_GLSL}
 uniform vec4 uBody;     // centre as seen from the camera, radius
 uniform mat3 uAxes;     // the hull's half extents along three axes
@@ -36,6 +36,8 @@ void main() {
   c.z = min(c.z, c.w * .999999);   // the pixels write their own depth: the hull must only not be clipped
   gl_Position = c;
 }`;
+
+const VERT = BODY_VERT;
 
 const SURFACE = /* glsl */`
 vec3 hh3(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
@@ -85,6 +87,11 @@ uniform vec4 uFloor;    // rgb = what the floor of a hollow does to the ground's
 uniform vec4 uCars[4];  // vehicles standing on the ground (vehicles.js): centre in the game's coordinates, radius of the shadow
 uniform vec4 uLamp;     // the nearest vehicle's headlamps: where, how strong
 uniform vec3 uLampDir;
+// a volcano (surface.js; uVol.y = 0: none): x = its foot's radius, y = the mound ball's radius, z = the lake's
+// level above the ground, w = the bowl ball's radius; its axis and a direction across it; the two balls' centres
+// from the world's centre, each as a multiple of 64 m and the rest
+uniform vec4 uVol;
+uniform vec3 uVolM, uVolE, uMndH, uMndL, uCrtH, uCrtL;
 void main() {
   vec3 rd = normalize(vRay), oc = -uBody.xyz;
   float b = dot(oc, rd), r = uBody.w, dc = length(oc);
@@ -96,15 +103,40 @@ void main() {
   vec3 rdu = qrot(fq, rd), sunU = qrot(fq, uSun);
   float pix = 2. / (projectionMatrix[1][1] * uRes.y), pr = r / (dc * pix);   // a pixel as an angle; the ball's radius in pixels
   vec3 col = vec3(0.), em = vec3(0.); float al = 0., t = dc;
-  if (inside || (cov > 0. && b < 0.)) {
+  // the volcano: where the ray meets its mound, the bowl in its top, or the lake of lava in the bowl
+  float tv = -1., lava = 0.; vec3 nv = vec3(0.); bool bowl = false;
+  if (uVol.y > 0. && !inside) {
+    vec3 dm = (uPh - uMndH) + (uPl - uMndL);
+    float bm = dot(dm, rdu), hm = bm * bm - dot(dm, dm) + uVol.y * uVol.y;
+    if (hm > 0.) {
+      float sq = sqrt(hm), ta = max(-bm - sq, 0.), tb = -bm + sq;
+      if (tb > 0.) {
+        vec3 dk2 = (uPh - uCrtH) + (uPl - uCrtL);
+        float bc = dot(dk2, rdu), hc = bc * bc - dot(dk2, dk2) + uVol.w * uVol.w, ca = 1e30, cb = -1e30;
+        if (hc > 0.) { float sc = sqrt(hc); ca = -bc - sc; cb = -bc + sc; }
+        if (ta > ca && ta < cb) {
+          // in through the mouth of the bowl: on to its wall, unless the ray leaves the mound first
+          if (cb < tb) {
+            tv = cb; nv = -(dk2 + rdu * cb) / uVol.w; bowl = true;
+            float a2 = uAlt - uVol.z, c2 = a2 * (2. * (r + uVol.z) + a2);
+            if (a2 > 0. && b < 0. && b * b > c2) { float tl = c2 / (-b + sqrt(b * b - c2)); if (tl < tv && tl > ca) { tv = tl; lava = 1.; } }
+          }
+        } else { tv = ta; nv = (dm + rdu * ta) / uVol.y; }
+      }
+    }
+  }
+  if (inside || (cov > 0. && b < 0.) || tv >= 0.) {
     // where the ray meets the ball. uAlt is the camera's height above it, worked out in double precision: with
     // it the distance stays exact when the camera stands 2 m above a ball 16 km across
     float c0 = uAlt * (2. * r + uAlt);
     t = inside ? 0. : c0 / max(-b + sqrt(max(b * b - c0, 0.)), 1e-6);
+    bool onV = tv >= 0. && (cov <= 0. || b >= 0. || tv < t);
+    if (onV) t = tv;
     vec3 n = normalize(uPh + (uPl + rdu * t)), n0 = n, nrm = n;
-    float sh = 1., zf = 0., rim = 0.; al = cov;
+    float sh = 1., zf = 0., rim = 0.; al = onV ? 1. : cov;
+    if (onV && lava < .5) nrm = nv;
     // the hollows (surface.js): the ray goes on through the mouth of one to its wall
-    for (int l = 0; l < 2; l++) {
+    for (int l = onV ? 2 : 0; l < 2; l++) {
       vec4 P = l == 0 ? uCrA : uCrB;
       if (!inside && P.w * 1.11 * r / P.x < 1.5 * max(t, 1.) * pix) continue;   // all too small to see from here
       vec3 m; vec2 aq;
@@ -165,6 +197,36 @@ void main() {
       float v1 = tri(uMap, n * 1.7 + .61, w).a, v2 = tri(uMap, n * 6.3 + .2, w).g;
       em = uGlow.rgb * uGlow.w * (1.7 * ss(.035, 0., abs(v1 - .5)) * ss(.3, .6, v2) + .9 * ss(.02, 0., abs(v2 - .5)) * k1 + 1.3 * ss(.76, .9, zf) * fine * fine);
     }
+    vec3 lit = vec3(0.);   // the lake's light on the bowl's wall
+    if (uVol.y > 0.) {
+      // lava: thin streams down the volcano's flanks and out over the plain, the lake's light on the bowl's wall,
+      // and the lake: plates of dark crust that drift, bright between them. The place is counted from a point of
+      // the volcano's axis (the bowl ball's centre), in metres: exact under the duck's feet.
+      vec3 pv = ((uPh - uCrtH) + (uPl - uCrtL)) + rdu * t;
+      vec2 p2 = vec2(dot(pv, uVolE), dot(pv, cross(uVolM, uVolE)));
+      float ra = length(p2);                                                 // metres from the axis
+      if (ra < 3.2 * uVol.x) {
+        vec4 s1 = texture(uMap, vec2(atan(p2.y, p2.x) / TAU * 16., ra * .00011));
+        float afar = ss(1500., 30000., t), line = ss(.05, 0., abs(s1.g - .5)) * ss(.2, .55, s1.a) * ss(60., 400., ra);
+        em += uGlow.rgb * (2.4 * line * ss(3.2 * uVol.x, .8 * uVol.x, ra) * (onV ? 1.5 : 1.) * (1. + 2. * afar)
+                           + .9 * afar * exp(-ra * ra / (uVol.x * uVol.x * .35)));
+        if (onV && bowl) {
+          if (lava > .5) {
+            vec2 fl = p2 * (1. / 520.) + vec2(uTime * .0035, 0.);
+            float cr1 = texture(uMap, fl).b * .65 + texture(uMap, p2 * (1. / 110.) + .3).g * .35;
+            float crust = max(ss(.33, .47, cr1), ss(46., 24., ra));              // a dry island in the middle
+            float hot = .55 + .6 * texture(uMap, p2 * (1. / 37.) + vec2(0., uTime * .01)).a;
+            alb = vec3(.07, .055, .05) * (.45 + .8 * crust) * (.7 + .6 * dt.b);
+            em = uGlow.rgb * (1.9 * (1. - crust) * hot + .10 * crust * (1. - ss(46., 24., ra)));
+            lit = uGlow.rgb * .25;
+          } else {
+            float wg = ss(380., 0., length(uPh + (uPl + rdu * t)) - r - uVol.z);   // near the lake
+            lit = uGlow.rgb * (1.5 * wg * wg + .12);
+            em = uGlow.rgb * (1.3 * line * wg);
+          }
+        }
+      }
+    }
     // the sun is cut off by the ground's own horizon: no light creeps past the edge of the day side
     sh *= ss(-.04, .10, dot(n0, sunU));
     // the duck's shadow on the ground (a soft round one: the duck is small, the sun is far), and the dark under it
@@ -179,7 +241,7 @@ void main() {
     }
     float dn = .5 - .5 * N.y;     // the Earth is always straight down, in the universe's axes
     vec3 E = SUNC * 2.4;
-    col = alb * (E * max(dot(N, sunU), 0.) * sh + SHINE * (1.5 * uShineK * uShineK * dn * sqrt(dn)) + vec3(.016, .019, .028) + NIGHT * (1. - uShineK * uShineK) + uGlow.rgb * (uGlow.w * .05)) * under;
+    col = alb * (E * max(dot(N, sunU), 0.) * sh + SHINE * (1.5 * uShineK * uShineK * dn * sqrt(dn)) + vec3(.016, .019, .028) + NIGHT * (1. - uShineK * uShineK) + uGlow.rgb * (uGlow.w * .05) + lit) * under;
     col += E * uLook.z * sh * pow(max(dot(N, normalize(sunU - rdu)), 0.), 48.) + em;
     col += uAir.rgb * (uAir.w * .8 * pow(1. - max(dot(n, -rdu), 0.), 3.) * ss(-.2, .5, dot(n0, sunU)));
     if (uLamp.w > 0.) {   // a pool of light on the ground ahead of a vehicle
@@ -338,6 +400,15 @@ export function createBodies({ Q }, U, L) {
   // each body keeps its centre in the universe; uBody is that centre as seen from the camera, set every frame
   const seen = (c, r, more) => { const u = { value: new THREE.Vector4(0, 0, 0, r) }; items.push({ c, u, r, mesh: null, ...more }); return u; };
   const RE = 600 * KM;   // the Earth's radius (main.js bends its world as a ball of 600 km)
+  // a world's volcano as its shader wants it (zeros: none)
+  const volcU = (V, r) => {
+    const m = new THREE.Vector3(1, 0, 0), e = new THREE.Vector3(0, 1, 0), hl = [0, 0].map(() => [new THREE.Vector3(), new THREE.Vector3()]), u = new THREE.Vector4();
+    if (V) {
+      m.set(V.mx, V.my, V.mz); e.crossVectors(m, new THREE.Vector3(0.3, 0.2, 0.93)).normalize(); u.set(V.foot, V.Rm, V.lake - r, V.Rc);
+      [V.Dm, V.Dc].forEach((D, i) => { const c = m.clone().multiplyScalar(D), h = hl[i][0].set(Math.round(c.x / 64) * 64, Math.round(c.y / 64) * 64, Math.round(c.z / 64) * 64); hl[i][1].copy(c).sub(h); });
+    }
+    return { uVol: { value: u }, uVolM: { value: m }, uVolE: { value: e }, uMndH: { value: hl[0][0] }, uMndL: { value: hl[0][1] }, uCrtH: { value: hl[1][0] }, uCrtL: { value: hl[1][1] } };
+  };
   const world = (wd) => {
     const k = wd.look, v4 = (a, w) => new THREE.Vector4(a ? a[0] : 0, a ? a[1] : 0, a ? a[2] : 0, a && a.length > 3 ? a[3] : w), Lt = wd.lat;
     const uAlt = { value: 1e6 }, uPh = { value: new THREE.Vector3() }, uPl = { value: new THREE.Vector3() };
@@ -346,7 +417,7 @@ export function createBodies({ Q }, U, L) {
       uShineK: { value: RE / (RE + Math.max(wd.c.y, 0)) },
       uTint: { value: v4(k.tint, 0) }, uTint2: { value: v4(k.tint2, 0) }, uCap: { value: v4(k.cap || [0, 0, 0, 2], 2) }, uGlow: { value: v4(k.glow, 0) },
       uAir: { value: v4(k.air, 0) }, uLook: { value: v4(k.bands || [0, 0, 0, 1], 1) }, uFloor: { value: v4(k.floor || [0.75, 0.75, 0.75], 0) },
-      uCrA: { value: new THREE.Vector4(...Lt.A) }, uCrB: { value: new THREE.Vector4(...Lt.B) }, uCrQ: { value: new THREE.Vector4(...Lt.Q) }, uSeed: { value: Lt.seed } } }), -21);
+      uCrA: { value: new THREE.Vector4(...Lt.A) }, uCrB: { value: new THREE.Vector4(...Lt.B) }, uCrQ: { value: new THREE.Vector4(...Lt.Q) }, uSeed: { value: Lt.seed }, ...volcU(Lt.volc, wd.r) } }), -21);
     items[items.length - 1].mesh = m;
   };
   // the giant's hull: a box around its rings, flat along its axis (its axes are set in update: they turn with the frame)

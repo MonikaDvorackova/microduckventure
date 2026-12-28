@@ -137,6 +137,8 @@ const F_POST = HEAD + /* glsl */`
 uniform sampler2D tS, tR, tB;
 uniform vec4 uFx;      // exposure, rays on, speed blur amount, flash
 uniform vec4 uFx2;     // blur centre xy, bloom strength, vignette
+uniform vec3 uRush;    // speed lines: strength, time, the picture's width over its height
+float h11(float n) { return fract(sin(n * 127.1) * 43758.5453); }
 uniform vec3 uTint;
 uniform float uLift;  // the deep sea's warm blacks (0 above the water and in space)
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
@@ -156,6 +158,24 @@ void main() {
   vec3 bl = texture(tB, uv).rgb;
   c = mix(c, bl, .06 * uFx2.z) + bl * .03 * uFx2.z;
   c = c * uFx.x * uTint + uFx.w;
+  if (uRush.x > .01) {
+    // speed lines: thin bright strokes that run out from where we are heading, more of them, longer and nearer the
+    // middle as the speed and the gear go up
+    vec2 p = (uv - uFx2.xy) * vec2(uRush.z, 1.);
+    float r = length(p), a = atan(p.y, p.x) / 6.2831853 + .5, k = min(uRush.x, 1.6), s = 0.;
+    for (int i = 0; i < 2; i++) {
+      float n = i == 0 ? 64. : 117., q = a * n, id = floor(q), f = fract(q) - .5;
+      float h = h11(id * 1.7 + float(i) * 7.), h2 = h11(id * 3.1 + 2.), h3 = h11(id * 5.3 + 9.);
+      // each stroke flies outwards from the middle and fades (no flicker: it moves)
+      float ph = fract(uRush.y * mix(1.1, 2.4, h) * (.7 + .5 * k) + h2 * 7.);
+      float on = step(h3, .16 + .3 * min(k, 1.3));
+      float head = mix(.16, 1.25, ph), tail = head - (.1 + .34 * k) * (.5 + ph);
+      float len = smoothstep(tail, mix(tail, head, .7), r) * (1. - smoothstep(head, head + .03, r));
+      float w = 1. - smoothstep(0., mix(.05, .15, h2), abs(f));
+      s += on * len * w * sin(3.14159 * ph) * (i == 0 ? 1. : .6);
+    }
+    c += vec3(.9, .96, 1.) * s * (.26 + .3 * min(k, 1.5));
+  }
   vec2 q = uv - .5;
   c *= 1. - dot(q, q) * uFx2.w;
   c = tmap(c);
@@ -210,7 +230,7 @@ export function createGL(canvas, Q) {
   const mDown0 = mat(F_DOWN0, { t: { value: null }, e: { value: new THREE.Vector2() } });
   const mDown = mat(F_DOWN, { t: { value: null }, e: { value: new THREE.Vector2() } });
   const mUp = mat(F_DOWN, { t: { value: null }, e: { value: new THREE.Vector2() } }, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, transparent: true });
-  const mPost = mat(F_POST, { tS: { value: null }, tR: { value: null }, tB: { value: null }, uFx: { value: new THREE.Vector4(0.62, 1, 0, 0) }, uFx2: { value: new THREE.Vector4(0.5, 0.5, 1, 0.55) }, uLift: { value: 1 }, uTint: { value: new THREE.Vector3(1, 1, 1) } });
+  const mPost = mat(F_POST, { tS: { value: null }, tR: { value: null }, tB: { value: null }, uFx: { value: new THREE.Vector4(0.62, 1, 0, 0) }, uFx2: { value: new THREE.Vector4(0.5, 0.5, 1, 0.55) }, uRush: { value: new THREE.Vector3(0, 0, 1) }, uLift: { value: 1 }, uTint: { value: new THREE.Vector3(1, 1, 1) } });
 
   function resize() {
     const dpr = min(devicePixelRatio || 1, 3);
@@ -256,7 +276,7 @@ export function createGL(canvas, Q) {
     G.uDet.value = st.det;
   }
 
-  const fx = { exposure: 0.62, rays: 1, raysAmt: 0.54, blur: 0, blurX: 0.5, blurY: 0.5, flash: 0, bloom: 1, vignette: 0.55, tint: mPost.uniforms.uTint.value, lift: mPost.uniforms.uLift };
+  const fx = { exposure: 0.62, rays: 1, raysAmt: 0.54, blur: 0, blurX: 0.5, blurY: 0.5, rush: 0, flash: 0, bloom: 1, vignette: 0.55, tint: mPost.uniforms.uTint.value, lift: mPost.uniforms.uLift };
   const v3 = new THREE.Vector3();
 
   // one frame: water texture, the scene into the HDR target, then the post chain to the canvas
@@ -292,6 +312,7 @@ export function createGL(canvas, Q) {
     p.tS.value = sceneRT.texture; p.tR.value = raysRT.texture; p.tB.value = bloom[0].texture;
     p.uFx.value.set(fx.exposure, under ? 1 : 0, fx.blur, fx.flash);
     p.uFx2.value.set(fx.blurX, fx.blurY, fx.bloom, fx.vignette);
+    p.uRush.value.set(fx.rush, (performance.now() * 0.001) % 600, st.W / max(st.H, 1));
     pass(mPost, null);
   }
   // a plain pass-through frame for a scene that draws straight to the canvas (the petting room)

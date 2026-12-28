@@ -272,5 +272,8 @@ export function createRamps({ scene, Q, P, clear = [], on = {} }) {
     for (const s of swells) { if (s.h <= 0) continue; iW.setXYZW(n, s.x + s.dx * s.a, s.z + s.dz * s.a, s.dx, s.dz); iH.setX(n++, s.h); }
     gS.instanceCount = n; if (!n) mS.visible = false; iW.needsUpdate = iH.needsUpdate = true;
   }
-  return { group, update, ride, swellAt, ramps, swells, st, stats: () => stats, SIZE: { L, W, LIP }, get clock() { return clock; } };
+  // the ramp nearest a place (for what the game hangs over one): the slots are laid as if the boat were there; the
+  // next frame lays them round the boat again
+  function near(x, z) { lay(x, z); let best = null, bd = 1e30; for (const r of ramps) if (r.on) { const d = hypot(r.x - x, r.z - z); if (d < bd) { bd = d; best = r; } } return best ? { x: best.x, z: best.z, dx: best.dx, dz: best.dz, d: bd } : null; }
+  return { group, update, ride, swellAt, near, ramps, swells, st, stats: () => stats, SIZE: { L, W, LIP }, get clock() { return clock; } };
 }

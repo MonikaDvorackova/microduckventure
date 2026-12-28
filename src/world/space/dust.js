@@ -56,9 +56,10 @@ export function createDust({ Q }, U) {
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 26;
   const md = (x, b) => { x /= b; return x - Math.floor(x); };
   // p: the camera in the universe (so that the specks stay put when the game moves its coordinates)
-  function update(p, speed, amount, heat) {
+  // hold: how long the eye keeps a speck (the streak's length in seconds); 0.03 in first gear
+  function update(p, speed, amount, heat, hold = 0.03) {
     for (let l = 0; l < NB; l++) camMod[l].set(md(p.x, BOX[l]), md(p.y, BOX[l]), md(p.z, BOX[l]));
-    uDust.value.set(amount, speed, 0.03, heat);
+    uDust.value.set(amount, speed, hold, heat);
     mesh.visible = amount > 0.004;
   }
   return { mesh, update, tris: N * 2 };

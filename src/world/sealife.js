@@ -7,7 +7,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { G, GLSL_COMMON, worldMaterial } from '../core/shaderlib.js';
-import { terrain, O as TO, kelpDensity } from './terrain.js';
+import { terrain, O as TO, kelpDensity, PIT, pitDist, pitDrop } from './terrain.js';
 import * as MS from '../sea/meshes.js';
 import { rnd, rr, rseed, TAU, PI, floor, cos, sin, pow, min, max, hypot, ihash, qAxis, qMul, qFromY, qRand, fract } from '../core/math.js';
 
@@ -309,7 +309,7 @@ export function createSeaLife({ Q, scene, camU }) {
     const y0 = terrain(x0, z0), mesa = TO[3], land = TO[4];
     const u = ihash(kx * 13 + i, kz * 7 + i * 3, 4), near0 = hypot(x0, z0) < 14;
     // gardens like rock (mesa tops and flanks) and open sand; floating boulders hang over deep sand
-    let on = land < 0.02 && y0 < -6 && !near0;
+    let on = land < 0.02 && y0 < -6 && !near0 && pitDist(x0, z0) > PIT.r2 + 10; // (a cluster is up to 8 m wide: none in the pit)
     if (kd === 1) on = on && (mesa > 0.5 ? u < 0.9 : u < 0.45) && kelpDensity(x0, z0) < 0.5;
     if (kd === 2) on = on && mesa < 0.1 && y0 < -30 && u < 0.55;
     if (kd === 0) on = on && u < 0.75;
@@ -409,7 +409,7 @@ export function createSeaLife({ Q, scene, camU }) {
   // fish: schools of 40-90 circling a point, a few metres over the ground or high in the water
   const NSCH = tier > 1 ? 10 : tier ? 16 : 22, PERSCH = tier > 1 ? 45 : tier ? 70 : 90;
   const schools = pointSlots(NSCH, 300, 31, (i, x, z, d, o, u) => {
-    const y = terrain(x, z), ok = TO[4] < 0.02 && y < -14;
+    const y = terrain(x, z) + pitDrop(x, z), ok = TO[4] < 0.02 && y < -14; // over the pit, not down in it
     d[o] = x; d[o + 1] = ok ? min(y + 4 + (i % 3) * 7 + 6 * u, -5) : 0; d[o + 2] = z; d[o + 3] = ok ? 9 + 16 * fract(u * 7.1) : 0;
   });
   {
@@ -435,7 +435,7 @@ export function createSeaLife({ Q, scene, camU }) {
   const PRE = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation };
   const NVENT = tier > 1 ? 14 : 30, PERV = tier > 1 ? 50 : 90;
   const vents = pointSlots(NVENT, 240, 51, (i, x, z, d, o, u) => {
-    const y = terrain(x, z), ok = TO[4] < 0.02 && y < -10;
+    const y = terrain(x, z), ok = TO[4] < 0.02 && y < -10 && pitDist(x, z) > PIT.r2;
     d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = ok && u < 0.8 ? -y - 0.2 : 0;
   });
   {

@@ -90,7 +90,7 @@ body.t .game .del:not(.sure) { min-width: 44px; padding: 0; font-size: 1.05em; }
   .m #menu > #saved { grid-column: 2; grid-row: 1 / span 5; align-self: center; width: min(27em, 52vw); }
   #slots { max-height: calc(100dvh - 7em); }
 }
-#savedTick { position: absolute; left: calc(max(1.1em, env(safe-area-inset-left)) + 13.8em); top: calc(max(1em, env(safe-area-inset-top)) + 1.6em); font-size: .72em; font-weight: 700; color: #dff6ff; text-shadow: 0 1px 3px #000a; opacity: 0; transition: opacity .3s; }
+#savedTick { position: absolute; left: calc(max(1.1em, env(safe-area-inset-left)) + 16.2em); top: calc(max(1em, env(safe-area-inset-top)) + 1.6em); font-size: .72em; font-weight: 700; color: #dff6ff; text-shadow: 0 1px 3px #000a; opacity: 0; transition: opacity .3s; }
 #savedTick.on { opacity: .85; }
 
 /* ---- in-game HUD */
@@ -122,6 +122,33 @@ body.t .game .del:not(.sure) { min-width: 44px; padding: 0; font-size: 1.05em; }
 #ver.new { opacity: 1; color: #ffd27a; cursor: pointer; pointer-events: auto; text-decoration: underline; }
 #spd { position: absolute; left: max(.9em, env(safe-area-inset-left)); bottom: max(.8em, env(safe-area-inset-bottom)); font: 800 .8em/1 ui-monospace, monospace; letter-spacing: .05em; color: #e8fbffb0; text-shadow: 0 1px 4px #000a; }
 #spd b { font-size: 1.9em; color: #fff; }
+#gearTip { position: absolute; left: 50%; bottom: calc(max(.8em, env(safe-area-inset-bottom)) + 2.4em); transform: translateX(-50%); padding: .4em 1em; border-radius: 999px; background: #03131ca8; font: 700 .78em/1.2 system-ui, sans-serif; letter-spacing: .04em; color: #e8f6fb; white-space: nowrap; opacity: 0; transition: opacity .35s; pointer-events: none; }
+#gearTip.on { opacity: 1; }
+/* the gems: a row of eight, grey until found; a list on a tap; a card when one is taken */
+#gems { position: absolute; left: 50%; top: calc(max(.7em, env(safe-area-inset-top)) + 3.1em); transform: translateX(-50%); display: flex; align-items: center; gap: .5em; margin: 0; padding: .35em .8em; border: 0; border-radius: 999px; background: #03131c99; color: #e8f6fb; font: 700 .68em/1 system-ui, sans-serif; letter-spacing: .05em; pointer-events: auto; cursor: pointer; }
+#gems i, #gemPanel i { display: inline-block; width: .82em; height: .82em; border-radius: 2px; transform: rotate(45deg); background: #8c9aa3; box-shadow: inset 0 0 0 1px #dfe9ee99; opacity: .9; }
+#gems i.on, #gemPanel p.on i { background: linear-gradient(135deg, #fff 0%, var(--c) 45%, var(--c) 100%); opacity: 1; box-shadow: 0 0 .5em var(--c); }
+#gems span { margin-left: .3em; opacity: .85; }
+#gemPanel { position: absolute; left: 50%; top: calc(max(.7em, env(safe-area-inset-top)) + 5.6em); transform: translateX(-50%); width: min(24em, 88vw); padding: .7em 1em .8em; border-radius: 14px; background: #03131ce6; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font: 500 .8em/1.35 system-ui, sans-serif; color: #e8f6fb; display: none; pointer-events: auto; z-index: 5; }
+#gemPanel.on { display: block; }
+#gemPanel h4 { margin: 0 0 .4em; font: 800 .9em/1 system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: #ffd27a; }
+#gemPanel p { margin: .35em 0; padding-left: 1.7em; position: relative; }
+#gemPanel p i { position: absolute; left: .2em; top: .3em; }
+#gemPanel p span { opacity: .75; font-size: .92em; }
+#gemCard { position: absolute; left: 50%; top: 58%; transform: translate(-50%, -50%) scale(.9); width: min(21em, 86vw); padding: 1.3em 1.2em 1.1em; border-radius: 22px; background: #03131cd9; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); text-align: center; color: #fff; opacity: 0; transition: opacity .35s, transform .35s; pointer-events: none; z-index: 6; }
+#gemCard.on { opacity: 1; transform: translate(-50%, -50%) scale(1); pointer-events: auto; }
+#gemCard > i, #gemCard .all i { display: inline-block; width: 3.6em; height: 3.6em; margin: .9em 0 1.3em; border-radius: 8px; transform: rotate(45deg); background: linear-gradient(135deg, #fff 0%, var(--c) 42%, var(--c) 70%, #0008 130%); box-shadow: 0 0 1.6em var(--c), inset 0 0 .8em #fff6; animation: gemBeat 1.6s ease-in-out infinite; }
+#gemCard .all i { width: 1.2em; height: 1.2em; margin: .6em .42em 1em; border-radius: 3px; }
+@keyframes gemBeat { 50% { transform: rotate(45deg) scale(1.12); } }
+#gemCard h3 { margin: 0; font: 800 1.9em/1.05 system-ui, sans-serif; letter-spacing: .01em; }
+#gemCard .u { margin: .3em 0 0; font: 700 .72em/1.2 system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: #ffe9a8; }
+#gemCard .p { margin: .8em 0 0; font: 600 1em/1.3 system-ui, sans-serif; }
+#gemCard .n { margin: .7em 0 0; font: 700 .72em/1 system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; opacity: .7; }
+.pl.gm i { border-bottom-color: #fff; filter: drop-shadow(0 0 4px #fff8); }
+/* narrow screens: the row sits on the vehicle chooser's line, at the right (the thumb owns the bottom left) */
+@media (max-width: 760px) { #gems { left: auto; right: max(.9em, env(safe-area-inset-right)); transform: none; top: calc(max(.7em, env(safe-area-inset-top)) + 9em); gap: .32em; padding: .35em .6em; } #gemPanel { top: 22%; } }
+#gearTip b { color: #ffd27a; font-weight: 800; }
+@media (max-width: 640px) { #gearTip { bottom: auto; top: calc(max(.7em, env(safe-area-inset-top)) + 13.6em); font-size: .7em; } }
 .hb {
   position: absolute; pointer-events: auto; display: grid; place-items: center; border-radius: 50%; color: #fff;
   background: #03131c73; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); box-shadow: inset 0 0 0 2px #ffffff59;
@@ -158,6 +185,7 @@ body.t #jump { display: grid; }
 #sizeBtn { right: max(.8em, env(safe-area-inset-right)); top: calc(max(.7em, env(safe-area-inset-top)) + 3.9em); width: 3.3em; height: 3.3em; }
 #snd { left: max(.8em, env(safe-area-inset-left)); top: max(.7em, env(safe-area-inset-top)); width: 3.3em; height: 3.3em; }
 #menuBtn { left: calc(max(.8em, env(safe-area-inset-left)) + 3.9em); top: max(.7em, env(safe-area-inset-top)); width: 3.3em; height: 3.3em; }
+#shot { left: calc(max(.8em, env(safe-area-inset-left)) + 7.8em); top: max(.7em, env(safe-area-inset-top)); width: 3.3em; height: 3.3em; }
 .hb svg { width: 56%; height: 56%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #stick { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .15s; }
 #stick i { position: absolute; border-radius: 50%; }
@@ -166,7 +194,7 @@ body.t #jump { display: grid; }
 #ui { position: absolute; inset: 0; display: none; }
 .r #ui { display: block; }
 .r #hud { opacity: 0; }
-@media (max-width: 640px) { #goal { top: calc(max(.7em, env(safe-area-inset-top)) + 4.1em); font-size: .78em; } #toast { top: 30%; } }
+@media (max-width: 640px) { #goal { top: calc(max(.7em, env(safe-area-inset-top)) + 4.6em); font-size: .78em; } #toast { top: 30%; } }
 @media (max-height: 420px) { #toast { top: 44%; } } /* a short screen (a phone lying down): the toast goes under the goal line */
 /* places: a small arrow and a name for home and for each world found */
 .pl { position: absolute; left: 0; top: 0; opacity: 0; transition: opacity .3s; pointer-events: none; font: 700 11px/1 system-ui, sans-serif; letter-spacing: .04em; color: #dff6ff; text-shadow: 0 1px 3px #000, 0 0 8px #000a; white-space: nowrap; }
@@ -185,11 +213,16 @@ body.t #jump { display: grid; }
   <div id="arrow"><svg viewBox="0 0 46 46"><path d="M23 4 L38 34 L23 27 L8 34 Z" fill="#ffd27a" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></div>
   <div id="arrowD"></div>
   <div id="spd"></div>
+  <div id="gearTip"></div>
+  <button id="gems" aria-label="Gems"></button>
+  <div id="gemPanel"></div>
+  <div id="gemCard"></div>
   <button id="verHud"></button>
   <div id="stick"><i class="ring"></i><i class="dot"></i></div>
   <button id="snd" class="hb" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path id="sndOn" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></button>
   <div id="savedTick">&#10003; Saved</div>
   <button id="menuBtn" class="hb" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
+  <button id="shot" class="hb" aria-label="Postcard"><svg viewBox="0 0 24 24"><path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg></button>
   <button id="nest" class="hb" aria-label="Customize and pet your duck"><svg viewBox="0 0 24 24"><path d="M3 13c1 4.5 4.6 7 9 7s8-2.5 9-7M5 13h14M9.5 13a2.5 3.2 0 0 1 5 0M7 16.5l2 1M17 16.5l-2 1M11 17.5h2"/></svg><span class="l">Customize &amp; pet your duck</span><span class="s">Pet &amp; customize</span></button>
   <button id="sizeBtn" class="hb" aria-label="Change size" style="display:none"><svg viewBox="0 0 24 24"><path id="sizeIco" d=""/></svg></button>
   <div id="ride" style="display:none"><button id="rideL" aria-label="Previous vehicle">&#8249;</button><span id="rideName"></span><button id="rideR" aria-label="Next vehicle">&#8250;</button></div>
@@ -220,10 +253,26 @@ body.t #jump { display: grid; }
     <p>Lower it if the game stutters or the device gets hot. The game restarts.</p>
     <h3>Up and down</h3>
     <div class="pills"><button id="invNo">Normal</button><button id="invYes">Reversed</button></div>
+    <h3>Music</h3>
+    <div class="pills"><button id="musOn">On</button><button id="musOff">Off</button></div>
+    <h3>Background sounds</h3>
+    <div class="pills"><button id="bedOn">On</button><button id="bedOff">Off</button></div>
+    <p>The sea, the wind, the hum of space. The round button at the top left mutes everything.</p>
     <h3>Controls</h3>
     <p id="how"></p>
-    <div id="more" class="pills"><button id="fsBtn" style="display:none">Full screen</button><button id="aboutBtn">About</button></div>
+    <div id="more" class="pills"><button id="fsBtn" style="display:none">Full screen</button><button id="aboutBtn">About</button><button id="testBtn">Test shortcuts</button></div>
     <button id="optClose" class="close">Close</button>
+  </div></div>
+  <div id="tests" class="panel"><div>
+    <h2>Test shortcuts</h2>
+    <p>Jump straight to a place, to test faster. A jump unlocks what the place needs. Key T opens this list.</p>
+    <h3>Unlock</h3>
+    <div class="pills" id="tUnlock"></div>
+    <h3>Go to, on the Earth</h3>
+    <div class="pills" id="tEarth"></div>
+    <h3>Go to, in space</h3>
+    <div class="pills" id="tSpace"></div>
+    <button id="testClose" class="close">Close</button>
   </div></div>
   <div id="about" class="panel"><div>
     <p><b>Duckventure</b> (working title), a prototype.</p>

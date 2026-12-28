@@ -412,6 +412,19 @@ export function createBoat({ scene, Q }) {
       st.phase += dt * 4; uSail.value.set(st.boom, st.fill, 0.5, st.rud); uWind.value.set(0.45 + 0.12 * sin(t * 0.7), st.phase); uGo.value.set(0, 0, 0, 1); collar.position.y = 0.015;
       moveWake(dt, 1, 0, 0, 0, 0, -1); moveDrops(dt, 1); return;
     }
+    if (P.sky) {
+      const S = P.size, sp = sstep(0, 1, hypot(P.vel.x, P.vel.y, P.vel.z) / (P.top || 160)), yr = clamp(P.yawRate || 0, -2.5, 2.5);
+      lid.visible = collar.visible = chain.visible = false;
+      group.scale.setScalar(S); group.rotation.set(0, -P.yaw, 0);
+      st.pitch = damp(st.pitch, P.pitch, 10, dt); st.roll = damp(st.roll, P.roll || 0, 10, dt);
+      eul.set(st.pitch, 0, st.roll); hold.quaternion.setFromEuler(eul); hold.position.set(0, 0, 0); tilt.copy(group.quaternion).multiply(hold.quaternion);
+      v.set(0, -BOAT.deck * S, 0).applyQuaternion(tilt); group.position.copy(P.pos).add(v);
+      if (abs(yr) > 0.45) st.side = yr > 0 ? -1 : 1;
+      st.boom = damp(st.boom, st.side * (0.62 + 0.38 * sp), 3.2, dt); st.fill = damp(st.fill, clamp(st.boom * 2.2, -1, 1) * (0.32 + 0.68 * sp + 0.12 * P.boost), 5, dt);
+      st.rud = damp(st.rud, clamp(-yr * 0.35, -0.6, 0.6), 9, dt); st.phase += dt * (4 + 16 * sp);
+      uSail.value.set(st.boom, st.fill, 0.4 + 0.5 * sp, st.rud); uWind.value.set(0.3 + 0.7 * sstep(0, 0.35, sp), st.phase); uGo.value.set(sp, st.way, 9, 1); uSize.value = S;
+      moveWake(dt, S, P.pos.x, P.pos.z, 1, 0, 0); moveDrops(dt, S); st.air = true; st.vy = 0; return;
+    }
     // under way
     const S = P.size, k = pow(S, 0.4), hs = hypot(P.vel.x, P.vel.z), sp = sstep(0, 1, hs / (42 * k)), deck = P.pos.y - BOAT.deck * S, sea = P.swell || 0, lift = (deck - sea - BOAT.float * S) / S, calm = 1 - sstep(3 * k, 16 * k, hs);
     const fx = sin(P.yaw), fz = -cos(P.yaw), rx = -fz, rz = fx, yr = clamp(P.yawRate || 0, -2.5, 2.5);

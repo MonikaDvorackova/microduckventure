@@ -64,9 +64,35 @@ export function carve(a, q, r, out) {
   return out;
 }
 
-// how far from the world's centre the ground is, along the unit direction (x, y, z): r, or less in a hollow
-const CR = {};
+// ---------------------------------------------------------------- a volcano
+// A mound (the part of a ball that rises above the ground), a bowl in its top (the part of a smaller ball
+// centred above it) and a lake of lava in the bowl (a level surface round the world's centre). Three balls: the
+// picture traces them exactly (bodies.js) and the duck walks on them. o: h (the mound's height), foot (its
+// radius on the ground), bowl (the bowl's ball radius), bottom (the bowl's lowest point above the ground),
+// lake (the lava's depth). m: the unit direction of its axis from the world's centre.
+export function volcano(r, m, o) {
+  const Rm = (o.foot * o.foot + o.h * o.h) / (2 * o.h), Dm = r + o.h - Rm, Dc = r + o.bottom + o.bowl;
+  return { mx: m.x, my: m.y, mz: m.z, Dm, Rm, Dc, Rc: o.bowl, lake: r + o.bottom + o.lake, cmin: Math.cos(1.1 * o.foot / r), foot: o.foot };
+}
+// the volcano's surface along the unit direction (x, y, z), or 0 where it has none
+export function volcanoR(x, y, z, V) {
+  const ca = x * V.mx + y * V.my + z * V.mz; if (ca < V.cmin) return 0;
+  const b = V.Dm * ca, h = b * b - V.Dm * V.Dm + V.Rm * V.Rm; if (h <= 0) return 0;
+  let rho = b + Math.sqrt(h);
+  const bc = V.Dc * ca, hc = bc * bc - V.Dc * V.Dc + V.Rc * V.Rc;
+  if (hc > 0) { const sq = Math.sqrt(hc); if (rho > bc - sq && rho < bc + sq) rho = Math.max(bc - sq, V.lake); }   // in the bowl: its wall, or the lake
+  return rho;
+}
+
+// how far from the world's centre the ground is, along the unit direction (x, y, z): r, less in a hollow, more
+// on a volcano
 export function radiusAt(x, y, z, r, Lt) {
+  const b = radiusBase(x, y, z, r, Lt);
+  if (Lt.volc) { const v = volcanoR(x, y, z, Lt.volc); if (v > b) return v; }
+  return b;
+}
+const CR = {};
+function radiusBase(x, y, z, r, Lt) {
   for (let l = 0; l < 2; l++) {
     const H = hollowAt(x, y, z, r, Lt, l); if (!H) continue;
     carve(H.a, H.q, r, CR);
@@ -96,7 +122,29 @@ export function createGround(wd, F, V3) {
       if (ex * ex + ey * ey + ez * ez < CV.rj * CV.rj && hh > 1e-6) {
         const sq = Math.sqrt(hh);
         TO[0] = c.y - sq; TO[1] = ex / sq; TO[2] = ez / sq;
-        return TO[0];
+        break;
+      }
+    }
+    const V = wd.lat.volc;
+    if (V) {
+      // the volcano, cut by the same upright line: the mound's top side, the bowl's bottom side, the lake
+      F.dirToGame(c.set(V.mx * V.Dm, V.my * V.Dm, V.mz * V.Dm)).add(cg);
+      let ex = x - c.x, ez = z - c.z, hh = V.Rm * V.Rm - ex * ex - ez * ez;
+      if (hh > 1) {
+        let sq = Math.sqrt(hh), y = c.y + sq, sx = -ex / sq, sz = -ez / sq;
+        if (y > TO[0]) {
+          F.dirToGame(c.set(V.mx * V.Dc, V.my * V.Dc, V.mz * V.Dc)).add(cg);
+          ex = x - c.x; ez = z - c.z; hh = V.Rc * V.Rc - ex * ex - ez * ez;
+          if (hh > 1) {
+            sq = Math.sqrt(hh);
+            if (y > c.y - sq && y < c.y + sq) {
+              y = c.y - sq; sx = ex / sq; sz = ez / sq;
+              const l2 = V.lake * V.lake - dx * dx - dz * dz, yl = cg.y + Math.sqrt(l2 > 1 ? l2 : 1);
+              if (y < yl) { y = yl; sx = -dx / (yl - cg.y); sz = -dz / (yl - cg.y); }
+            }
+          }
+          if (y > TO[0]) { TO[0] = y; TO[1] = sx; TO[2] = sz; }
+        }
       }
     }
     return TO[0];

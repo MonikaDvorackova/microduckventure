@@ -162,7 +162,7 @@ export function createRings({ scene, Q, on = {} }) {
         if (next < 0) next = i;
         const isNext = next === i ? 1 : 0; if (a[o + 9] !== isNext) { a[o + 9] = isNext; dirty = true; }
         // did the duck pass through it this frame? (the path from the last frame crosses the ring's disc)
-        const cx = a[o], cy = a[o + 1], cz = a[o + 2], nx = a[o + 4], ny = a[o + 5], nz = a[o + 6], R = a[o + 3] * 1.12 + 0.7 * P.size;
+        const cx = a[o], cy = a[o + 1], cz = a[o + 2], nx = a[o + 4], ny = a[o + 5], nz = a[o + 6], R = (a[o + 3] * 1.12 + 0.7 * P.size) * ((P.pow && P.pow.magnet) || 1); // (the Current gem: a ring catches the duck from further)
         const d0 = (last.x - cx) * nx + (last.y - cy) * ny + (last.z - cz) * nz, d1 = (px - cx) * nx + (py - cy) * ny + (pz - cz) * nz;
         let hit = false;
         if (d0 * d1 <= 0 && d0 !== d1) { const k = d0 / (d0 - d1), hx = last.x + (px - last.x) * k - cx, hy = last.y + (py - last.y) * k - cy, hz = last.z + (pz - last.z) * k - cz; hit = hx * hx + hy * hy + hz * hz < R * R; }

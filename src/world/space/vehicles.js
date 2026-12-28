@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { GLSL_COMMON, worldMaterial } from '../../core/shaderlib.js';
-import { OUT, SPACE_GLSL } from './common.js';
+import { OUT, SPACE_GLSL, EARTH_W } from './common.js';
 import { radiusAt } from './surface.js';
 
 const NW = 8;   // wheels a vehicle can have
@@ -10,6 +10,7 @@ ${GLSL_COMMON}${SPACE_GLSL}
 in vec4 aC;      // colour, stuff (0 paint, 1 rubber, 2 metal, 3 gold foil, 4 lamp, 5 solar cells, 6 beacon, 7 dark mat)
 in vec4 aW;      // the wheel this belongs to: its centre, its number (0 = the body)
 uniform vec4 uWh[${NW}];   // per wheel: steer (left is positive), roll, lift
+uniform float uEar;        // 1: it stands on the Earth (the game's own light, haze and curve)
 out vec3 vWp; out vec3 vN; out vec3 vL; out vec4 vC; flat out vec3 vUp;
 void main() {
   vec3 p = position, n = normal;
@@ -28,11 +29,13 @@ void main() {
   vec4 wp = mm * vec4(p, 1.);
   vWp = wp.xyz - uCam; vN = mat3(mm) * n; vL = position; vC = aC;
   vUp = normalize(mat3(mm) * vec3(0., 1., 0.));
+  if (uEar > .5) wp.xyz = bend(wp.xyz);
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 const FRAG = /* glsl */`
 ${GLSL_COMMON}${SPACE_GLSL}${OUT}
 in vec3 vWp; in vec3 vN; in vec3 vL; in vec4 vC; flat in vec3 vUp;
+uniform float uEar;
 void main() {
   vec3 n = normalize(vN); float d = length(vWp); vec3 rd = vWp / d;
   if (!gl_FrontFacing) n = -n;
@@ -50,6 +53,13 @@ void main() {
     gloss = 1.5; shin = 110.;
   } else if (k == 6) em = vec3(1., .22, .04) * (.5 + 7. * ss(.86, .97, sin(uTime * 3.3)));
   else if (k == 7) { gloss = .12; shin = 14.; }
+  if (uEar > .5) {   // on the Earth: lit like the game's own things (sun, sky, sea), seen through its air or water
+    vec3 wp = vWp + uCam, E = sunE(wp.y); float nl = dot(n, uSun);
+    vec3 ce = alb * (E * sat(nl) + amb(wp, n, .8) + vec3(.03));
+    ce += E * (.5 * gloss) * pow(max(dot(n, normalize(uSun - rd)), 0.), shin) * sat(nl * 3.);
+    fragColor = fin(applyMedium(ce + em, wp));
+    return;
+  }
   float day = nearShade(vWp);
   float sh = day * ss(-.25, .2, dot(n, uSun));
   // a toy among the stars: besides the sun and the planet's shine, a soft light from all round (the duck has one too)
@@ -61,6 +71,21 @@ void main() {
   c += SHINE * .08 * pow(1. - max(dot(n, -rd), 0.), 3.);
   fragColor = fin(throughAir(c + em, rd));
 }`;
+
+// On the Earth the game's ground knows nothing of these toys: each carries its own soft round shadow, a flat disc
+// just over the ground under it (on the other worlds bodies.js draws it into the ground itself).
+const SH_VERT = /* glsl */`
+${GLSL_COMMON}
+out vec2 vU;
+void main() {
+  vU = uv * 2. - 1.;
+  vec4 wp = modelMatrix * vec4(position, 1.);
+  gl_Position = projectionMatrix * viewMatrix * vec4(bend(wp.xyz), 1.);
+}`;
+const SH_FRAG = /* glsl */`
+${GLSL_COMMON}${OUT}
+in vec2 vU;
+void main() { fragColor = vec4(0., 0., 0., .5 * ss(1., .5, length(vU)) * ss(-.05, .25, uSun.y)); }`;
 
 // ---------------------------------------------------------------- a model, built from plain shapes
 function builder() {
@@ -316,18 +341,31 @@ export function createVehicles(U, F, worlds, bodies) {
   const pf = new V3(), pr = new V3(), pl = new V3(), pq = new V3(), mB = new THREE.Matrix4(), qt = new THREE.Quaternion(), ONE = new V3(1, 1, 1);
   const damp = (x, y, k, dt) => x + (y - x) * (1 - Math.exp(-k * dt));
   // the point of wd's ground along the direction of e (counted from its centre), into out
-  const onGround = (wd, e, out) => { const l = 1 / e.length(); const x = e.x * l, y = e.y * l, z = e.z * l; return out.set(x, y, z).multiplyScalar(radiusAt(x, y, z, wd.r, wd.lat)); };
-  const material = (uWh) => worldMaterial({ vert: VERT, frag: FRAG, side: THREE.DoubleSide, uniforms: { ...U, uWh } });
+  // The Earth, as a world a vehicle can stand on: flat (up is +y), its ground the game's own terrain, which repeats
+  // every EARTH_W metres; the universe's x and z are the game's, give or take whole periods.
+  const EARTH = { id: 'earth', name: 'the Earth', flat: true, c: new V3(), r: 0, g: 1, lat: null, ground: null };
+  const wrapE = (x) => x - EARTH_W * Math.round(x / EARTH_W);
+  const groundE = (x, z) => (EARTH.ground ? EARTH.ground(wrapE(x), wrapE(z)) : 0);
+  const upAt = (wd, e, out) => (wd.flat ? out.set(0, 1, 0) : out.copy(e).normalize());
+  let camG = null;   // the camera, in the game's coordinates (a thing on the Earth is drawn at its nearest copy)
+  const onGround = (wd, e, out) => { if (wd.flat) return out.set(e.x, groundE(e.x, e.z), e.z); const l = 1 / e.length(); const x = e.x * l, y = e.y * l, z = e.z * l; return out.set(x, y, z).multiplyScalar(radiusAt(x, y, z, wd.r, wd.lat)); };
+  const shadeGeo = new THREE.PlaneGeometry(1, 1);
+  const shadeMat = worldMaterial({ vert: SH_VERT, frag: SH_FRAG, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
+  const material = (uWh, uEar = { value: 0 }) => worldMaterial({ vert: VERT, frag: FRAG, side: THREE.DoubleSide, uniforms: { ...U, uWh, uEar } });
   // one rigid piece with its wheels (the vehicle itself, a trailer, a wagon): K = { build, wheels }
   function piece(K) {
     const B = builder(); K.build(B); const geo = B.done();
-    const uWh = { value: Array.from({ length: NW }, () => new THREE.Vector4()) };
-    const group = new THREE.Group(); group.add(new THREE.Mesh(geo, material(uWh))); group.visible = false; groups.push(group);
-    return { group, uWh, wheels: K.wheels.map((w) => ({ x: w[0], z: w[1], r: w[2], steer: w[3] })), lift: new Float32Array(NW), roll: 0,
+    const uWh = { value: Array.from({ length: NW }, () => new THREE.Vector4()) }, uEar = { value: 0 };
+    const group = new THREE.Group(); group.add(new THREE.Mesh(geo, material(uWh, uEar))); group.visible = false; groups.push(group);
+    const shade = new THREE.Mesh(shadeGeo, shadeMat); shade.rotation.x = -Math.PI / 2; shade.position.set(0, 0.07, K.mid || 0);
+    shade.scale.setScalar(3.4 * (K.blob || 1.5)); shade.visible = false; shade.renderOrder = 2; group.add(shade);
+    return { group, uWh, uEar, shade, wheels: K.wheels.map((w) => ({ x: w[0], z: w[1], r: w[2], steer: w[3] })), lift: new Float32Array(NW), roll: 0,
       uPos: new V3(), uQuat: new THREE.Quaternion(), tris: geo.attributes.position.count / 3, blob: K.blob };
   }
   // the pose kept in the universe, into the game's coordinates of this instant
-  const pose = (p) => { F.toGame(p.group.position.copy(p.uPos)); if (F.turned) p.group.quaternion.copy(F.q).multiply(p.uQuat); else p.group.quaternion.copy(p.uQuat); };
+  const pose = (p, wd) => { const g = F.toGame(p.group.position.copy(p.uPos));
+    if (wd && wd.flat && camG) { g.x += EARTH_W * Math.round((camG.x - g.x) / EARTH_W); g.z += EARTH_W * Math.round((camG.z - g.z) / EARTH_W); }
+    if (F.turned) p.group.quaternion.copy(F.q).multiply(p.uQuat); else p.group.quaternion.copy(p.uQuat); };
   // forward f and up u (unit, at right angles) into a piece's turn
   const turnTo = (q, f, u) => { c.crossVectors(f, u).normalize(); d.crossVectors(c, f); return q.setFromRotationMatrix(mB.makeBasis(c, d, a.copy(f).multiplyScalar(-1))); };
 
@@ -368,12 +406,12 @@ export function createVehicles(U, F, worlds, bodies) {
   // the ground allows: four points under its wheels give how it lies
   function settle(v, e, h) {
     const wd = v.wd, S = v.size;
-    up.copy(e).normalize(); fw.copy(h).addScaledVector(up, -h.dot(up)).normalize(); sd.crossVectors(fw, up);
-    onGround(wd, o.copy(up), o); const R = o.length();
-    onGround(wd, a.copy(up).multiplyScalar(R).addScaledVector(fw, S.wheelbase / 2), pf);
-    onGround(wd, a.copy(up).multiplyScalar(R).addScaledVector(fw, -S.wheelbase / 2), pr);
-    onGround(wd, a.copy(up).multiplyScalar(R).addScaledVector(sd, -S.track / 2), pl);
-    onGround(wd, a.copy(up).multiplyScalar(R).addScaledVector(sd, S.track / 2), pq);
+    upAt(wd, e, up); fw.copy(h).addScaledVector(up, -h.dot(up)).normalize(); sd.crossVectors(fw, up);
+    onGround(wd, a.copy(e), o);
+    onGround(wd, a.copy(o).addScaledVector(fw, S.wheelbase / 2), pf);
+    onGround(wd, a.copy(o).addScaledVector(fw, -S.wheelbase / 2), pr);
+    onGround(wd, a.copy(o).addScaledVector(sd, -S.track / 2), pl);
+    onGround(wd, a.copy(o).addScaledVector(sd, S.track / 2), pq);
     b.copy(pf).sub(pr).normalize(); c.copy(pq).sub(pl).normalize(); d.crossVectors(c, b).normalize(); c.crossVectors(b, d);
     v.uQuat.setFromRotationMatrix(mB.makeBasis(c, d, a.copy(b).multiplyScalar(-1)));
     v.uPos.copy(pf).add(pr).add(pl).add(pq).multiplyScalar(0.25).add(wd.c);
@@ -390,6 +428,18 @@ export function createVehicles(U, F, worlds, bodies) {
     F.dirToUniverse(b.set(0, 0, -1).applyQuaternion(v.group.quaternion));
     settle(v, e, new V3().copy(b));
   }
+  function summon(id, cur, pos, yaw) {
+    const v = list.find((x) => x.id === id); if (!v || v.rail || !cur) return null;
+    v.wd = cur; v.world = cur.id; v.ridden = false; v.speed = 0;
+    v.uEar.value = cur.flat ? 1 : 0; v.shade.visible = !!cur.flat;
+    for (const t of v.tail) { t.uEar.value = v.uEar.value; t.shade.visible = !!cur.flat; }
+    F.toUniverse(a.copy(pos)).sub(cur.c); const e = new V3().copy(a);
+    F.dirToUniverse(b.set(-Math.sin(yaw), 0, -Math.cos(yaw)));
+    settle(v, e, new V3().copy(b));
+    for (const t of v.tail) t.fresh = true;
+    pose(v, cur);
+    return v;
+  }
   // a piece's wheels: they roll by `run` metres and each rides on the ground under it (not on a rail)
   function wheels(p, wd, run, steer, dt, rail) {
     if (Math.abs(run) < 40) p.roll -= run;
@@ -397,7 +447,7 @@ export function createVehicles(U, F, worlds, bodies) {
       const w = p.wheels[i]; let t = 0;
       if (!rail) {
         a.set(w.x, w.r, w.z).applyQuaternion(p.uQuat).add(p.uPos).sub(wd.c);
-        const l = a.length(); t = Math.max(-0.3, Math.min(0.3, radiusAt(a.x / l, a.y / l, a.z / l, wd.r, wd.lat) + w.r - l));
+        const l = a.length(); t = Math.max(-0.3, Math.min(0.3, wd.flat ? groundE(a.x, a.z) + w.r - a.y : radiusAt(a.x / l, a.y / l, a.z / l, wd.r, wd.lat) + w.r - l));
       }
       p.lift[i] = dt > 0 ? damp(p.lift[i], t, 18, dt) : t;
       p.uWh.value[i].set(w.steer * steer, p.roll / w.r, p.lift[i], 0);
@@ -441,14 +491,16 @@ export function createVehicles(U, F, worlds, bodies) {
 
   const cars = U.uCars.value;
   // cur: the world whose frame the game is in (or null); once a frame, after the game has moved what it rides
-  function update(dt, camera, cur) {
+  // earth: the camera is low over the Earth, where the vehicles brought there show
+  function update(dt, camera, cur, earth = false) {
     let nc = 0, railed = false, lampD = 1e9;
+    camG = camera.position;
     U.uLamp.value.w = 0;
     for (const v of list) {
       const g = v.group;
       v.body.r = 0; v.body.y = -1e9;
-      if (!cur || cur.id !== v.world) { g.visible = false; v.fresh = true; for (const t of v.tail) { t.group.visible = false; t.fresh = true; } continue; }
-      if (!v.ridden) pose(v);
+      if (v.wd.flat ? !earth : (!cur || cur.id !== v.world)) { g.visible = false; v.fresh = true; for (const t of v.tail) { t.group.visible = false; t.fresh = true; } continue; }
+      if (!v.ridden) pose(v, v.wd);
       else {   // where the game has taken it
         F.toUniverse(v.uPos.copy(g.position)); v.uQuat.copy(F.qi).multiply(g.quaternion);
         if (v.rail) { a.copy(v.uPos).sub(v.wd.c); v.s = Math.atan2(a.dot(v.rail.e1), a.dot(v.rail.n0)) * v.rail.R; }
@@ -483,16 +535,16 @@ export function createVehicles(U, F, worlds, bodies) {
         else {
           // a trailer: its kingpin is held by the hitch; the middle of its axles is dragged after it along the ground
           const H = pf.copy(v.hitch).applyQuaternion(v.uQuat).add(v.uPos);
-          if (t.fresh) { t.axle.set(0, 0, 1).applyQuaternion(v.uQuat).multiplyScalar(T.len).add(H); }
+          if (t.fresh || H.distanceToSquared(t.axle) > 250000) { t.axle.set(0, 0, 1).applyQuaternion(v.uQuat).multiplyScalar(T.len).add(H); t.fresh = true; }
           o.copy(H).sub(t.axle); o.normalize(); t.axle.copy(H).addScaledVector(o, -T.len);
-          onGround(wd, a.copy(t.axle).sub(wd.c), pr); up.copy(pr).normalize(); t.axle.copy(pr).add(wd.c);
+          onGround(wd, a.copy(t.axle).sub(wd.c), pr); upAt(wd, pr, up); t.axle.copy(pr).add(wd.c);
           if (t.fresh) t.aPrev.copy(t.axle);
           fw.copy(H).sub(t.axle).addScaledVector(up, -T.hk).normalize();
           turnTo(t.uQuat, fw, up.addScaledVector(fw, -up.dot(fw)).normalize());
           t.uPos.copy(H).addScaledVector(up, -T.hk);
           moved = a.copy(t.axle).sub(t.aPrev).dot(fw); t.aPrev.copy(t.axle);
         }
-        t.fresh = false; t.group.visible = true; pose(t);
+        t.fresh = false; t.group.visible = true; pose(t, wd);
         wheels(t, wd, moved, 0, dt, !!v.rail);
         if (nc < cars.length) { a.set(0, 0.7, T.mid).applyQuaternion(t.group.quaternion).add(t.group.position); cars[nc++].set(a.x, a.y, a.z, t.blob); }
       }
@@ -504,16 +556,16 @@ export function createVehicles(U, F, worlds, bodies) {
   function drive(v, dt, steer, gas) {
     v.ridden = true; v.speed = damp(v.speed || 0, gas * v.top, 1.6, dt);
     if (v.rail) { v.rail.place(v.s + v.speed * dt); return; }
-    fw.set(0, 0, -1).applyQuaternion(v.uQuat); up.copy(v.uPos).sub(v.wd.c).normalize();
+    fw.set(0, 0, -1).applyQuaternion(v.uQuat); upAt(v.wd, a.copy(v.uPos).sub(v.wd.c), up);
     fw.applyAxisAngle(up, steer * 0.55 * v.speed / v.size.wheelbase * dt);
     const e = new V3().copy(v.uPos).addScaledVector(fw, v.speed * dt).sub(v.wd.c), q0 = qt.copy(v.uQuat);
     settle(v, e, new V3().copy(fw)); v.fresh = false;
     v.uQuat.copy(q0.slerp(v.uQuat, Math.min(1, dt * 14)));
-    pose(v);
+    pose(v, v.wd);
   }
   // the game's coordinates have just been turned by q, then moved by t: what the game holds (a ridden vehicle's
   // group) follows, like the duck; the parked ones are posed afresh every frame
   function warped(q, t) { for (const v of list) if (v.ridden) { v.group.position.applyQuaternion(q).add(t); v.group.quaternion.premultiply(q); } }
-  const api = { list, groups, make: (...A) => { const v = make(...A); if (v.rail && !track) track = makeTrack(); return v; }, park, update, drive, warped, kinds: KINDS };
+  const api = { list, groups, make: (...A) => { const v = make(...A); if (v.rail && !track) track = makeTrack(); return v; }, park, summon, update, drive, warped, kinds: KINDS, earth: EARTH, onEarth: () => list.some((v) => v.wd.flat) };
   return api;
 }

@@ -26,6 +26,7 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     hops: 0, spin: 0, spinRate: 0, // the boat's hops since the water, and how far it has spun in the air
     water: 0, swell: 0, pop: 0, ride: null, // the boat's playground (ramps.js): height of what it rides, the swell's part of it, how hard a hop kicks here, and the hook that sets them
     dry: false, grav: 1, // on another world (the game sets them): no sea at y = 0, and its gravity next to the Earth's
+    pow: { swim: 1, run: 1, hops: 2, magnet: 1, surge: 1, dash: 0, stomp: 0 }, dashT: 0, dashOn: false, // what the gems give (main.js)
     gear: 1, gearMax: 3, gearT: 9, gearOn: false, vmax: Infinity, // gears in space (see the jet's speed below); vmax: the game's cap on them near a world
     speed: 0, top: 11, surge: 0, hover: false, boost: 0, moving: 0, turn: 0, climb: 0, prone: 0, restT: 0, skimT: 0, boostHeld: false, runT: 0,
     size: 1, sizeT: 1, under: true,
@@ -109,7 +110,7 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
 
   function drive(car) {
     P.veh = car; car.ridden = true; pos.copy(car.group.position); if (!car.rail) pos.y = ground(pos.x, pos.z); vel.set(0, 0, 0); v.set(0, 0, -1).applyQuaternion(car.group.quaternion);
-    P.yaw = atan2(v.x, -v.z); P.pitch = 0; P.vehRoll = 0; P.drv = 0; P.yawRate = 0; P.grounded = true; P.fwd.set(sin(P.yaw), 0, -cos(P.yaw)); setMode('drive');
+    P.yaw = atan2(v.x, -v.z); P.pitch = 0; P.vehRoll = 0; P.drv = 0; P.railK = 0; P.yawRate = 0; P.grounded = true; P.fwd.set(sin(P.yaw), 0, -cos(P.yaw)); setMode('drive');
   }
   // out of it: the duck steps down on its left; returns where the vehicle was left (for space.park)
   function alight() {
@@ -137,12 +138,14 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     if (P.mode === 'swim' && !P.can.swim) { setMode('walk'); P.grounded = false; }
     if (P.mode === 'climb' && !P.path) setMode('swim');
     if (P.mode === 'drive' && !P.veh) { setMode('walk'); P.grounded = false; }
+    // the Energy gem: each new press of the boost gives a short burst (not on foot, where a boost is a run)
+    P.dashT -= dt; if (P.pow.dash && I.boost && !P.dashOn && P.dashT <= 0 && P.mode !== 'walk') { P.surge = max(P.surge, 1); P.dashT = 2.2; events.onDash?.(); } P.dashOn = !!I.boost;
 
     if (P.mode === 'walk') {
       const back = I.y < -0.6 && !I.boost, mag = I.go ? 1 : 0; P.hover = false;
       P.yawRate = damp(P.yawRate, I.x * 2.2 / pow(S, 0.15), 9, dt); P.yaw += P.yawRate * dt;
       P.turn = damp(P.turn, clamp(I.x, -1, 1), 8, dt);
-      const sp = SPEED.walk[I.boost ? 1 : 0] * mag * Sw * (back ? -0.5 : 1);
+      const sp = SPEED.walk[I.boost ? 1 : 0] * mag * Sw * (back ? -0.5 : 1) * (I.boost ? P.pow.run : 1);
       want.set(sin(P.yaw) * sp, 0, -cos(P.yaw) * sp);
       vel.x = damp(vel.x, want.x, 12 / slow, dt); vel.z = damp(vel.z, want.z, 12 / slow, dt);
       ground(pos.x + vel.x * dt, pos.z + vel.z * dt);
@@ -168,11 +171,11 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       // little floaty hops when running under water
       if (P.mode === 'walk' && !swimOff && P.grounded && I.boost && mag > 0.3 && deep && !big) { vel.y = 3.4; P.grounded = false; events.onHop?.(); }
       if (P.mode !== 'walk') { /* pushed off this frame: the swim or the flight takes over */ }
-      else if (!P.grounded) { vel.y -= g * dt; pos.y += vel.y * dt; if (pos.y <= h) { pos.y = h; const hard = min(1, -vel.y / (12 * Sw)); vel.y = 0; P.grounded = true; events.onStep?.(0.5 + 0.5 * hard, true); if (big) C.shake = 1; } }
+      else if (!P.grounded) { vel.y -= g * dt; pos.y += vel.y * dt; if (pos.y <= h) { pos.y = h; const hard = min(1, -vel.y / (12 * Sw)); vel.y = 0; P.grounded = true; events.onStep?.(0.5 + 0.5 * hard, true); if (big) C.shake = P.pow.stomp ? 2 : 1; } }
       else { pos.y = damp(pos.y, h, 30 / slow, dt); if (pos.y < h - 0.02 * S) pos.y = h - 0.02 * S; }
       P.pitch = damp(P.pitch, 0, 8, dt); P.moving = damp(P.moving, mag * (I.boost ? 1 : 0.6), 10, dt);
       P.climb = 0; P.prone = damp(P.prone, 0, 10 / slow, dt);
-      P.top = SPEED.walk[1] * Sw;
+      P.top = SPEED.walk[1] * Sw * P.pow.run;
       // push off: with webbed feet the duck under water is a swimmer, so anything that means go leaves the floor
       // (a boost kicks off hard); with wings a running start takes off
       // (a giant is there to walk and run on the land: it lifts off only when it is also told to climb)
@@ -196,12 +199,16 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     } else if (P.mode === 'drive' && P.veh) {
       const car = P.veh, top = car.top || 20, g = 24 * (0.35 + 0.5 * P.grav), back = I.y < -0.6 && !I.boost;
       const wantV = !I.go ? 0 : back ? -0.3 * top : I.boost ? top : 0.5 * top;
-      P.surge = max(0, P.surge - dt / 1.7); P.hover = false; P.top = top; P.prone = damp(P.prone, 0, 10, dt); P.moving = 0; P.climb = 0;
+      P.surge = max(0, P.surge - dt / (1.7 * P.pow.surge)); P.hover = false; P.top = top; P.prone = damp(P.prone, 0, 10, dt); P.moving = 0; P.climb = 0;
       prev.copy(pos);
       if (car.rail) {
         // a train: no steering; go, fast, or back, along its rail
         // (the second action is its brake: a way to stop in every vehicle)
-        const hold = !!I.brake; P.drv = damp(P.drv, hold ? 0 : wantV, hold ? 5 : wantV ? 0.8 : 1.5, dt); car.s = (car.s || 0) + P.drv * dt; car.rail.place(car.s);
+        // an express: the longer the boost is held, the faster it goes (up to 20 times its speed: the rail goes all
+        // the way round its moon, 31 km, and a lap is what the Time gem asks)
+        const hold = !!I.brake; P.railK = damp(P.railK || 0, I.boost && !hold ? 1 : 0, I.boost && !hold ? 0.25 : 1.2, dt);
+        const wantR = I.boost && wantV > 0 ? wantV * (1 + 19 * P.railK) : wantV;
+        P.drv = damp(P.drv, hold ? 0 : wantR, hold ? 5 : wantR ? 0.8 : 1.5, dt); car.s = (car.s || 0) + P.drv * dt; car.rail.place(car.s);
         pos.copy(car.group.position); v.set(0, 0, -1).applyQuaternion(car.group.quaternion);
         P.yaw = atan2(v.x, -v.z); P.pitch = Math.asin(clamp(v.y, -1, 1)); P.yawRate = 0; P.vehRoll = 0;
         vel.copy(v).multiplyScalar(P.drv); P.fwd.copy(v); P.grounded = true;
@@ -254,7 +261,7 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       const sp = SPEED.boat, onWater = pos.y <= (FLOAT + P.water + 0.06) * S, v0 = hypot(vel.x, vel.z), sf_ = min(1, v0 / sp[0]);
       P.yawRate = damp(P.yawRate, onWater ? I.x * (0.75 + 0.95 * sf_) : 0, 6, dt); P.yaw += P.yawRate * dt;
       P.pitch = damp(P.pitch, 0, 8, dt); P.fwd.set(sin(P.yaw), 0, -cos(P.yaw));
-      P.surge = max(0, P.surge - dt / 1.7);
+      P.surge = max(0, P.surge - dt / (1.7 * P.pow.surge));
       const target = (I.boost ? sp[1] : I.go ? sp[0] : 0) * (1 + 0.38 * min(P.surge, 1.5)), k = I.boost ? 2.3 : I.go ? 1.8 : 0.8;
       if (onWater) {
         // along its keel the boat answers the sail; sideways it slides, and slides more in a fast, hard turn
@@ -279,7 +286,7 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       // the hop, and one more in the air; a swell or a ramp under the boat may carry it (held) or make the hop higher (P.pop)
       let held = P.ride ? P.ride(dt, onWater) : false; const y0 = FLOAT * S + P.water, off = onWater || (P.pop > 0 && !P.hops);
       if (onWater) { P.hops = 0; P.spinRate = 0; P.spin = damp(P.spin, 0, 10, dt); }
-      if (I.jump && (off || P.hops < 2)) { vel.y = max(P.pop, (I.boost ? 10.5 : 8.5) * (off ? 1 : 0.9), off ? 0 : vel.y); P.hops = off ? 1 : 2; held = false; if (off) P.spin = 0; events.onJump?.(false); }
+      if (I.jump && (off || P.hops < P.pow.hops)) { vel.y = max(P.pop, (I.boost ? 10.5 : 8.5) * (off ? 1 : 0.9), off ? 0 : vel.y); P.hops = off ? 1 : P.hops + 1; held = false; if (off) P.spin = 0; events.onJump?.(false); }
       if (held) { /* its height is set by what it rides */ }
       else if (!onWater || vel.y !== 0) {
         vel.y -= 24 * dt; pos.y += vel.y * dt;
@@ -307,14 +314,15 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       P.pitchRate = damp(P.pitchRate, I.y * 1.6 * agile * (free ? 0.2 : 1), 9, dt);
       P.yaw += P.yawRate * dt; P.pitch = clamp(P.pitch + P.pitchRate * dt, -1.55, 1.55);
       const cp = cos(P.pitch); P.fwd.set(sin(P.yaw) * cp, sin(P.pitch), -cos(P.yaw) * cp);
-      P.surge = max(0, P.surge - dt / 1.7);
+      P.surge = max(0, P.surge - dt / (1.7 * P.pow.surge));
       const high = P.mode === 'jet' && pos.y > 12000;
       if (boost) { if (!P.gearOn) { P.gearOn = true; if (high && P.gearT < 0.6 && P.gear < P.gearMax) { P.gear++; events.onGear?.(P.gear); C.shake = 1; C.lag += 2.5; } } P.gearT = 0; }
       else { P.gearOn = false; P.gearT += dt; if (P.gearT > 1.5 || brake) P.gear = 1; }
       if (!high) P.gear = 1;
       const gearK = P.gear > 1 ? max(1, min(pow(3, P.gear - 1), P.vmax / (sp[1] * gain))) : 1;
-      const target = (boost ? sp[1] * gearK : go ? sp[0] : flying && !P.hover ? sp[0] * 0.5 : 0) * gain * (1 + 0.38 * min(P.surge, 1.5));
-      P.top = sp[1] * gain * gearK;
+      const pw = P.mode === 'swim' ? P.pow.swim : 1; // (the Pressure gem)
+      const target = (boost ? sp[1] * gearK : go ? sp[0] : flying && !P.hover ? sp[0] * 0.5 : 0) * gain * pw * (1 + 0.38 * min(P.surge, 1.5));
+      P.top = sp[1] * gain * gearK * pw;
       const capped = P.mode === 'jet' && (P.dry || high) && target > max(P.vmax, 120 * Sf);
       if (free) {
         vel.y -= 22 * dt; vel.x *= 1 - 0.2 * dt; vel.z *= 1 - 0.2 * dt;
@@ -369,7 +377,8 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       P.climb = damp(P.climb, clamp(P.pitchRate / 1.6, -1, 1), 10, dt);
       P.moving = damp(P.moving, go ? 1 : 0, 6, dt);
       // a duck stopped in the air hangs half upright, wings beating
-      P.prone = damp(P.prone, flying && P.hover ? 1 - 0.5 * sstep(40 * Sf, 6 * Sf, hypot(vel.x, vel.y, vel.z)) : 1, flying && P.hover ? 4 : 7, dt);
+      // (aboard the boat that sails in the sky, it stands on the deck)
+      P.prone = damp(P.prone, P.sky ? 0 : flying && P.hover ? 1 - 0.5 * sstep(40 * Sf, 6 * Sf, hypot(vel.x, vel.y, vel.z)) : 1, flying && P.hover ? 4 : 7, dt);
     }
     P.speed = hypot(vel.x, vel.y, vel.z);
     P.airborne = pos.y > 0 && P.mode !== 'walk' && P.mode !== 'boat' && P.mode !== 'climb' && P.mode !== 'drive';
@@ -397,8 +406,8 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       let d = P.yaw - C.yaw; d = atan2(sin(d), cos(d)); C.yaw += d * min(1, dt * (4.5 + 3 * sf));
       C.pitch = damp(C.pitch, P.mode === 'drive' ? -0.24 : P.mode === 'boat' || (P.path && P.path.out) ? -0.2 : P.mode === 'climb' ? 0.22 : P.pitch * 0.85 - 0.1, 4 + 2 * sf, dt);
     }
-    const boat = P.mode === 'boat' || P.mode === 'climb', drive = P.mode === 'drive' && P.veh, long = drive ? 3.2 + 0.9 * ((P.veh.size && P.veh.size.behind) || 2) : 0;
-    const baseDist = (walk ? 4.6 : drive ? 4.4 + long : boat ? 5.6 : P.mode === 'swim' ? 3.9 : P.mode === 'fly' ? 4.5 : 5.0) * (portrait ? 1.12 : 1) * S;
+    const boat = P.mode === 'boat' || P.mode === 'climb' || P.sky, drive = P.mode === 'drive' && P.veh, long = drive ? 3.2 + 0.9 * ((P.veh.size && P.veh.size.behind) || 2) : 0;
+    const baseDist = (walk ? 4.6 : drive ? 4.4 + long : P.sky ? 9 : boat ? 5.6 : P.mode === 'swim' ? 3.9 : P.mode === 'fly' ? 4.5 : 5.0) * (portrait ? 1.12 : 1) * S;
     // as the view opens with speed the camera moves in, so the duck keeps its size while the world stretches past
     C.dist = damp(C.dist, baseDist * (walk ? 1 : 1 - 0.3 * sf), 3, dt);
     C.lag = damp(min(C.lag, 2.4), 0, 2.4, dt);

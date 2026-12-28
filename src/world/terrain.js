@@ -8,7 +8,7 @@
 // Noise helpers after Abyssal Garden (MIT, Maksymilian Dendura).
 // ============================================================================
 import * as THREE from 'three';
-import { ihash, floor, cos, sin, hypot } from '../core/math.js';
+import { ihash, floor, cos, sin, hypot, PI } from '../core/math.js';
 import { biome, BIOME_SHAPE } from './land/biome.js';
 
 export const WORLD = 65536, HALFW = WORLD / 2, SEAM = 2048;
@@ -99,6 +99,20 @@ function shapeAt(x, z) {
   b = biome(x, z + FD); r1 = reliefOf(b); l1 = landOf(b); b = biome(x, z - FD); SH[3] = (r1 - reliefOf(b)) / (2 * FD); SH[5] = (l1 - landOf(b)) / (2 * FD);
 }
 
+export const PIT = { x: -46, z: -72, r0: 5, r1: 18, r2: 34, depth: 70, top: -48, steps: [[10, 18, 53], [5, 17, 12], [12, 34, 5]] };
+export const pitDist = (x, z) => other ? 1e9 : hypot(deltaW(x - PIT.x), deltaW(z - PIT.z));
+const pitAt = (d) => { let h = 0; for (const [a, b, m] of PIT.steps) h += m * (1 - ss(a, b, d)); return h; };
+// how many metres the pit takes off the floor at (x, z)
+export function pitDrop(x, z) { const d = pitDist(x, z); return d >= PIT.r2 ? 0 : pitAt(d); }
+// how deep in the pit a point is: 0 at the level of the floor around it (and anywhere else), 1 near the bottom
+export function pitDark(x, y, z) { return y >= PIT.top || pitDist(x, z) > PIT.r2 ? 0 : ss(0, 0.77 * PIT.depth, PIT.top - y); }
+function cutPit(x, z) {
+  const dx = x - PIT.x, dz = z - PIT.z, d2 = dx * dx + dz * dz; if (d2 >= PIT.r2 * PIT.r2) return O[0];
+  const d = Math.sqrt(d2); let g = 0; for (const [a, b, m] of PIT.steps) g += m * dss(a, b, d);
+  g /= Math.max(d, 1e-6); O[1] += g * dx; O[2] += g * dz;
+  return O[0] -= pitAt(d);
+}
+
 // The terrain. Fills O = [height, dh/dx, dh/dz, mesa mask, land mask]. Keep in step with TERRAIN_GLSL below.
 export const O = new Float64Array(5);
 let other = null; // another world's ground, when the duck is on a moon or a planet: (x, z) -> height, fills O
@@ -109,7 +123,7 @@ export function terrain(x, z) {
   x = wrapW(x); z = wrapW(z);
   shapeAt(x, z);
   const ax = HALFW - Math.abs(x), az = HALFW - Math.abs(z);
-  if (ax >= SEAM && az >= SEAM) return core(x, z);
+  if (ax >= SEAM && az >= SEAM) { core(x, z); return cutPit(x, z); }
   // the seam: this side and the image from the other side, half and half at the edge
   const tx = ax < SEAM ? ax / SEAM : 1, tz = az < SEAM ? az / SEAM : 1;
   const wx = 0.5 + 0.5 * tx * tx * (3 - 2 * tx), wz = 0.5 + 0.5 * tz * tz * (3 - 2 * tz);
@@ -171,13 +185,13 @@ export function kelpDensity(x, z) {
   const X = x + OFF.x, Z = z + OFF.z;
   tileAt(KD_.c * X - KD_.s * Z + KD_.ou, KD_.s * X + KD_.c * Z + KD_.ov);
   const clear = ss(26, 60, hypot(x, z)); // the start is a clearing
-  return ss(0.47, 0.6, T4[3]) * clear;
+  return ss(0.47, 0.6, T4[3]) * clear * ss(PIT.r2, PIT.r2 + 18, pitDist(x, z)); // none in the pit, few around it
 }
 export const KELP_GLSL = /* glsl */`
 float kelpDens(vec2 pw0) {
   vec2 pw = pw0 - ${WORLD}. * floor((pw0 + ${HALFW}.) / ${WORLD}.), p = pw + uTerrOff;
   float a = texture(uNoiseH, vec2(${KD_.c} * p.x - ${KD_.s} * p.y, ${KD_.s} * p.x + ${KD_.c} * p.y) + vec2(${KD_.ou}, ${KD_.ov})).a;
-  return ss_(.47, .6, a) * ss_(26., 60., length(pw));
+  return ss_(.47, .6, a) * ss_(26., 60., length(pw)) * ss_(float(${PIT.r2}), float(${PIT.r2 + 18}), length(pw - vec2(${PIT.x}, ${PIT.z})));
 }
 `;
 
@@ -193,6 +207,7 @@ export function chooseOrigin() {
     if (score < best) { best = score; bx = x; bz = z; }
   }
   OFF.x = bx; OFF.z = bz;
+  PIT.top = 0; for (let i = 0; i < 16; i++) PIT.top += terrain(PIT.x + PIT.r2 * cos(i * PI / 8), PIT.z + PIT.r2 * sin(i * PI / 8)) / 16;
   return OFF;
 }
 
@@ -267,11 +282,19 @@ TerrainOut terrainCore(vec2 pw, vec2 sh, vec4 ds) {
   o.mesa = mm * (1. - lm); o.land = lm;
   return o;
 }
+// the pit near the start (PIT, cutPit above)
+void pitCut(vec2 pw, inout TerrainOut o) {
+  vec2 v = pw - vec2(${f(PIT.x)}, ${f(PIT.z)}); float d2 = dot(v, v);
+  if (d2 >= ${f(PIT.r2 * PIT.r2)}) return;
+  float d = sqrt(d2);
+  o.h -= ${PIT.steps.map(([a, b, m]) => `${f(m)} * (1. - ss_(${f(a)}, ${f(b)}, d))`).join(' + ')};
+  o.g += (${PIT.steps.map(([a, b, m]) => `${f(m)} * dss_(${f(a)}, ${f(b)}, d)`).join(' + ')}) / max(d, 1e-6) * v;
+}
 // the terrain with a shape handed in (the terrain's own shaders work the shape out per vertex and pass it down)
 TerrainOut terrainDS(vec2 pw0, vec2 sh, vec4 ds) {
   vec2 pw = wrapW(pw0), a = ${f(HALFW)} - abs(pw);
   TerrainOut o = terrainCore(pw, sh, ds);
-  if (a.x >= ${f(SEAM)} && a.y >= ${f(SEAM)}) return o;
+  if (a.x >= ${f(SEAM)} && a.y >= ${f(SEAM)}) { pitCut(pw, o); return o; }
   // the seam: this side and the image from the other side, half and half at the edge
   vec2 t = clamp(a / ${f(SEAM)}, 0., 1.), w = .5 + .5 * t * t * (3. - 2. * t), dw = -sign(pw) * 3. * t * (1. - t) / ${f(SEAM)};
   vec2 q = pw - sign(pw) * ${f(WORLD)};
