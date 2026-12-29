@@ -842,6 +842,10 @@ async function boot() {
     if (reactorItem && !reactorItem.got && !reactorItem.pulled && space.spots && space.spots.reactor) { reactorItem.pos.copy(space.spots.reactor); if (away) reactorItem.pos.y += 5; }
     if (starItem && space.goalWorld && !starItem.onWorld) { starItem.onWorld = true; starItem.r = 25; starItem.mag = 90; const w = (space.places || []).find((p) => p.id === space.goalWorld); starItem.hint = 'A star waits on ' + (w ? onName(w.name) : 'another world'); }
     const sail = P.mode === 'boat' || P.sky;
+    // the first landing on foot with wings: how to take off again (a run no longer does it, so a newcomer is told once)
+    if (P.mode === 'walk' && (modeWas === 'fly' || modeWas === 'jet') && P.can.fly && !save.toldTakeOff && !menu && !DV.pilot) {
+      save.toldTakeOff = 1; store(save); toast('On foot', (touchUI() ? 'JUMP' : 'Space') + (P.size > 1.5 ? ' twice' : '') + ' takes off again · ' + (touchUI() ? 'BOOST' : 'Shift') + ' runs', 3600);
+    }
     if (P.mode !== modeWas || sail !== sailWas) { // the boat is the duck's while it rides; left on the water, it stays moored where it was
       if (sail && !sailWas) boat.ride(true); else if (!sail && sailWas) { boat.ride(false); if (modeWas === 'boat') boat.moor(P.pos.x, P.pos.z); else boat.moor(null); }
       modeWas = P.mode; sailWas = sail;
@@ -924,7 +928,8 @@ async function boot() {
     if (hudT > 0.1) {
       hudT = 0;
       const g = qs.goal;
-      const tip = g && g.far && P.mode !== 'jet' && P.mode !== 'drive' && P.pos.y < 12000 && !away ? (touchUI() ? ' · hold BOOST and climb' : ' · hold Shift and climb')
+      const tip = g && g.far && P.mode === 'walk' && P.can.fly && !away ? (touchUI() ? (P.size > 1.5 ? ' · JUMP twice to take off' : ' · JUMP to take off') + ', then hold BOOST and climb' : (P.size > 1.5 ? ' · Space twice to take off' : ' · Space to take off') + ', then hold Shift and climb')
+        : g && g.far && P.mode !== 'jet' && P.mode !== 'drive' && P.mode !== 'walk' && P.pos.y < 12000 && !away ? (touchUI() ? ' · hold BOOST and climb' : ' · hold Shift and climb')
         : g && g.id === 'home' && (P.mode === 'fly' || P.mode === 'jet') && qs.dist < 4000 ? (touchUI() ? ' · STOP close to the ground to land' : ' · Space close to the ground to land')
         : g && g.id === 'home' && P.size < 1.5 ? (touchUI() ? ' · as a giant: the size button' : ' · as a giant: key G')
         : g && g.id === 'home' && P.mode === 'walk' && qs.dist > 400 ? (touchUI() ? ' · hold BOOST to run' : ' · hold Shift to run') : '';
