@@ -41,17 +41,20 @@ in vec3 vWp; in vec3 vN; in vec3 vL; in vec4 vC; flat in vec3 vUp;
 uniform float uEar;
 uniform sampler2D uSign;   // the stations' name boards, one under the other
 uniform float uNearFade;   // 1 on a station: its posts thin out near the camera, and posts and roof open where they hide the duck
+uniform float uRoof;       // a station's roof turns see-through (0..1) while the duck stands under it and the camera is level with it or above
 void main() {
   vec3 n = normalize(vN); float d = length(vWp); vec3 rd = vWp / d;
   if (!gl_FrontFacing) n = -n;
   int k = int(vC.a + .5);
+  float glass = 1.;   // how much of a see-through part shows (a station's roof)
   if (uNearFade > .5 && (k == 2 || k == 9)) {
-    float keep = k == 2 ? ss(2.5, 6., d) : 1.;
+    float keep = k == 2 ? ss(2.5, 6., d) : 1. - .72 * uRoof;
     vec3 dk = uDuck.xyz + vUp * (.7 * uDuck.w) - uCam; float ld = max(length(dk), 1e-3), al = dot(vWp, dk) / ld;
     // (a post opens a duck's width round the line; the roof only where it covers the duck on the screen)
     float rr = k == 2 ? uDuck.w : .7 * uDuck.w * max(al / ld, .2);
     if (al > 0. && al < ld - uDuck.w) keep = min(keep, ss(1., k == 2 ? 2.2 : 1.7, length(vWp - dk * (al / ld)) / rr));
-    if (ign(gl_FragCoord.xy) >= keep) discard;
+    if (k == 2) { if (ign(gl_FragCoord.xy) >= keep) discard; }
+    else { if (keep < .02) discard; glass = keep; }
   }
   vec3 alb = vC.rgb, em = vec3(0.); float gloss = .32, shin = 46.;
   if (k == 1) { gloss = .05; shin = 8.; }
@@ -71,7 +74,7 @@ void main() {
     vec3 wp = vWp + uCam, E = sunE(wp.y); float nl = dot(n, uSun);
     vec3 ce = alb * (E * sat(nl) + amb(wp, n, .8) + vec3(.03));
     ce += E * (.5 * gloss) * pow(max(dot(n, normalize(uSun - rd)), 0.), shin) * sat(nl * 3.);
-    fragColor = fin(applyMedium(ce + em, wp));
+    fragColor = fin(applyMedium(ce + em, wp)); fragColor.a = glass;
     return;
   }
   float day = nearShade(vWp);
@@ -83,7 +86,7 @@ void main() {
   vec3 Hh = normalize(uSun - rd);
   c += SUNC * 2.4 * sh * gloss * pow(max(dot(n, Hh), 0.), shin);
   c += SHINE * .08 * pow(sat(1. - dot(n, -rd)), 3.);
-  fragColor = fin(throughAir(c + em, rd));
+  fragColor = fin(throughAir(c + em, rd)); fragColor.a = glass;
 }`;
 
 // On the Earth the game's ground knows nothing of these toys: each carries its own soft round shadow, a flat disc
@@ -492,7 +495,7 @@ const RK = { at: [0, 1.72, -0.9], x: 1.42, y: 0.03, noz: 1.5, build(B) {
   }
 } };
 const STN = { names: ['Cheddar Central', 'Brie Halt', 'Gruyère Gap', 'Comté Corner'], x0: 1.6, x1: 6.6, half: 20, ramp: 6, top: 0.5, mid: 4.5,
-  build(B, row, rows) {
+  build(B, row, rows, BR = B) {   // BR: where the roof goes (its own mesh, drawn see-through)
     const S = STN, w = S.x1 - S.x0, xm = (S.x0 + S.x1) / 2, yb = -TRACK.up - 0.25, v1 = 1 - row / rows, v0 = 1 - (row + 1) / rows;
     const STONE = [0.60, 0.58, 0.55], BRICK = [0.46, 0.22, 0.15], IRON = [0.07, 0.19, 0.15];
     B.box(w, S.top - 0.1 - yb, 2 * S.half, 0, BRICK, 7, [xm, (S.top - 0.1 + yb) / 2, 0]);          // the platform's body
@@ -502,7 +505,7 @@ const STN = { names: ['Cheddar Central', 'Brie Halt', 'Gruyère Gap', 'Comté Co
     // the shelter: four posts, a roof that rises towards the track, the name under its edge
     const zc = S.mid;
     for (const x of [3.7, 6.1]) for (const z of [-4.3, 4.3]) B.cyl(0.075, 0.075, 2.6, 8, IRON, 2, [x, S.top + 1.3, zc + z]);
-    B.box(3.9, 0.1, 10.2, 0.03, BLUE, 9, [4.7, S.top + 2.72, zc], [0, 0, -0.1]);   // (9: it opens over the duck)
+    BR.box(3.9, 0.1, 10.2, 0.03, BLUE, 9, [4.7, S.top + 2.72, zc], [0, 0, -0.1]);   // (9: it opens over the duck)
     B.box(0.08, 0.3, 10.2, 0, CREAM, 0, [2.78, S.top + 2.93, zc]);
     for (const z of [-2.0, 2.0]) B.cyl(0.02, 0.02, 0.3, 6, IRON, 2, [2.9, S.top + 2.72, zc + z]);
     B.box(0.06, 0.66, 4.6, 0, CREAM, 0, [2.9, S.top + 2.3, zc]);
@@ -579,7 +582,7 @@ export function createVehicles(U, F, worlds, bodies) {
   const shadeGeo = new THREE.PlaneGeometry(1, 1);
   const shadeMat = worldMaterial({ vert: SH_VERT, frag: SH_FRAG, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
   const uSign = { value: null };   // the stations' names (set when a rail gets its stations)
-  const material = (uWh, uEar = { value: 0 }, near = 0) => worldMaterial({ vert: VERT, frag: FRAG, side: THREE.DoubleSide, uniforms: { ...U, uWh, uEar, uSign, uNearFade: { value: near } } });
+  const material = (uWh, uEar = { value: 0 }, near = 0, glass = false) => worldMaterial({ vert: VERT, frag: FRAG, side: glass ? THREE.FrontSide : THREE.DoubleSide, transparent: glass, uniforms: { ...U, uWh, uEar, uSign, uNearFade: { value: near }, uRoof: { value: 0 } } });
   // one rigid piece with its wheels (the vehicle itself, a trailer, a wagon): K = { build, wheels }
   function piece(K) {
     const B = builder(); K.build(B); const geo = B.done();
@@ -670,9 +673,11 @@ export function createVehicles(U, F, worlds, bodies) {
       let s = i * L / n;
       for (let j = 0; j < 600; j++) { const c = s + (j % 2 ? 1 : -1) * Math.ceil(j / 2) * 12; if (flat(c)) { s = c; break; } }
       s = ((s % L) + L) % L;
-      const B = builder(); STN.build(B, i, n);
-      const group = new THREE.Group(); group.add(new THREE.Mesh(B.done(), material(NOWH, undefined, 1))); group.visible = false; groups.push(group);
-      const t = s / R, st = { s, name, pos: new V3(), u: new V3(), group, uPos: new V3(), uQuat: new THREE.Quaternion(), up: new V3(), fw: new V3(), right,
+      const B = builder(), BR = builder(); STN.build(B, i, n, BR);
+      const mat = material(NOWH, undefined, 1, true);   // the roof's: see-through, one layer (its front faces), after the solid world
+      const group = new THREE.Group(); group.add(new THREE.Mesh(B.done(), material(NOWH, undefined, 1)), new THREE.Mesh(BR.done(), mat)); group.visible = false; groups.push(group);
+      const t = s / R, st = { uRoof: mat.uniforms.uRoof, uDuck: mat.uniforms.uDuck,   // (uDuck: the game's own, where the duck is)
+        s, name, pos: new V3(), u: new V3(), group, uPos: new V3(), uQuat: new THREE.Quaternion(), up: new V3(), fw: new V3(), right,
         foot: { x0: -4, x1: STN.x1 + 2.5, z: STN.half + STN.ramp + 3 } };   // (foot: where no stone lies, rocks.js)
       st.up.copy(n0).multiplyScalar(Math.cos(t)).addScaledVector(e1, Math.sin(t)); st.fw.copy(e1).multiplyScalar(Math.cos(t)).addScaledVector(n0, -Math.sin(t));
       st.uPos.copy(st.up).multiplyScalar(R).add(wd.c); turnTo(st.uQuat, st.fw, st.up);
@@ -881,7 +886,14 @@ export function createVehicles(U, F, worlds, bodies) {
     // the stations show on their world, from a couple of kilometres
     if (stations) for (const st of stations.list) {
       const vis = !!cur && cur.id === stations.wd.id && F.toGame(a.copy(st.uPos)).distanceTo(camera.position) < 2600;
-      st.group.visible = vis; if (vis) pose(st);
+      st.group.visible = vis; if (!vis) { st.uRoof.value = 0; continue; }
+      pose(st);
+      const g = st.group, dk = st.uDuck.value; qt.copy(g.quaternion).invert();
+      a.set(dk.x, dk.y, dk.z).sub(g.position).applyQuaternion(qt);
+      const under = a.x > 2.6 && a.x < 6.8 && Math.abs(a.z - STN.mid) < 5.3 && a.y > 0.2 && a.y < 3.1;
+      b.copy(camera.position).sub(g.position).applyQuaternion(qt);
+      const want = under ? sstepJ(2.5, 3.2, b.y) : 0;
+      st.uRoof.value = dt > 0 ? damp(st.uRoof.value, want, 8, dt) : want;
     }
   }
   // a plain drive, for tests (the game has its own): gas -1..1, steer -1..1 (left is positive)

@@ -75,7 +75,7 @@ async function boot() {
   let soundOn = true;
 
   const toast = (t, sub, ms = 3600) => {
-    const e = $('toast'); e.innerHTML = t + (sub ? `<small>${sub}</small>` : ''); e.dataset.low = ''; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => { e.classList.remove('on'); toast.box = null; }, ms);
+    const e = $('toast'); e.innerHTML = t + (sub ? `<small>${sub}</small>` : ''); e.dataset.low = ''; e.dataset.duck = ''; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => { e.classList.remove('on'); toast.box = null; }, ms);
     // where it is on the screen, so that the goal's arrow steps back when it would sit on the words
     toast.box = null; requestAnimationFrame(() => { if (e.classList.contains('on')) { const r = e.getBoundingClientRect(); toast.box = [r.left - 24, r.top - 30, r.right + 24, r.bottom + 14]; } });
   };
@@ -271,15 +271,20 @@ async function boot() {
   nest.setCount(nestCount());
   function nestTick(dt) { // once a second: recount, and the words
     if (!nest.world || (nestSay.t += dt) < 1) return; nestSay.t = 0; // (no world for them yet: no flock, no words)
-    const n = nestCount(); if (n > nest.count) nestSay.owed = true; else if (n < nest.count) nestSay.owed = false; nest.setCount(n);
+    const n = nestCount(); if (n > nest.count) { nestSay.owed = true; nestSay.add = (nestSay.add || 0) + n - nest.count; } else if (n < nest.count) { nestSay.owed = false; nestSay.add = 0; } nest.setCount(n);
     if (nest.here) {
-      nestSay.owed = false; // (they are in front of the player)
+      nestSay.owed = false; nestSay.add = 0; // (they are in front of the player)
       if (!nestSay.told && !menu && !$('toast').classList.contains('on')) { nestSay.told = true; toast('The Nest', (n === 1 ? '1 duckling lives here' : n + ' ducklings live here') + ' · one more for each thing you do', 4200); }
-    } else if (nestSay.owed && !menu && time - nestSay.last > 20) {
-      nestSay.owed = false; nestSay.last = time;
-      // the first time, say what the Nest is (a player who has never been to space does not know it)
-      const first = !save.nestTold && !(save.places || []).includes('nest'); if (first) save.nestTold = 1;
-      toastLater('A duckling hatched', first ? 'They live on the Nest, a small world in space · one more for each new thing you do' : 'On the Nest · ' + n + ' live there now', first ? 4800 : 3200);
+    } else if (nestSay.owed && !menu) {
+      const first = !save.nestTold && !(save.places || []).includes('nest'), e = $('toast');
+      if (first) { if (time - nestSay.last > 20) { save.nestTold = 1; nestSay.owed = false; nestSay.add = 0; nestSay.last = time; toastLater('A duckling hatched', 'They live on the Nest, a small world in space · one more for each new thing you do', 4800); } }
+      else if (e.classList.contains('on') && !e.dataset.duck) {
+        const a = nestSay.add || 1, w = '+' + a + (a > 1 ? ' ducklings' : ' duckling') + ' · ' + n + ' on the Nest', sm = e.querySelector('small');
+        if (sm) sm.textContent += ' · ' + w; else e.insertAdjacentHTML('beforeend', '<small>' + w + '</small>');
+        e.dataset.duck = '1'; nestSay.owed = false; nestSay.add = 0;
+      } else if (!nestSay.since) nestSay.since = time;
+      else if (time - nestSay.since > 20) { nestSay.owed = false; nestSay.add = 0; nestSay.since = 0; } // (no words came to carry it: the Nest's own count says it)
+      if (!nestSay.owed) nestSay.since = 0;
     }
   }
   function goNest() {
