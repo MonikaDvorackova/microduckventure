@@ -89,7 +89,7 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     if (L) {
       const dx = pos.x - prev.x, dy = pos.y - prev.y, dz = pos.z - prev.z, dd = dx * dx + dy * dy + dz * dz;
       for (let i = 0; i < L.length; i++) {
-        const s = L[i], rr = s.r + r;
+        const s = L[i], rr = s.r + (s.r < 60 ? r * 0.65 : r);
         const ex = pos.x - s.x, ey = pos.y - s.y, ez = pos.z - s.z, e2 = ex * ex + ey * ey + ez * ez;
         if (e2 < rr * rr) { // ended inside: push out along the radius (this is what lets the duck slide round a rock)
           const d = Math.sqrt(e2); if (d > 1e-4) n.set(ex / d, ey / d, ez / d); else n.set(0, 1, 0);
@@ -102,7 +102,13 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
           const d = Math.sqrt(d2); if (d > 1e-4) n.set(qx / d, qy / d, qz / d); else n.set(-dx, -dy, -dz).normalize();
           pos.set(s.x + n.x * rr, s.y + n.y * rr, s.z + n.z * rr);
         }
-        const vn = vel.dot(n); if (vn < 0) vel.addScaledVector(n, -vn * 1.3); // a soft bounce
+        // a glancing touch slides along and keeps most of the speed; only a head-on one bounces, softly
+        const vn = vel.dot(n);
+        if (vn < 0) {
+          const sp = vel.length(), c = sp > 1e-3 ? -vn / sp : 1;
+          if (c < 0.6) { vel.addScaledVector(n, -vn); const st = vel.length(); if (st > 1e-3) vel.multiplyScalar(sp * (1 - 0.35 * c) / st); }
+          else vel.addScaledVector(n, -vn * 1.2);
+        }
         // (not a place to stand: only the ground is. A duck that touched a rock in space was set walking in the void)
       }
     }

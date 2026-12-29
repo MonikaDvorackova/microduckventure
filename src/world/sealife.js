@@ -379,7 +379,7 @@ export function createSeaLife({ Q, scene, camU }) {
       for (let k = 0; k < PER; k++) {
         const o = (i * PER + k) * 12, sc = pd[o + 3]; if (sc < 1.0 || ptype[i * PER + k] > 3) continue;
         const dx = pd[o] - x, dy = pd[o + 1] - y, dz = pd[o + 2] - z, rr2 = reach + sc; if (dx * dx + dy * dy + dz * dz > rr2 * rr2) continue;
-        const s = out[n] || (out[n] = { x: 0, y: 0, z: 0, r: 0 }); s.x = pd[o]; s.y = pd[o + 1]; s.z = pd[o + 2]; s.r = sc * 0.82; n++;
+        const s = out[n] || (out[n] = { x: 0, y: 0, z: 0, r: 0 }); s.x = pd[o]; s.y = pd[o + 1]; s.z = pd[o + 2]; s.r = sc * 0.78; n++;
       }
     }
     out.length = n; return out;
