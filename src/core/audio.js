@@ -19,6 +19,8 @@ const FADE = 0.2;        // time constant of the medium cross-fade (95 % done af
 const ROOM = 0.35;       // ambience level in the petting room
 const BED = 0.7;         // ambience level under the music (-3 dB)
 const DUCK = { ring: 0.35, trail: 0.8, pickup: 0.9, door: 0.5, chirp: 0.25 }; // these turn the music down for so many seconds
+const LEAD = 0.02;       // one-shots start this far ahead: with 'balanced' the clock moves in steps of about 20 ms, and a
+                         // note whose start is already past when it is made loses its fade-in (a click)
 const MAX_VOICES = 64;   // throwaway sources alive at once; one-shots beyond that are dropped
 const NOTES = [0, 2, 5, 7, 9, 12, 14, 17, 19]; // D major pentatonic, in semitones above A4
 const TUNE = [293.66, 329.63, 392, 440, 523.25, 587.33, 659.26, 783.99, 880]; // C major pentatonic, D4 to A5: the key of the ring notes
@@ -50,17 +52,16 @@ function buildGraph(ac, ambience) {
   const brown = noise(11, (d, n) => { for (let i = 0, b = 0; i < n + 4096; i++) { b = (b + 0.02 * (rnd() * 2 - 1)) / 1.02; if (i < n) d[i] = b * 3.5; else { const k = (i - n) / 4096; d[i - n] = d[i - n] * k + b * 3.5 * (1 - k); } } });
   // white noise needs no cross-fade; used for wind, whoosh and splashes
   const white = noise(5, (d, n) => { for (let i = 0; i < n; i++) d[i] = rnd() * 2 - 1; });
-  // reverb impulse: 5 s of noise that fades out and gets darker
-  const ir = noise(5, (d, n) => { for (let i = 0, b = 0; i < n; i++) { const t = i / sr; b += (rnd() * 2 - 1 - b) * (0.04 + 0.5 * exp(-t * 2)); d[i] = b * (1 - exp(-t * 30)) * exp(-t * 1.5) * (1 - i / n); } });
+  // reverb impulse: noise that fades out and gets darker, the same curve as before cut at 3 s (it was 5 s: its last 2 s
+  // were under -45 dB, inaudible, and the convolution, about 60 % of the whole graph's work, took 8 % more for them)
+  const ir = noise(3, (d, n) => { for (let i = 0, b = 0; i < n; i++) { const t = i / sr; b += (rnd() * 2 - 1 - b) * (0.04 + 0.5 * exp(-t * 2)); d[i] = b * (1 - exp(-t * 30)) * exp(-t * 1.5) * (1 - t / 5) * min(1, (n - i) / (0.2 * sr)); } });
 
-  // ---- master: out -> limiter -> ceiling. The limiter lets the first 3 ms of a hit through; the ceiling
-  // is a straight line up to 0.5, then bends and never passes 0.7 (-3.1 dBFS).
   const curve = new Float32Array(4097);
-  for (let i = 0; i < 4097; i++) { const x = i / 2048 - 1, a = abs(x); curve[i] = a < 0.5 ? x : Math.sign(x) * (0.5 + 0.2 * Math.tanh((a - 0.5) / 0.2)); }
+  for (let i = 0; i < 4097; i++) { const x = i / 2048 - 1, a = abs(x); curve[i] = a < 0.7 ? x : Math.sign(x) * (0.7 + 0.19 * Math.tanh((a - 0.7) / 0.19)); }
   const sink = typeof navigator !== 'undefined' && navigator.webdriver ? G(0, ac.destination) : ac.destination;
-  const master = N(WaveShaperNode, { curve }, sink);
+  const master = N(WaveShaperNode, { curve, oversample: '4x' }, sink);
   const lim = N(DynamicsCompressorNode, { threshold: -6, knee: 6, ratio: 20, attack: 0.003, release: 0.3 }, master);
-  const out = G(0, lim), wet = N(ConvolverNode, { buffer: ir }, out);
+  const out = G(0, BQ('highpass', 25, 0.707, lim)), wet = N(ConvolverNode, { buffer: ir }, out);
   const amb = G(ambience, out), ambWet = G(ambience, wet);
   const sfx = G(1, out), sfxWet = G(1, wet);
   const bus = () => ({ d: G(0, amb), w: G(0, ambWet) });
@@ -323,7 +324,9 @@ export function createAudio(getState, { contextFactory, ambience = 1 } = {}) {
     prepare() {
       if (g) return true;
       try {
-        ac = ac || (contextFactory ? contextFactory() : new AudioContext({ latencyHint: 'interactive' }));
+        // ('balanced', not 'interactive': buffers of about 20 ms instead of the smallest the system allows, 3 to 10 ms.
+        // A busy computer that is a little late on the sound then waits instead of crackling; effects come about 10 ms later.)
+        ac = ac || (contextFactory ? contextFactory() : new AudioContext({ latencyHint: 'balanced' }));
         g = buildGraph(ac, ambience); g.setBed(bed); level(0.3);
         if (!offline()) setInterval(tick, 100);
         return true;
@@ -353,7 +356,7 @@ export function createAudio(getState, { contextFactory, ambience = 1 } = {}) {
     api[name] = (...args) => {
       if (!g || g.full()) return;
       if (!offline() && (hidden() || (ac.state !== 'running' && performance.now() - asked > 1000))) return;
-      try { g.shots[name](ac.currentTime + 0.005, ...args); if (DUCK[name]) g.duck(DUCK[name]); } catch (e) { console.warn('audio: ' + name, e); }
+      try { g.shots[name](ac.currentTime + LEAD, ...args); if (DUCK[name]) g.duck(DUCK[name]); } catch (e) { console.warn('audio: ' + name, e); }
     };
   }
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (!ac || offline()) return; if (hidden()) quiet(ac.suspend()); else resume(); });
