@@ -195,7 +195,11 @@ void main() {
     float sea = ss(.50, .64, tri(uMap, n * .33 + .17, w).r) * uTint.w;
     vec4 cr = (craters(n * 3.1 + 7.3) + craters(n * 8.9 + 2.1) * vec4(vec3(.8), .7)) * uLook.w;
     vec4 dt = tri(uDetailTex, n * 5., w);
-    vec3 g = cr.xyz * (1. - .5 * sea) + triBump(n * 5., w) * .5 + triBump(n * 21., w) * .35;
+    // (on a world a few hundred metres across, these are as fine as the ground's own grain below, and from close
+    // the four together tilted the ground past the sun's own height: a camouflage of black patches, hard-edged.
+    // There, from close, they are brought down; from space the world keeps all of its relief.)
+    float ks = mix(mix(.3, 1., ss(600., 4000., r)), 1., ss(1.5, 6., t / r));
+    vec3 g = (cr.xyz * (1. - .5 * sea) + triBump(n * 5., w) * .5 + triBump(n * 21., w) * .35) * ks;
     float fine = 1.;
     // from close: on a big world, smaller painted craters (on a small one the real hollows are that size);
     // then the grain of the ground itself. The grain is read in metres from a point near the camera (uFine),
@@ -346,6 +350,10 @@ void main() {
     float dn = max(.5 - .5 * N.y, 0.);     // (never a hair under 0: its square root is taken) the Earth is always straight down, in the universe's axes
     vec3 E = SUNC * 2.4;
     float ndl = max(dot(N, sunU), 0.), snowN = 1.;
+    // (near the dusk line, from close, the ground's grain went to hard-edged dark patches, a camouflage: a slope
+    // that faces away from a low sun still gets the light its sunlit neighbours throw back. There the grain's
+    // shading leans towards the flat ground's. From far, and with the sun well up, nothing changes.)
+    { float nd0 = max(dot(n0, sunU), 0.); ndl = mix(ndl, nd0, .55 * (1. - ss(.2, .65, nd0)) * (1. - ss(200., 1200., t))); }
     if (uTint2.w > 0.) {
       // (and a little less of the sun: at noon the ground was far past white, and its glare veiled the duck)
       ndl = mix(ndl, .55 * sat((dot(N, sunU) + .55) / 1.55), uTint2.w); snowN = 1. + 3. * uTint2.w * (1. - ss(-.1, .35, dot(n0, sunU)));
