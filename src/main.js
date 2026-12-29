@@ -759,10 +759,13 @@ async function boot() {
   // entry built 12 programs in one frame, 0.1 s with a warm shader cache and over a second cold in Chromium and Firefox.
   // Compiling runs in the browser's GPU process; when the room is entered later, its programs are ready.
   const atMenu = () => menu && !inRoom && body.classList.contains('m'); // (the menu itself, not the loading screen)
-  const roomWarm = () => { if (room || inRoom) return; if (!atMenu()) { setTimeout(roomWarm, 3000); return; }
-    (window.requestIdleCallback || ((f) => setTimeout(f, 1)))(() => { if (room || inRoom) return; if (!atMenu()) { setTimeout(roomWarm, 3000); return; }
+  // (only once the menu has stood still for 2 s: its veil is in and it draws at 20 frames a second, so the build's
+  // one long frame lands on a still, blurred picture; at the first pause it came while the veil was still easing in)
+  let menuFor = 0;
+  const roomWarm = () => { if (room || inRoom) return; menuFor = atMenu() ? menuFor + 1 : 0; if (menuFor < 4) { setTimeout(roomWarm, 500); return; }
+    (window.requestIdleCallback || ((f) => setTimeout(f, 1)))(() => { if (room || inRoom) return; if (!atMenu()) { menuFor = 0; setTimeout(roomWarm, 500); return; }
       try { room = createPettingRoom(roomCtx); room.prewarm(); } catch (e) { console.warn('room warm-up', e); } }, { timeout: 1500 }); };
-  setTimeout(roomWarm, 1500);
+  setTimeout(roomWarm, 500);
   let featherN = 0; // (shown beside the rings, bottom left)
   function feathers(say) {
     if (!lookShop || !lookShop.setFound) return;
