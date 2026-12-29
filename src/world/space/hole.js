@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { G, GLSL_COMMON, worldMaterial } from '../../core/shaderlib.js';
-import { OUT, SPACE_GLSL, DEPTH_GLSL, KM } from './common.js';
+import { OUT, SPACE_GLSL, DEPTH_GLSL, KM, EARTH_W } from './common.js';
 import { BODY_VERT } from './bodies.js';
 
 const sstep = (a, b, x) => { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
@@ -79,19 +79,39 @@ const F_VEIL = /* glsl */`
 ${GLSL_COMMON}${OUT}
 in vec3 vDir;
 uniform sampler2D uMap;
-uniform vec4 uTun;      // x the dark, y the tunnel's light, z how far along it (0..1), w the white
+uniform vec4 uTun;      // x the dark, y the tunnel's light, z how far along it (0..1), w the light it ends in
+uniform vec4 uTun2;     // x how much of the tunnel has made itself, y the radius of the sky at its end (0: none), z how far the end's light has cleared (0..1)
 void main() {
   vec3 d = normalize(vDir);
-  float s = max(length(d.xy), .02), z = abs(d.z) / s;           // how far down a tube of radius 1 this pixel looks
-  float tw = atan(d.y, d.x) / TAU, t = uTime * (1.1 + 2.2 * uTun.z);
+  vec2 q = d.xy / max(-d.z, .05);
+  float k = uTun.z, tm = uTime;
+  // the tunnel bends: the point it runs to wanders
+  vec2 ctr = vec2(sin(tm * .83) + .5 * sin(tm * 1.9 + 1.), cos(tm * .61) + .5 * cos(tm * 1.37)) * (.17 * uTun.y * ss(1.2, 0., uTun2.y));
+  vec2 r = q - ctr;
+  float s = max(length(r), .02), z = 1. / s;                    // how far down a tube of radius 1 this pixel looks
+  float tw = atan(r.y, r.x) / TAU, t = tm * (1.1 + 2.6 * k);
   float st = pow(textureLod(uMap, vec2(tw * 3. + z * .05, z * .045 + t * .9), 0.).a, 3.) * 1.9
            + pow(textureLod(uMap, vec2(tw * 8. - z * .03, z * .11 + t * 2.3), 0.).b, 5.) * 2.6;
   float rg = pow(.5 + .5 * sin(z * 1.7 + t * 11.), 14.);        // rings of light rushing past
-  float wall = 1. / (1. + .10 * z), core = exp(-s * s * (16. - 9. * uTun.z));
+  // it makes itself from its far end: the rings first, nearer and nearer, then the light between them
+  float f = uTun2.x, zmin = 30. * (1. - f) * (1. - f), there = ss(zmin * .8, zmin * 1.2 + .05, z);
+  float front = exp(-(z - zmin) * (z - zmin) / ((.2 * zmin + .3) * (.2 * zmin + .3))) * (1. - f) * ss(0., .08, f);
+  float wall = 1. / (1. + .10 * z), core = exp(-s * s * (16. - 9. * k));
   vec3 hue = mix(vec3(.50, .22, 1.), vec3(.20, .78, 1.), sat(.5 + .5 * sin(tw * TAU * 2. + z * .35 + t * .7)));
-  vec3 c = (hue * (st * 1.5 + rg * .8 + .05) * wall + vec3(.86, .93, 1.) * core * (.8 + 3.2 * uTun.z)) * uTun.y;
-  c = mix(c, vec3(1.), uTun.w);
-  fragColor = vec4(c, 1.) * max(uTun.x, uTun.w);
+  hue = mix(hue, vec3(1., .78, .42), .5 * ss(.5, .9, k));       // warmer as the end comes
+  vec3 c = (hue * ((st * 1.5 * ss(.4, 1., f) + rg * .8 + .05) * there + front * 1.4) * wall + vec3(.86, .93, 1.) * core * (.8 + 3.2 * k) * f) * uTun.y;
+  if (uTun2.y > 0.) {
+    // its end: a round of blue sky that grows from the far point, clouds streaming out of it, a rim of light
+    float R = uTun2.y, cl = ss(.50, .76, textureLod(uMap, vec2(tw * 3., log(max(s / R, .02)) * .35 - tm * .4), 0.).b);
+    vec3 sky = mix(mix(vec3(.16, .42, .98), vec3(.50, .74, 1.), ss(0., 1., s / R)), vec3(1.), cl * .8);
+    float e = (s - R) / (.05 + .12 * R);
+    c = mix(c, sky, ss(R, R * .82, s)) + vec3(.9, .97, 1.) * (1.6 * exp(-e * e));
+  }
+  // the light it ends in; then that light clears like a cloud the duck flies out of
+  float cover = max(uTun.x, uTun.w);
+  if (uTun2.z > 0.) cover *= ss(uTun2.z * 1.6 - .55, uTun2.z * 1.6 - .1, textureLod(uMap, q * .28 + vec2(tm * .03, 0.), 0.).b * .7 + textureLod(uMap, q * .9, 0.).g * .3);
+  c = mix(c, vec3(.93, .97, 1.), uTun.w);
+  fragColor = vec4(c, 1.) * cover;
 }`;
 
 export function createHole(ctx, U, L, F) {
@@ -103,30 +123,31 @@ export function createHole(ctx, U, L, F) {
     uBody, uAxes: { value: axes }, uPole: { value: pole }, uDisc: { value: new THREE.Vector4(H.r0, H.r1, 0, 0) } } }));
   mesh.frustumCulled = false; mesh.renderOrder = -29;
   const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); tri.boundingSphere = new THREE.Sphere(new V3(), 1e9);
-  const uTun = { value: new THREE.Vector4() };
+  const uTun = { value: new THREE.Vector4() }, uTun2 = { value: new THREE.Vector4() };
   // drawn with the see-through things, after the stars and the far glows; while the white fades it covers all
-  const veil = new THREE.Mesh(tri, worldMaterial({ vert: V_VEIL, frag: F_VEIL, uniforms: { uMap: U.uMap, uTun }, transparent: true, depthTest: true, depthWrite: false,
+  const veil = new THREE.Mesh(tri, worldMaterial({ vert: V_VEIL, frag: F_VEIL, uniforms: { uMap: U.uMap, uTun, uTun2 }, transparent: true, depthTest: true, depthWrite: false,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation }));
   veil.frustumCulled = false; veil.renderOrder = 8; veil.visible = false;
 
   // what the game reads (space.hole): where the duck stands with the hole
   const st = { state: 'far', pull: 0, tunnel: 0 };
-  const VP = 2400 * KM, REACH = 40 * RS, TF = 1.5, TT = 3.0, TW = 0.6;
+  // (the pull reaches 9,000 km: the hole hangs 11,400 km over the Earth's ground, which it must never touch)
+  const VP = 2400 * KM, REACH = 30 * RS, TF = 1.5, TT = 5.6, TW = 1.4;
   const e0 = new V3(), e = new V3(), dir = new V3(), tan = new V3(), tmp = new V3(), flow = new V3(), qz = new THREE.Quaternion();
   const wq = new THREE.Quaternion(), wt = new V3();   // handed to warp(): never used as scratch
   const ax = new V3(), az = new V3(), Z = new V3(0, 0, 1);
-  let phase = 0, sT = 0, rev = -1;   // phase: 0 free, 1 falling to the heart, 2 in the tunnel, 3 the white fades
+  let phase = 0, sT = 0, rev = -1, host = null;   // phase: 0 free, 1 falling to the heart, 2 in the tunnel, 3 the light at its end clears
 
   // Once a frame, before the player moves (index.js, travel). pU: the duck in the universe; dt: seconds since
   // the last call; homeG: the game's home, in its coordinates. flow is left as the current's velocity (game axes).
   function travel(P, pU, dt, warp, api, homeG) {
-    flow.set(0, 0, 0);
+    flow.set(0, 0, 0); host = api;
     e.copy(pU).sub(H.c); const d = e.length();
     if (phase === 0) {
       st.tunnel = 0;
       if (d >= REACH) { st.state = 'far'; st.pull = 0; return; }
       if (d <= RS) {   // swallowed: nothing comes back from here
-        phase = 1; sT = 0; e0.copy(e); st.state = 'fall'; st.pull = 1;
+        phase = 1; sT = 0; e0.copy(e); st.state = 'fall'; st.pull = 1; api.scene = 'hole';
         if (api.onSwallowed) api.onSwallowed();
         return;
       }
@@ -153,17 +174,21 @@ export function createHole(ctx, U, L, F) {
         phase = 3; sT = 0; st.state = 'far'; st.pull = 0; st.tunnel = 0; flow.set(0, 0, 0);
         if (Math.abs(F.t.y) > 1) warp(wq.identity(), wt.set(0, -F.t.y, 0));   // the game's height is the true height again
         if (api.onTunnelEnd) api.onTunnelEnd();
-        else { P.pos.set(homeG.x, 30000, homeG.z); if (P.vel) P.vel.set(0, 0, 0); }   // nobody is ever left in there
+        else { P.pos.set(homeG.x, 30000, homeG.z); if (P.vel) P.vel.set(0, 0, 0); }
+        F.toUniverse(tmp.copy(P.pos));
+        const sx = EARTH_W * Math.round(tmp.x / EARTH_W), sz = EARTH_W * Math.round(tmp.z / EARTH_W);
+        if (sx || sz) { if (api.recentre) api.recentre(sx, sz); else api.shift(sx, sz); }
       }
-    } else { sT += dt; if (sT >= TW) phase = 0; }
+    } else { sT += dt; if (sT >= TW) { phase = 0; api.scene = null; if (api.onSceneEnd) api.onSceneEnd('hole'); } }
   }
 
   // every frame, whatever the height (the white still fades once the duck is back low over the Earth)
   function veilUpdate() {
-    const u = uTun.value;
+    const u = uTun.value, u2 = uTun2.value, k = st.tunnel;
+    u2.set(0, 0, 0, 0);
     if (phase === 1) u.set(sstep(0.2, 1, sT / TF), 0, 0, 0);
-    else if (phase === 2) u.set(1, sstep(0, 0.12, st.tunnel), st.tunnel, sstep(0.84, 1, st.tunnel));
-    else if (phase === 3) u.set(0, 0, 0, 1 - sstep(0, 1, sT / TW));
+    else if (phase === 2) { u.set(1, sstep(0, 0.06, k), k, sstep(0.95, 1, k)); u2.set(sstep(0, 0.26, k), k > 0.6 ? 4 * Math.pow((k - 0.6) / 0.4, 3) : 0, 0, 0); }
+    else if (phase === 3) { u.set(0, 0, 0, 1); u2.set(1, 0, Math.max(0.001, sstep(0, 1, sT / TW)), 0); }
     else u.set(0, 0, 0, 0);
     veil.visible = u.x > 0.001 || u.w > 0.001;
     veil.material.depthTest = phase !== 3; veil.renderOrder = phase === 3 ? 70 : 8;
@@ -177,6 +202,6 @@ export function createHole(ctx, U, L, F) {
     const a = RS * H.r1 * 1.03, b = RS * 2.7;
     axes.set(ax.x * a, pole.x * b, az.x * a, ax.y * a, pole.y * b, az.y * a, ax.z * a, pole.z * b, az.z * a);
   }
-  const reset = () => { phase = 0; sT = 0; st.state = 'far'; st.pull = 0; st.tunnel = 0; };   // (tests)
+  const reset = () => { phase = 0; sT = 0; st.state = 'far'; st.pull = 0; st.tunnel = 0; if (host) host.scene = null; };   // (tests)
   return { mesh, veil, st, flow, travel, update, veilUpdate, reset, get busy() { return phase === 1 || phase === 2; } };
 }

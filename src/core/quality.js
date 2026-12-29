@@ -136,28 +136,50 @@ export function createFrameLog(n = 16384) {
   };
 }
 
+// ---------------------------------------------------------------- the governor
+// It is told every drawn frame: the gap since the last one (dtr), the interval the frame was meant to take (step:
+// the refresh, or the cap's step), the GPU's own time for it when the browser measures one (gpu, ms, or -1), and
+// whether the frame built a shader program (built). It answers with the rung to draw at.
+//   - A miss: a gap over 1.4 steps (at least one refresh missed: the judder the eye sees). Load is misses in runs.
+//     Lone ones scattered through a second (a busy computer) are not, unless they pass 25 % of the frames.
+//   - A hitch: a gap over 3 steps and 50 ms, or a frame that built a program: counted for the report, never acted on
+//     (up to 3 a second; more than that is load).
+//   - Down: over 6 % of a second's frames missed, in runs, two seconds running; over 25 %: at once, towards the rung
+//     whose guessed cost fits the step at the frames' mean (2 rungs at a time).
+//     With the GPU's clock under 55 % of the step, missed frames are not the picture's fault (the CPU, the browser,
+//     another program): no step down. Steps down that left the misses as they were mean the same (one step for
+//     moderate misses, two over 25 %, never over 60 %): back up, and no step down for 30 s, then 60, up to 5 min.
+//   - Up: after a calm stretch (no miss), try one rung up for 2 s; missed frames then take it straight back and the
+//     next try at that rung waits twice as long (1.5 s, then 3, 6 ... up to 2 min). A rung left because it was too
+//     heavy also waits twice as long before the next climb back to it (4 s at least).
+//   - The GPU's clock (Chromium) is believed until it reads over the step while frames are on time; believed, it
+//     vetoes a step down (under 55 % of the step: not the picture's fault), forbids a climb (the rung above guessed over
+//     80 % of the step), halves the calm needed (under 70 %), and steps down when it stays over the step.
+//   - Each place keeps its rung and its waits; a new place starts where it was left (or from the current rung).
 export function createGovernor({ start = 3, pin = -1, learnt = null, onRung = () => {} } = {}) {
   const g = {
     r: pin >= 0 ? pin : start, pinned: pin >= 0, key: '', mem: Object.assign({}, learnt && learnt.r), waits: {},
     settle: 1500, win: { t: 0, n: 0, miss: 0, run: 0, last: false, hitch: 0, gpu: [] }, bad: 0, calm: 0, probe: null, lock: 0,
-    downs: [], moves: { up: 0, down: 0, back: 0 }, gpuMs: -1, cpuBound: 0,
+    downs: [], lockNext: 30000, moves: { up: 0, down: 0, back: 0 }, gpuMs: -1, cpuBound: 0, lies: 0, over: 0,
   };
-  const waitFor = (r) => ((g.waits[g.key] ||= {})[r] || 1500);
+  const waits = () => (g.waits[g.key] ||= {});
+  const waitFor = (r) => waits()[r] || 1500;
+  const longer = (r, least) => { waits()[r] = Math.min(120000, Math.max(least, waitFor(r) * 2)); };
   const set = (r, why) => {
     r = Math.max(0, Math.min(LAST, r)); if (r === g.r) return;
     if (why !== 'back' && why !== 'place') { if (r > g.r) g.moves.down++; else g.moves.up++; }
-    g.r = r; g.settle = 500; g.calm = 0; g.bad = 0; onRung(r, why);
+    g.r = r; g.settle = 500; g.calm = 0; g.bad = 0; g.over = 0; onRung(r, why);
   };
   const reset = () => { const w = g.win; w.t = w.n = w.miss = w.run = w.hitch = 0; w.last = false; w.gpu.length = 0; };
   return {
     get rung() { return g.r; }, get key() { return g.key; }, get moves() { return g.moves; }, get gpuMs() { return g.gpuMs; },
-    get mem() { return g.mem; }, get pinned() { return g.pinned; }, get cpuBound() { return g.cpuBound; },
+    get mem() { return g.mem; }, get pinned() { return g.pinned; }, get cpuBound() { return g.cpuBound; }, get clockTrusted() { return g.lies < 2; },
     // a new phase (the menu, play): the next 1.5 s do not count
     phase() { reset(); g.settle = 1500; g.probe = null; g.bad = 0; },
     // a new place: its own rung (or the current one) and its own waits
     place(key) {
       if (key === g.key) return; if (g.key) g.mem[g.key] = g.probe ? g.probe.from : g.r;
-      g.key = key; g.probe = null; reset();
+      g.key = key; g.probe = null; g.downs.length = 0; reset();
       if (!g.pinned && g.mem[key] !== undefined && g.mem[key] !== g.r) set(g.mem[key], 'place');
       g.settle = Math.max(g.settle, 700);
     },
@@ -171,41 +193,60 @@ export function createGovernor({ start = 3, pin = -1, learnt = null, onRung = ()
       if (w.t < (g.probe ? 500 : 1000)) return g.r;
       // a window: judge it
       const n = w.n, miss = w.miss / Math.max(n, 1), gs = w.gpu.length >= 4 ? w.gpu.sort((a, b) => a - b)[w.gpu.length >> 1] : -1, span = w.t;
-      g.gpuMs = gs;
-      const gpuLight = gs > 0 && gs < 0.55 * S;
+      const runs = w.miss ? w.run / w.miss : 0;
+      g.gpuMs = gs; reset();
+      // The GPU's clock, where the browser has one, is believed until it reads over the step while every frame came on
+      // time (twice): then it reads high on this system and is ignored. Believed, it says when the picture is not the
+      // cause (under 55 % of the step), when there is no room to climb, and when the GPU is behind (over the step for
+      // two windows running, a step down whatever the pattern of misses).
+      if (gs > 1.1 * S && miss <= 0.02) g.lies++;
+      const clock = gs > 0 && g.lies < 2, gpuLight = clock && gs < 0.55 * S;
+      g.over = clock && gs > S ? g.over + 1 : 0;
       // a GPU that cannot keep up misses frames in runs (one late frame makes the next late); lone late frames scattered
       // through a second are the CPU or the browser (a busy computer), which fewer pixels do not cure
-      const runs = w.miss ? w.run / w.miss : 0;
-      const heavy = !gpuLight && (miss > 0.25 || (miss > 0.06 && runs > 0.25)), light = miss <= 0.02;
-      reset();
+      const heavy = !gpuLight && (miss > 0.25 || (miss > 0.06 && runs > 0.25) || (g.over >= 2 && miss > 0.02));
+      // calm: at most 2 % late, or up to 5 % scattered (a shared GPU, a busy computer); in between, the calm so far is
+      // kept but does not grow (a lone late frame used to restart it, and a retry after a failed one came 12 s later)
+      const light = miss <= 0.02 || (miss <= 0.05 && runs <= 0.25);
       if (miss > 0.05 && gpuLight) g.cpuBound++;
       if (g.probe) {
-        if (heavy) { const p = g.probe; g.probe = null; (g.waits[g.key] ||= {})[p.to] = Math.min(120000, waitFor(p.to) * 2); g.moves.back++; set(p.from, 'back'); return g.r; }
-        if ((g.probe.age += span) >= 1000) g.probe = null;   // kept
+        // a try one rung up lasts 2 s: missed frames, or the GPU's clock over 90 % of the step, take it straight back,
+        // and the next try at that rung waits twice as long
+        if (heavy || (clock && gs > 0.9 * S)) { const p = g.probe; g.probe = null; longer(p.to, 3000); g.moves.back++; set(p.from, 'back'); return g.r; }
+        if ((g.probe.age += span) >= 2000) g.probe = null;   // kept
         return g.r;
       }
       if (heavy) {
         g.calm = 0;
         if (g.lock > 0) return g.r;
-        if (++g.bad >= 2 || miss > 0.25) {
+        if (++g.bad >= 2 || miss > 0.25 || g.over >= 2) {
           // far too slow: towards the rung whose guessed cost fits the step, from the frames' own mean, 2 rungs at a time
           // (an arrival or a world being made comes as one burst: 4 at once took the picture down for 18 s after a
           // teleport to the waterspout); a second as bad after the half-second settle takes 2 more
           let to = g.r + 1;
-          if (miss > 0.25) { const need = cost(g.r) * 0.85 * S / (span / Math.max(n, 1)); while (to < Math.min(LAST, g.r + 2) && cost(to) > need) to++; }
-          // two steps down that changed nothing: not the picture's fault
+          if (miss > 0.25 || g.over >= 2) { const per = clock ? gs : span / Math.max(n, 1), need = cost(g.r) * 0.85 * S / per; while (to < Math.min(LAST, g.r + 2) && cost(to) > need) to++; }
+          // steps down in a row, with no calm second between them, that changed nothing are not the picture's fault
+          // (Firefox at 3840 x 2160 missed as many frames at 1736 x 976 as at 2560 x 1440): back up, and no step down
+          // for a while (30 s, doubling to 5 min). One step is enough to tell when the misses are moderate; over 25 %,
+          // two; over 60 %, never (a GPU far behind misses every frame until the rung that fits, so steps that do not
+          // cure it yet look the same as steps that cannot); and never when the GPU's clock says it is behind
           g.downs.push(miss); if (g.downs.length > 3) g.downs.shift();
-          const d = g.downs;
-          if (d.length >= 3 && d[2] > 0.8 * d[0] && d[1] > 0.8 * d[0]) { g.downs.length = 0; g.lock = 30000; set(g.r - 2, 'back'); return g.r; }
-          set(to, 'down');
+          const d = g.downs, same = (k) => d[k] > 0.8 * d[0];
+          const back = clock && gs > 0.8 * S ? 0 : d.length >= 2 && d[0] < 0.25 && same(1) ? 1 : d.length >= 3 && d[0] < 0.6 && same(1) && same(2) ? 2 : 0;
+          if (back) { g.downs.length = 0; g.lock = g.lockNext; g.lockNext = Math.min(300000, g.lockNext * 2); set(g.r - back, 'back'); return g.r; }
+          longer(g.r, 4000); set(to, 'down');
         }
         return g.r;
       }
       g.bad = 0;
-      if (!light || g.r === 0) { g.calm = 0; return g.r; }
-      g.calm += span; if (g.calm > 20000) g.downs.length = 0;
-      const next = g.r - 1, roomy = gs > 0 && (gs / cost(g.r)) * cost(next) < 0.7 * S;
-      if (g.calm >= (roomy ? Math.max(2000, waitFor(next) / 2) : waitFor(next))) { g.probe = { from: g.r, to: next, age: 0 }; set(next, 'up'); }
+      if (light) g.downs.length = 0;   // (relief: the steps down so far helped)
+      if (g.r === 0 || !light) { if (g.r === 0) g.calm = 0; return g.r; }
+      g.calm += span;
+      // up: when the clock is believed, only if the rung above is guessed to fit 80 % of the step (half the calm when it
+      // fits 70 %); without one, after the calm this rung's tries have earned
+      const next = g.r - 1, guess = clock ? (gs / cost(g.r)) * cost(next) : 0;
+      if (clock && guess > 0.8 * S) return g.r;
+      if (g.calm >= (clock && guess < 0.7 * S ? Math.max(2000, waitFor(next) / 2) : waitFor(next))) { g.probe = { from: g.r, to: next, age: 0 }; set(next, 'up'); }
       return g.r;
     },
   };
@@ -217,10 +258,13 @@ export function createGovernor({ start = 3, pin = -1, learnt = null, onRung = ()
 // refreshes (a software renderer at 4 frames a second gave 200 ms "refreshes", and every frame looked on time); a
 // phone in low-power mode really refreshes at 30. Half a second at most (a hidden tab: 60 is assumed).
 const RATES = [30, 48, 50, 60, 72, 75, 90, 100, 120, 144, 165, 180, 240];
-export function snapRefresh(ms) {
-  const hz = 1000 / ms; let best = hz, d = 0.08;   // (the closest common rate within 8 %: WebKit's clock counts whole milliseconds)
+// The closest common rate within 5 % (WebKit's clock counts whole milliseconds: 16 or 17 ms is 60 Hz). A value near
+// no common rate is not a screen (a headless WebKit gave 12 and 18 ms at boot and drew at 60): 60 Hz is assumed, and
+// play corrects it (a faster screen shows in the callback gaps, a slower one in recheckRefresh).
+export function snapRefresh(ms, fallback = 1000 / 60) {
+  const hz = 1000 / ms; let best = 0, d = 0.05;
   for (const r of RATES) { const e = Math.abs(hz - r) / r; if (e < d) { d = e; best = r; } }
-  return 1000 / best;
+  return best ? 1000 / best : fallback;
 }
 export function measureRefresh() {
   return new Promise((done) => {
@@ -238,10 +282,9 @@ export function measureRefresh() {
 // not common rates, and are left alone.
 export function recheckRefresh(gaps, hz) {
   const a = Array.from(gaps).sort((x, y) => x - y), n = a.length, lo = a[Math.floor(n * 0.1)], hi = a[Math.floor(n * 0.9)], mid = a[n >> 1];
-  if (!(mid > hz * 1.3) || !(lo > 0) || hi / lo > 1.2) return hz;
+  if (!(mid > hz * 1.3) || !(lo > 0) || hi / lo > 1.35) return hz;   // (1.35: whole-millisecond clocks spread 16.7 over 15 to 18)
   const k = mid / hz; if (Math.abs(k - Math.round(k)) < 0.2) return hz;
-  const s = snapRefresh(mid), r = Math.round(1000 / s);
-  return RATES.includes(r) && Math.abs(1000 / s - r) < 0.01 ? s : hz;
+  return snapRefresh(mid, hz);
 }
 
 // ---------------------------------------------------------------- the report a player can paste to us

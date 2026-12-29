@@ -312,7 +312,8 @@ export function createGL(canvas, Q) {
   const log = createFrameLog();
 
   // the GPU's own clock (EXT_disjoint_timer_query_webgl2: Chromium on computers), one query a frame, read a few
-  // frames later; -1 where there is none
+  // frames later; -1 where there is none. It counts the GPU's whole timeline, so a GPU shared with other programs reads
+  // longer; the governor stops believing it if it reads over the step while frames come on time.
   const tq = { ext: renderer.extensions.has('EXT_disjoint_timer_query_webgl2') ? renderer.extensions.get('EXT_disjoint_timer_query_webgl2') : null, free: [], busy: [], cur: null, ms: -1 };
   const tqBegin = () => { if (!tq.ext || tq.cur) return; tq.cur = tq.free.pop() || gl.createQuery(); gl.beginQuery(tq.ext.TIME_ELAPSED_EXT, tq.cur); };
   const tqEnd = () => {

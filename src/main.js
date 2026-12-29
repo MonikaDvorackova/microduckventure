@@ -76,7 +76,9 @@ async function boot() {
   const audio = createAudio(() => aState);
   let soundOn = true;
 
+  let sceneHold = false; // (through the black hole's scene and 5 s after its gem, words wait their turn: see 'scene' below)
   const toast = (t, sub, ms = 3600) => {
+    if (sceneHold) { laterQ.push([t, sub, ms]); return; }
     // (toast.poke: the ducklings are counted on the next frame, so their line joins the words at once)
     const e = $('toast'); e.innerHTML = t + (sub ? `<small>${sub}</small>` : ''); e.dataset.low = ''; e.dataset.duck = ''; toast.poke = true; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => { e.classList.remove('on'); toast.box = null; }, ms);
     // where it is on the screen, so that the goal's arrow steps back when it would sit on the words
@@ -84,7 +86,7 @@ async function boot() {
   };
   const laterQ = []; let laterNow = null;
   const toastLater = (t, sub, ms, then) => { laterQ.push([t, sub, ms, then]); };
-  let holdWords = () => false;
+  let holdWords = () => false, sceneWas = false, sceneQuiet = 0;
   { const now = toast; setInterval(() => {
     const on = $('toast').classList.contains('on');
     if (laterNow && (!on || $('toast').dataset.low !== '1')) { if (on && performance.now() - laterNow.t < 1500) laterQ.unshift(laterNow.q); laterNow = null; }
@@ -155,9 +157,12 @@ async function boot() {
   };
   // a name's box (the arrow at px, py; the words to its right, or to its left with .l) against the HUD: the box it
   // meets, or null
-  const labelBox = (px, py, n, left) => [left ? px - 16 - n * 6.6 : px - 9, py - 10, left ? px + 9 : px + 16 + n * 6.6, py + 9];
-  const onHud = (px, py, n, left) => { const x0 = left ? px - 16 - n * 6.6 : px - 9, x1 = left ? px + 9 : px + 16 + n * 6.6;
-    for (const b of hudRects()) if (x1 > b[0] && x0 < b[2] && py + 9 > b[1] && py - 10 < b[3]) return b; return null; };
+  // (hu: the HUD's scale, as in the page's style: 1 up to a window 1080 px high, then with the height, 1.6 at most; the
+  // names, the arrow and their boxes grow with it)
+  let hu = 1;
+  const labelBox = (px, py, n, left) => [left ? px - (16 + n * 6.6) * hu : px - 9 * hu, py - 10 * hu, left ? px + 9 * hu : px + (16 + n * 6.6) * hu, py + 9 * hu];
+  const onHud = (px, py, n, left) => { const [x0, y0, x1, y1] = labelBox(px, py, n, left);
+    for (const b of hudRects()) if (x1 > b[0] && x0 < b[2] && y1 > b[1] && y0 < b[3]) return b; return null; };
   const placeEl = (p) => { let e = placeEls.get(p.id); if (!e) { e = document.createElement('div'); e.className = 'pl'; e.innerHTML = '<i></i><span></span>'; $('hud').appendChild(e); placeEls.set(p.id, e); } return e; };
   const onName = (n) => (/^the /i.test(n) ? n : /moon|giant|planet/i.test(n) ? 'the ' + n : n); // "the Ring Moon", "Snowball"
   const starItem = quest.items.find((q) => q.id === 'giant'), boatItem = quest.items.find((q) => q.id === 'boat'), reactorItem = quest.items.find((q) => q.id === 'reactor');
@@ -192,7 +197,7 @@ async function boot() {
   }
   // once the story is over the duck changes size at will: a button under the nest, or the G key
   const sizeBtn = $('sizeBtn'), GROW = 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7', SHRINK = 'M20 10h-6V4M14 10l6-6M4 14h6v6M10 14l-6 6';
-  const showSize = () => { sizeBtn.style.display = save.got.giant ? '' : 'none'; $('sizeIco').setAttribute('d', save.got.giant && !save.small ? SHRINK : GROW); };
+  const showSize = () => { sizeBtn.style.display = save.got.giant ? '' : 'none'; $('sizeIco').setAttribute('d', save.got.giant && !save.small ? SHRINK : GROW); $('sizeCap').textContent = save.got.giant && !save.small ? 'Tiny' : 'Giant'; };
   const RIDES = [{ part: null, name: 'On foot', tip: 'Walks and runs everywhere' }, { part: 'palms', name: 'Webbed feet', tip: 'Swims under water' }, { part: 'boat', name: 'Boat', tip: 'Sails on the water' }, { part: 'wings', name: 'Wings', tip: 'Flies · from the ground: one jump takes off' }, { part: 'jet', name: 'Jetpack', tip: 'Rockets to space' }];
   const rideMax = () => { let m = 0; for (let i = 1; i < RIDES.length; i++) if (save.got[RIDES[i].part]) m = i; return m; };
   const rideNow = () => { let r = Math.min(Number.isInteger(save.ride) ? save.ride : 9, rideMax()); while (r > 0 && !save.got[RIDES[r].part]) r--; return r; };
@@ -333,7 +338,9 @@ async function boot() {
     if (train && trainW && space.toLocal) gems.by('time').aim = () => (space.world && space.world.id === train.world ? train.pos : space.toLocal(tc.copy(trainW.c)));
     if (space.spots.blackhole) gems.by('mass').aim = () => space.spots.blackhole;
   }
-  space.onSwallowed = () => { gems.give('mass'); };
+  space.onSwallowed = () => { $('toast').classList.remove('on'); }; // (words still on the screen go: the scene has none)
+  space.onSceneEnd = (id) => { if (id === 'hole') gems.give('mass'); };
+  space.recentre = (dx, dz) => { space.shift(dx, dz); rings.shift(dx, dz); }; // (after the tunnel: space, and the rings laid in it, come back over this home)
   space.onTunnelEnd = () => { const h = quest.spots.home; player.place(h.x, h.z, 3000); player.setMode(P.can.jet ? 'jet' : 'fly'); P.vel.set(0, -40, 0); P.yaw = P.cam.yaw = 0; P.pitch = -0.5; P.cam.pitch = -0.5; P.gear = 1; P.hover = false; flash.v = 1.2; }; // (player.place puts the camera at z + 5: with yaw 0 that is behind the duck)
   // ---- postcards (src/game/postcard.js): the camera button, or C
   const cardAt = new THREE.Vector3(); let cardBeasts = [];
@@ -499,6 +506,11 @@ async function boot() {
   }
   const Z1 = new THREE.Vector3(0, 0, 1);
   const lap = { car: null, d: 0, said: 0, pct: -1 }, pitLift = { on: false, wait: 0, bub: 0, said: false };
+  const kmTxt = (d) => d < 1000 ? round(d) + ' m' : d < 99500 ? (d / 1000).toFixed(1) + ' km' : round(d / 1000).toLocaleString('en-US') + ' km';
+  const leftLine = () => {
+    const left = gems.total - gems.count(), n = gems.nearest(P, space.world ? 1 : 0), w = n && n.item.def.where;
+    return `${left} gem${left > 1 ? 's' : ''} still hidden` + (n ? ` · the ${n.item.def.name} gem: ${w.charAt(0).toLowerCase() + w.slice(1)} · <b>${kmTxt(n.dist)}</b>` : ' · the gem list says where');
+  };
   const gemAim = document.createElement('div'); gemAim.className = 'pl gm'; gemAim.innerHTML = '<i></i><span></span>'; $('hud').appendChild(gemAim);
   // a giant foot lands: the land flattens what is under it (and says how many things, and when they spring back)
   let boingAt = 0, boingN = 0;
@@ -674,7 +686,7 @@ async function boot() {
   // Shift is the boost: a Shift + click must stay a click on the game, never the browser's "open in a new window"
   // or "extend the selection"
   for (const n of ['click', 'auxclick', 'mousedown', 'selectstart', 'dragstart']) addEventListener(n, (e) => { if (!menu && !inRoom && (e.shiftKey || n === 'selectstart' || n === 'dragstart' || e.button === 1)) e.preventDefault(); }, true);
-  $('how').textContent = body.classList.contains('t') ? 'One thumb anywhere moves the duck: slide left and right to turn, up and down to climb and dive. Hold BOOST to go fast. The small button jumps on the ground and stops the duck in water and air; held close over the land, it lands a flier. The arrows beside the vehicle name change vehicle.' : 'Arrows or WASD steer and move, the same everywhere: left and right turn, up and down climb and dive. Hold Shift to go fast. Space jumps on the ground and stops the duck in water and air; held close over the land, it lands a flier. The keys 1 to 5 change vehicle. Mouse: drag to steer, right button to go fast.';
+  $('how').textContent = body.classList.contains('t') ? 'One thumb anywhere moves the duck: slide left and right to turn, up and down to climb and dive. Hold BOOST to go fast; let go and tap it again for a faster gear (3 in all). The small button jumps on the ground and stops the duck in water and air; held close over the land, it lands a flier. The arrows beside the vehicle name change vehicle. Once you have the star, the Giant button above JUMP makes you giant or tiny.' : 'Arrows or WASD steer and move, the same everywhere: left and right turn, up and down climb and dive. Hold Shift to go fast; let go and press it again for a faster gear (3 in all). Space jumps on the ground and stops the duck in water and air; held close over the land, it lands a flier. The keys 1 to 5 change vehicle; G makes you giant or tiny once you have the star. Mouse: drag to steer, right button to go fast.';
   // the "load" mark is cleared here and not only on pagehide: in a frame without storage, what is written while the page
   // is being left is lost, and the next load took the reload for a crash and lowered the quality
   const reload = () => { Q.keep('load', ''); location.reload(); };
@@ -807,7 +819,7 @@ async function boot() {
   // CSS's "ease", cubic-bezier(.25, .1, .25, 1): x(t) solved by a few Newton steps, then y(t)
   const ease = (x) => { if (x <= 0 || x >= 1) return x; let t = x; for (let i = 0; i < 5; i++) t -= (0.75 * t * (1 - t) + t * t * t - x) / (0.75 * (1 - 2 * t) + 3 * t * t); return 0.3 * (1 - t) * (1 - t) * t + 3 * (1 - t) * t * t + t * t * t; };
   const FPS = params.has('fps') ? +params.get('fps') : 60, CAP = !params.has('fps') || FPS > 0;
-  let prevNow = 0, prevCb = 0, menuSince = -1, lowRate = false, since = 0, gi = 0, every = 1, iv = 1000 / 60;
+  let prevNow = 0, prevCb = 0, menuSince = -1, lowRate = false, since = 0, gi = 0, every = 1, iv = 1000 / 60, fastN = 0;
   const gaps = new Float32Array(8), gs = new Float32Array(8);
   // the performance report (Options > Graphics > Change): nothing personal, nothing sent; the player copies it
   function perfReport() {
@@ -831,7 +843,7 @@ async function boot() {
     if (CAP) {
       if (prevCb) {
         gaps[gi++ & 7] = now - prevCb;
-        if (gi >= 8) { gs.set(gaps); gs.sort(); iv = (gs[3] + gs[4]) / 2; every = Math.max(1, Math.floor(1000 / FPS / iv + 0.2)); if (iv < hz * 0.85) hz = snapRefresh(iv); } // (a faster screen than at boot: the window moved)
+        if (gi >= 8) { gs.set(gaps); gs.sort(); iv = (gs[3] + gs[4]) / 2; every = Math.max(1, Math.floor(1000 / FPS / iv + 0.2)); if (iv < hz * 0.85 && gs[7] < hz * 1.5) { if (++fastN >= 24) { hz = snapRefresh(iv, hz); fastN = 0; } } else fastN = 0; } // (a faster screen than at boot, the window moved: 24 callbacks in a row at a faster even rate, no long gap among them. The quick catch-up callbacks after a long frame are not a screen: in a headless WebKit they made the refresh flip between 60, 75, 90 and 100 Hz, and frames on time looked late)
       }
       prevCb = now;
       if (menu && !inRoom) { if (menuSince < 0) menuSince = now; } else menuSince = -1;
@@ -986,7 +998,7 @@ async function boot() {
     if (onRailFx) P.veh.boost = clamp((P.railT || 0) / 4, 0, 1) * (0.45 + 0.55 * railFx);
     // a small station: the train has stopped at its platform (player.js), the game names it once
     if (P.station !== lastStation) { lastStation = P.station; if (lastStation && P.mode === 'drive') toast(lastStation.name, touchUI() ? 'A small station · thumb up to go on, or change vehicle to step off' : 'A small station · Up to go on, keys 1 to 5 to step off', 2600); }
-    const sf = onRailFx ? railFx * railFx : sstep(0.25, 1, P.speed / P.top);
+    const sf = onRailFx ? railFx * railFx : P.mode === 'drive' ? sstep(8, 45, P.speed) : sstep(0.25, 1, P.speed / P.top); // (at a wheel: the real speed, as in player.js)
     gl.fx.exposure = expo; gl.fx.blur = (0.018 * sf + 0.034 * P.boost * sf) * (P.mode === 'walk' ? 0 : 1);
     const rushT = menu || P.mode === 'walk' ? 0 : sf * P.boost * (P.mode === 'drive' ? 0.45 : 0.55) + 0.3 * max(0, P.gear - 1) * sf + (onRailFx ? 0.75 * railFx * railFx : 0);
     rush = damp(rush, rushT, rushT > rush ? 5 : 2.5, dt); gl.fx.rush = rush; gl.fx.blur += 0.012 * max(0, P.gear - 1) * sf;
@@ -1014,8 +1026,13 @@ async function boot() {
         : g && g.id === 'home' && (P.mode === 'fly' || P.mode === 'jet') && qs.dist < 4000 ? (touchUI() ? ' · STOP close to the ground to land' : ' · Space close to the ground to land')
         : g && g.id === 'home' && P.size < 1.5 ? (touchUI() ? ' · as a giant: the size button' : ' · as a giant: key G')
         : g && g.id === 'home' && P.mode === 'walk' && qs.dist > 400 ? (touchUI() ? ' · hold BOOST to run' : ' · hold Shift to run') : '';
-      const t = g ? `${g.hint}${tip} · <b>${qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000).toLocaleString('en-US') + ' km'}</b>` : P.size > 1.5 ? 'You found everything · <b>giant</b>' : 'You found everything · <b>tiny</b>';
+      const t = g ? `${g.hint}${tip} · <b>${qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000).toLocaleString('en-US') + ' km'}</b>` : gems.count() < gems.total ? leftLine() : P.size > 1.5 ? 'You found everything · <b>giant</b>' : 'You found everything · <b>tiny</b>';
       if (t !== goalText) { goalText = t; goal.innerHTML = t; }
+      body.classList.toggle('scene', !!space.scene && !menu);
+      // and the words held during it wait 5 s more, so that the gem's card comes alone (a trick met in the tunnel came out
+      // with it)
+      if (space.scene) sceneWas = true; else if (sceneWas) { sceneWas = false; sceneQuiet = performance.now() + 5000; }
+      sceneHold = !!space.scene || performance.now() < sceneQuiet;
       const gearOk = !menu && P.mode === 'jet' && P.pos.y > 12000;
       const onRail = !menu && P.mode === 'drive' && P.veh && P.veh.rail;
       const inPit = !menu && !away && PIT && P.pos.y < PIT.top - 5 && hypot(deltaW(P.pos.x - PIT.x), deltaW(P.pos.z - PIT.z)) < PIT.r2; // (1,025 kg/m3 of sea water, 9.81 m/s2, plus the air above)
@@ -1025,24 +1042,25 @@ async function boot() {
       if (hudStats) fpsEl.textContent = `${(1000 / (perf.sum / max(perf.n, 1))).toFixed(0)} fps  worst ${perf.max.toFixed(0)} ms\n${gl.st.W}x${gl.st.H} ${Q.auto ? 'auto' : 'fixed'} r${gl.st.rung} aa${gl.st.aa} det ${gl.st.det.toFixed(2)}  ${renderer.info.render.calls} calls ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris\n${P.mode} ${P.pos.x.toFixed(0)},${P.pos.y.toFixed(0)},${P.pos.z.toFixed(0)}`;
       if (hudStats && perf.n > 600) { perf.n = 0; perf.sum = 0; perf.max = 0; }
     }
+    hu = min(1.6, max(1, innerHeight / 1080));
     if (qs.goal && !menu) {
       let gp = qs.goal.pos;
       if (qs.goal.beacon && qs.dist > 160 && !under) { topV.copy(gp); topV.y += 50 * qs.goal.group.scale.y; if (!aim(topV, topAim) && Math.abs(aimX) < 0.8 && Math.abs(aimY) < 0.72) gp = topV; }
       const behind = aim(gp, goalAim), nx = aimX, ny = aimY;
-      const narrow = innerWidth < 760, topN = narrow ? 0.5 : 0.8, play = goalAim.on ? 0.06 : -0.06;
+      const narrow = innerWidth < 760 || innerHeight <= 460, topN = narrow ? 0.5 : 0.8, play = goalAim.on ? 0.06 : -0.06;
       const on = !behind && Math.abs(nx) < 0.82 + play && ny < topN + play && ny > -0.8 - play; goalAim.on = on;
       if (on && qs.dist < (under || P.mode === 'swim' || P.mode === 'climb' || (P.pos.y < 0 && !away) ? 14 : 140)) { arrow.style.opacity = 0; goalAim.has = false; }
       else {
         const m = max(Math.abs(nx) / 0.82, Math.abs(ny) / 0.76, 1e-3), ex = on ? nx : nx / m, ey = on ? ny : ny / m;
         const W = innerWidth, H = innerHeight; let tx = (ex * 0.5 + 0.5) * W, ty = (-ey * 0.5 + 0.5) * H;
-        if (!on && tx < 210 && ty < 132) ty = 132; // (not behind the buttons and the vehicle chip, top left)
+        if (!on && tx < 210 * hu && ty < 132 * hu) ty = 132 * hu; // (not behind the buttons and the vehicle chip, top left)
         if (!on && narrow && ty < 0.25 * H) ty = 0.25 * H;
         if (!on) {
           // (the box is the arrow and its distance, written about 34 px towards the middle of the screen)
-          const hitB = () => hudRects().find((r) => r[4] !== 'toast' && tx + (tx < W / 2 ? 70 : 22) > r[0] && tx - (tx > W / 2 ? 70 : 22) < r[2] && ty + 22 > r[1] && ty - 22 < r[3]);
+          const hitB = () => hudRects().find((r) => r[4] !== 'toast' && tx + (tx < W / 2 ? 70 : 22) * hu > r[0] && tx - (tx > W / 2 ? 70 : 22) * hu < r[2] && ty + 22 * hu > r[1] && ty - 22 * hu < r[3]);
           const y0 = ty;
-          for (let k = 0; k < 6; k++) { const b = hitB(); if (!b) break; ty = ty < H / 2 ? b[3] + 24 : b[1] - 24; }
-          if (ty < 30 || ty > H - 30 || hitB()) { ty = y0; for (let j = 0; j < 4; j++) { const b = hitB(); if (!b) break; tx = tx > W / 2 ? b[0] - 26 : b[2] + 26; } }
+          for (let k = 0; k < 6; k++) { const b = hitB(); if (!b) break; ty = ty < H / 2 ? b[3] + 24 * hu : b[1] - 24 * hu; }
+          if (ty < 30 * hu || ty > H - 30 * hu || hitB()) { ty = y0; for (let j = 0; j < 4; j++) { const b = hitB(); if (!b) break; tx = tx > W / 2 ? b[0] - 26 * hu : b[2] + 26 * hu; } }
         }
         // on the screen's edge the arrow glides to its place (when the goal is behind, the shorter turn can change
         // side: the arrow then slides across instead of leaping); on the goal itself it sticks to it
@@ -1052,18 +1070,21 @@ async function boot() {
         arrow.style.opacity = dim;
         arrow.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) rotate(${(on ? PI : atan2(nx, ny)).toFixed(3)}rad)`;
         // how far, beside the arrow (above it when it sits on the goal, else towards the middle of the screen)
-        const cx = W / 2 - px, cy = H / 2 - py, cl = hypot(cx, cy) || 1, ox = on ? 0 : cx / cl * 34, oy = on ? -36 : cy / cl * 30;
+        const cx = W / 2 - px, cy = H / 2 - py, cl = hypot(cx, cy) || 1, ox = on ? 0 : cx / cl * 34 * hu, oy = (on ? -36 : cy / cl * 30) * hu;
         const dTxt = qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000).toLocaleString('en-US') + ' km';
         if (arrowD.textContent !== dTxt) arrowD.textContent = dTxt;
-        const lx = px + ox, ly = py + oy, onToast = tb && lx + 30 > tb[0] && lx - 30 < tb[2] && ly + 6 > tb[1] && ly - 6 < tb[3];
+        const lx = px + ox, ly = py + oy, onToast = tb && lx + 30 * hu > tb[0] && lx - 30 * hu < tb[2] && ly + 6 * hu > tb[1] && ly - 6 * hu < tb[3];
         arrowD.style.opacity = onToast ? 0 : dim; arrowD.style.transform = `translate(${(px + ox).toFixed(1)}px,${(py + oy).toFixed(1)}px)`;
       }
       if (arrow.style.opacity === '0') arrowD.style.opacity = 0;
     } else { arrow.style.opacity = 0; arrowD.style.opacity = 0; goalAim.has = false; }
+    const gemT = (save.gems.distance || !quest.state.goal) && !menu ? gems.nearest(P, away) : null; // (after the story, without the Distance gem too)
+    const gemPl = gemT && space.places ? space.places.find((p) => p.pos.distanceToSquared(gemT.pos) < p.r * p.r * 1.3 && (p.kind === 'hole' || gemT.dist > 20 * p.r)) : null;
+    let gemSaid = false;
     if (space.places) {
-      const showPl = !menu && (env.alt > 9000 || away);
+      const showPl = !menu && !space.scene && (env.alt > 9000 || away);
       const gid = space.guide && space.guide.id, lab = [];
-      if (goalAim.has && arrow.style.opacity !== '0') lab.push({ b: [goalAim.x - 90, goalAim.y - 48, goalAim.x + 90, goalAim.y + 48], e: null, txt: '', n: 0 });
+      if (goalAim.has && arrow.style.opacity !== '0') lab.push({ b: [goalAim.x - 90 * hu, goalAim.y - 48 * hu, goalAim.x + 90 * hu, goalAim.y + 48 * hu], e: null, txt: '', n: 0 });
       const hit = (b) => lab.find((q) => b[2] > q.b[0] - 6 && b[0] < q.b[2] + 6 && b[3] > q.b[1] - 4 && b[1] < q.b[3] + 4);
       const hide = (e) => { if (e.on) { e.style.opacity = 0; e.on = false; } };
       for (let pass = 0; pass < 2; pass++) for (const p of space.places) {
@@ -1077,9 +1098,10 @@ async function boot() {
         if (p.id !== gid && nw && (!on || p.hidden)) { hide(e); continue; }
         // nor on the duck itself (in the middle of the screen, a bit low): only the guide's target may stand there
         if (on && p.id !== gid && Math.abs(px - innerWidth / 2) < 150 && py > innerHeight * 0.3 && py < innerHeight * 0.9) { hide(e); continue; }
-        const base = `${p.name} · ${d < 1e6 ? round(d / 1000) + ' km' : (round(d / 1e5) * 100).toLocaleString('en-US') + ' km'}`;
-        let txt = base + (nw && p.id === gid && p.hint ? ' · ' + p.hint : '');
-        const wide = (t) => 16 + (t.length + 9) * 6.6, fitR = (t) => px + wide(t) < innerWidth - 6, fitL = (t) => px - wide(t) > 6;
+        let base = `${p.name} · ${d < 1e6 ? round(d / 1000) + ' km' : (round(d / 1e5) * 100).toLocaleString('en-US') + ' km'}`;
+        if (p === gemPl) { const gd = gemT.dist; base = `${p.name} · ${gemT.item.def.name} gem · ${gd < 1000 ? round(gd) + ' m' : gd < 99500 ? (gd / 1000).toFixed(1) + ' km' : round(gd / 1000).toLocaleString('en-US') + ' km'}`; } // (the gem's own distance, as its arrow says it)
+        let txt = base + (nw && p.id === gid && p.hint && p !== gemPl ? ' · ' + p.hint : '');
+        const wide = (t) => (16 + (t.length + 9) * 6.6) * hu, fitR = (t) => px + wide(t) < innerWidth - 6, fitL = (t) => px - wide(t) > 6;
         if (!fitR(txt) && !fitL(txt)) txt = base;
         const left = !fitR(txt) && fitL(txt) ? true : !fitL(txt) ? false : px > innerWidth * 0.6;
         const n = txt.length + 9; // (room for " + 2 more")
@@ -1087,15 +1109,15 @@ async function boot() {
           // left out for now (a toast or the quest's arrow is there; it comes back when they go)
           const b = onHud(px, py, n, left);
           if (b) {
-            const dir = py < innerHeight / 2 ? 1 : -1, y0 = dir > 0 ? b[3] + 12 : b[1] - 12; let ok = false;
-            const most = on ? 40 : 90;
-            for (let k = 0; k < 6; k++) { const y = y0 + dir * 26 * k; if (Math.abs(y - py) > most) break; if (y > 10 && y < innerHeight - 10 && !onHud(px, y, n, left) && !hit(labelBox(px, y, n, left))) { py = y; ok = true; break; } }
+            const dir = py < innerHeight / 2 ? 1 : -1, y0 = dir > 0 ? b[3] + 12 * hu : b[1] - 12 * hu; let ok = false;
+            const most = (on ? 40 : 90) * hu;
+            for (let k = 0; k < 6; k++) { const y = y0 + dir * 26 * hu * k; if (Math.abs(y - py) > most) break; if (y > 10 && y < innerHeight - 10 && !onHud(px, y, n, left) && !hit(labelBox(px, y, n, left))) { py = y; ok = true; break; } }
             if (!ok) { hide(e); continue; } // (the star dust still shows the way)
           }
         }
         const box = labelBox(px, py, n, left), h = hit(box);
         if (h) { if (h.e) h.n++; hide(e); continue; }
-        lab.push({ b: box, e, txt, n: 0 });
+        lab.push({ b: box, e, txt, n: 0 }); if (p === gemPl) gemSaid = true;
         if (e.nw !== nw) { e.nw = nw; e.classList.toggle('nw', nw); }
         e.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px)`; e.firstChild.style.transform = `rotate(${(on ? PI : atan2(nx, ny)).toFixed(3)}rad)`;
         if (e.left !== left) { e.left = left; e.classList.toggle('l', left); }
@@ -1121,7 +1143,7 @@ async function boot() {
       }
     }
     { // the Distance gem's compass: a small arrow to the nearest gem not found yet
-      const e = gemAim, t = save.gems.distance && !menu ? gems.nearest(P, away) : null;
+      const e = gemAim, t = gemSaid || space.scene ? null : gemT;
       if (!t) { if (e.on) { e.style.opacity = 0; e.on = false; } }
       else {
         const behind = aim(t.pos, e), nx = aimX, ny = aimY;
@@ -1222,7 +1244,7 @@ async function boot() {
   tricks.add({ id: 'comet', name: 'Comet surf', how: 'Space: with the boat found, fly into a comet\'s tail' });
   tricks.add({ id: 'meteor', name: 'Falling star', how: 'Boat: take it in space, come down to 12 km and let it fall to the sea' });
   tricks.add({ id: 'stormshot', name: 'Storm shot', how: 'Boat: at the top of the waterspout, push up and hop: it shoots you into the storm cloud' });
-  holdWords = () => labRides.spout.st.mode === 'lift';
+  holdWords = () => labRides.spout.st.mode === 'lift' || !!space.scene || performance.now() < sceneQuiet;
   { const a = labRides.spout.on.lift, b = labRides.surf.on.start, c = labRides.spout.on.cloud; labRides.spout.on.lift = () => { a(); tricks.hit('spout'); }; labRides.surf.on.start = () => { b(); tricks.hit('comet'); };
     labRides.spout.on.cloud = () => { c && c(); tricks.hit('stormshot'); }; }
   window.DV = { labRides, P, player, gl, Q, camera, scene, duck, quest, rings, spray, boat, ramps, gems, tricks, creatures, ducklings, nest, lap, storm, pitLift, PIT, go, summonCar, toggleSize, TO, get wraps() { return wraps; }, get warps() { return warps; }, sea, life, sky, land, space, env, audio, auto, perf, give, save, slots, snap, renderer, enterRoom, exitRoom, ui, G, terrain, saves,

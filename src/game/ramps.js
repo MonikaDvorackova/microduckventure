@@ -17,7 +17,8 @@ const WAY = 1.53, DX = sin(WAY), DZ = -cos(WAY);
 // the front one, the big one and the last one are
 const LA = 340, LL = 800, NA = 5, NL = 3, NW = 3, GAP = 60, TALL = [0.5, 1, 0.72], NN = 11, SEG = 2 * HALF / (NN - 1);
 const FAR = 760, NEAR = 560;               // seen in full up to NEAR metres, gone at FAR
-const SWEET = 9;                           // where a surfing boat sits: metres ahead of the crest, on the steep part
+const SWEET = 9;
+const BREAK = 240, KB = TAU / BREAK, BOW = 22;
 
 const OUT = /* glsl */`layout(location = 0) out highp vec4 fragColor;`;
 const V_RAMP = /* glsl */`
@@ -73,12 +74,13 @@ ${GLSL_COMMON}
 in vec4 iW;   // x, z of the middle of its crest; from where to where along the crest this piece goes
 in vec4 iH;   // how much of the wave the sea floor allows at both ends of the piece (0..1), the wave's height, its own number
 uniform float uLow;  // 1 when somebody who is not in the boat is close to the water: the waves lie down around them
-out vec3 vWp; out vec3 vN; out vec4 vL;
+out vec3 vWp; out vec3 vN; out vec4 vL; out float vF;
 void main() {
   float l = mix(iW.z, iW.w, position.x), u = position.z, w = u > 0. ? ${FRONT.toFixed(1)} : ${BACK.toFixed(1)}, a = u * w, q = l * .013 + iH.w, q2 = l * .031 + iH.w * 1.7;
-  float off = 4. * sin(q) + 2. * sin(q2), dof = .052 * cos(q) + .062 * cos(q2);
+  float lh = l / ${HALF.toFixed(1)}, off = 4. * sin(q) + 2. * sin(q2) - ${BOW.toFixed(1)} * lh * lh, dof = .052 * cos(q) + .062 * cos(q2) - ${(2 * BOW / HALF).toFixed(6)} * lh;
   vec2 d = vec2(${DX.toFixed(6)}, ${DZ.toFixed(6)}), r = vec2(-d.y, d.x), xz = iW.xy + d * (a + off) + r * l;
-  float H = iH.z * mix(iH.x, iH.y, position.x * position.x * (3. - 2. * position.x)) * (1. - ss(.5, 1., abs(l) / ${HALF.toFixed(1)}));
+  float H = iH.z * mix(iH.x, iH.y, position.x * position.x * (3. - 2. * position.x)) * (1. - ss(.5, 1., abs(lh)));
+  vF = ss(1., .35, abs(lh)) * ss(.15, .55, .5 + .5 * cos(l * ${KB.toFixed(6)} + (iH.w / 6.2831853 - .5) * 1.4)); // where the crest breaks white
   // seen from afar a wave is drawn taller than it is (up to 1.9 times at 330 m, its true height from 110 m in), so that it
   // shows from the boat, whose eye is only 2 m up: 5 m at 300 m is 12 pixels. Nothing rides it out there
   H *= 1. + .9 * ss(110., 330., distance(xz, uCam.xz)) * ss(120., 30., uCam.y);
@@ -90,7 +92,7 @@ void main() {
 }`;
 const F_SWELL = /* glsl */`
 ${GLSL_COMMON}${OUT}
-in vec3 vWp; in vec3 vN; in vec4 vL;
+in vec3 vWp; in vec3 vN; in vec4 vL; in float vF;
 void main() {
   vec3 v = vWp - uCam; float d = length(v), t = vL.z, big = ss(.4, 2.6, vL.w); vec3 V = v / d;
   if (vWp.y < .03) discard;
@@ -102,16 +104,16 @@ void main() {
   // and green where the light comes through the thin top
   float face = ss(.03, .20, length(vN.xz)), front = ss(-1., 2., vL.y);
   float st = texture(uDetailTex, vec2(vL.x * .16, vL.y * .013 + uTime * .035)).b * .6 + texture(uDetailTex, vec2(vL.x * .047, vL.y * .02 + uTime * .05)).b * .4;
-  vec3 body = mix(seaDeep(V) * .8, vec3(.006, .13, .27), face);
+  vec3 body = mix(seaDeep(V) * .9, vec3(.02, .22, .36), face * (.35 + .4 * big) * (.6 + .4 * vF)); // (was a hard dark band beside the crest)
   body = mix(body, vec3(.03, .60, .62), ss(.30, .95, t) * (.35 + .5 * big) * (.55 + .9 * st));
   body *= 1. + (st - .5) * .9 * face * front;
   vec3 c = mix(body, skyCol(R) * .85, F * (1. - .7 * face)) + vec3(1., .93, .8) * pow(gl, 300.) * 8.;
   // foam: a bright line along the crest that spills down the front in fingers, with streaks left on the back. Seen from
   // the boat, far away, only the front shows, and its top is very thin: so the further, the lower the foam comes down it
   float m = texture(uDetailTex, vWp.xz * .11).b * .55 + texture(uDetailTex, vWp.zx * .37 + .3).b * .45, near = ss(120., 15., d);
-  float fing = texture(uDetailTex, vec2(vL.x * .035, vL.y * .006 + .3 - uTime * .01)).b, wide = 1.4 + min(d * .036, 10.), rear = 1.6 + d * .012;
+  float fing = texture(uDetailTex, vec2(vL.x * .035, vL.y * .006 + .3 - uTime * .01)).b, wide = 1.4 + min(d * .036, 10.) * mix(1., .4, ss(40., 160., uCam.y)), rear = 1.6 + d * .012;
   float line = ss(-rear - 1.2, -rear * .3, vL.y) * ss(wide + 1. + 8. * fing * fing * big, wide * .4, vL.y);
-  float back = ss(-26., -1., vL.y) * ss(.5, -1., vL.y) * .42, k = max(line, back) * big;
+  float back = ss(-26., -1., vL.y) * ss(.5, -1., vL.y) * .42, k = max(line, back) * big * vF;
   float f = ss(.86 - .86 * k, 1.02 - .74 * k, m + .12) * sat(k * 3.);
   // from near it is not a white sheet: lace, with holes in it that let the water show, and a grain
   float lace = texture(uDetailTex, vWp.xz * .42 + uTime * .012).b * .5 + texture(uDetailTex, vWp.zx * 1.13 - uTime * .01).b * .5;
@@ -168,7 +170,7 @@ function swellGeometry(nx, nz) { // one piece of a crest: x along it 0..1, z acr
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i; ix.push(a, a + 1, a + nx + 1, a + 1, a + nx + 2, a + nx + 1); }
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setIndex(ix); return g;
 }
-const wiggle = (l, ph) => 4 * sin(l * 0.013 + ph) + 2 * sin(l * 0.031 + ph * 1.7); // (the same sum as in the shader)
+const wiggle = (l, ph) => 4 * sin(l * 0.013 + ph) + 2 * sin(l * 0.031 + ph * 1.7) - BOW * (l / HALF) * (l / HALF); // (the same sum as in the shader)
 
 export function createRamps({ scene, Q, P, clear = [], on = {} }) {
   const group = new THREE.Group(); scene.add(group); group.visible = false;
@@ -250,7 +252,7 @@ export function createRamps({ scene, Q, P, clear = [], on = {} }) {
     let h = 0; hit.a = 0; hit.H = 0; if (st.calm) return 0;
     const X = x - ox, Z = z - oz, A = X * DX + Z * DZ - PACE * (clock + t), B = -X * DZ + Z * DX;
     for (const s of sets) {
-      if (abs(A - s.a) > GAP + BACK + 7 || abs(B - s.l) > HALF + 26) continue;
+      if (abs(A - s.a) > GAP + BACK + 7 + BOW || abs(B - s.l) > HALF + 26) continue; // (+ BOW: the ends trail behind)
       for (const w of s.w) {
         const l = B - w.l; if (w.h <= 0 || abs(l) >= HALF) continue;
         const a = A - w.a - wiggle(l, w.ph); if (a >= FRONT || a <= -BACK) continue;

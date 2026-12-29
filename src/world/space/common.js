@@ -75,9 +75,7 @@ export function layout() {
     lat.volc = volcano(r, m, { h: 8, foot: 160, bowl: 140, bottom: 3, lake: 3, sink: 0.32, round: true });
     worlds.push({ id: 'nest', name: 'The Nest', c, r, g: 0.25, lat,
       look: { tint: [0.24, 0.46, 0.15, 0.75], tint2: [1.35, 1.2, 0.7], air: [0.5, 0.78, 1, 0.6], bands: [0, 0, 0, 0], floor: [0.82, 1.05, 0.74], stoneTint: [0.62, 0.6, 0.56], rocks: [60, 36], meadow: [1, 1] } }); }
-  // a black hole, far out and high up: rs = the radius of its shadow, n = the axis of its disc of fire (seen
-  // from home the disc is tilted, nearly on its edge), r0..r1 = the disc, in radii of the shadow
-  const hc = at(-20000, 38000, 26000), hh = hc.clone().multiplyScalar(-1).normalize();
+  const hc = at(-6000, 11400, 7800), hh = hc.clone().multiplyScalar(-1).normalize();
   const hole = { c: hc, rs: 300 * KM, n: new THREE.Vector3().crossVectors(hh, p).normalize().addScaledVector(hh, 0.27).normalize(), r0: 1.6, r1: 5 };
   return { sunAz, a, p, at, moon, ring, goal, moon2, giant, worlds, hole };
 }

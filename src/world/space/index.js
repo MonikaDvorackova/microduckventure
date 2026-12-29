@@ -10,6 +10,7 @@ import { createGlow } from './glow.js';
 import { createGround, radiusAt, hollowAt, lakeRadius } from './surface.js';
 import { createVehicles } from './vehicles.js';
 import { createHole } from './hole.js';
+import { createSights } from './sights.js';
 import { createWake } from './wake.js';
 import { createPlume } from './plume.js';
 import { createGuide } from './guide.js';
@@ -40,13 +41,13 @@ export function createSpace(ctx) {
   const rocks = createRocks(ctx, U, L, bodies, F);
   const dust = createDust(ctx, U);
   const glow = createGlow(ctx, U, L);
-  const hole = createHole(ctx, U, L, F);
+  const hole = createHole(ctx, U, L, F), sights = createSights(U, F, L);
   const wake = createWake(F);
-  group.add(backdrop.mesh, stars.mesh, ...big.meshes, hole.mesh, ...rocks.meshes, dust.mesh, glow.mesh, wake.mesh);
+  group.add(backdrop.mesh, stars.mesh, ...big.meshes, hole.mesh, ...rocks.meshes, dust.mesh, sights.mesh, glow.mesh, wake.mesh);
   scene.add(hole.veil);   // not in the group: its white still fades once the duck is back low over the Earth
 
   const goal = L.goal.clone();   // where the star waits, in the game's coordinates (this object is moved in place)
-  const dbg = { cover: -1, small: -1, off: false, holeReset: () => hole.reset() };   // tests: force the planet's cross-fade and the small islands (0..1; -1 = by altitude); off hides space
+  const dbg = { cover: -1, small: -1, off: false, holeReset: () => hole.reset(), sights: sights.items };   // tests: force the planet's cross-fade and the small islands (0..1; -1 = by altitude); off hides space
   let beacon = 0.4, heat = 0, warm = 1;
   const camU = new THREE.Vector3(), pU = new THREE.Vector3(), homeU = new THREE.Vector3(), v = new THREE.Vector3(), v2 = new THREE.Vector3();
   const hv = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
@@ -186,7 +187,12 @@ export function createSpace(ctx) {
     // the black hole (hole.js): hole.state 'far' | 'pull' | 'fall' | 'tunnel', hole.pull 0..1, hole.tunnel 0..1.
     // The game sets the two calls: onSwallowed() at the point of no return, onTunnelEnd() when the tunnel ends
     // (the game then puts the duck back over home; not set: the duck is put 30 km over home here).
-    hole: hole.st, onSwallowed: null, onTunnelEnd: null,
+    // scene: 'hole' from the moment the duck is swallowed until it is out in the Earth's sky and the tunnel's last
+    // light has cleared (about 8.5 s), else null: the game holds every word and gem while it is set, and gives the
+    // gem in onSceneEnd(id), called at that moment. sights: the lights beside the way to the hole (sights.js).
+    // recentre(dx, dz): set by the game if it has things of its own laid in space (its rings): called at the tunnel's
+    // end in place of shift(dx, dz), which it must then call itself.
+    hole: hole.st, onSwallowed: null, onTunnelEnd: null, scene: null, onSceneEnd: null, recentre: null, sights: sights.st,
     // The guide (guide.js). guideTo: where the trail of star dust leads: a place's id ('nest', 'ember'...), a live
     // point in the game's coordinates (a Vector3: a gem, a quest's goal), or null for no trail; left undefined, the
     // nearest world not visited yet. guide: what it leads to now, for the game's HUD: { id (null: nothing), name,
@@ -363,6 +369,7 @@ export function createSpace(ctx) {
     // the boat that sails among the stars (the game's P.sky) leaves a wake of star dust
     wake.update(dt, P, (P.sky ? 1 : 0) * sstep(7, 12, ak));
     glow.update(time, F, camU, camU.y, beacon, cover);
+    sights.update(dt, camU, pU, P.speed || 0);
     guide.update(dt, camU, pU, P, camera, sp, cur ? sstep(150, 600, api.clearance) : 1);
     veh.update(dt, camera, cur, vehE, api.driven);
     fauna.update(dt, camera, camU, pU, P, nw, nd, time);

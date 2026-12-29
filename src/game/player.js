@@ -480,7 +480,8 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
 
     // ---- the camera
     const portrait = camera.aspect < 1, walk = P.mode === 'walk';
-    const sf = sstep(0, 1, P.speed / (P.top || 1));
+    const drv = P.mode === 'drive', ek = !drv ? 1 : P.veh && P.veh.rail ? min(1, max(0, Math.log(max(P.speed, 60) / 60) / Math.log(40))) : sstep(8, 45, P.speed);
+    const sf = drv ? ek : sstep(0, 1, P.speed / (P.top || 1));
     if (walk) {
       // stays behind the duck as it turns
       { let d = P.yaw - C.yaw; d = atan2(sin(d), cos(d)); C.yaw += d * min(1, dt * 4); }
@@ -496,8 +497,8 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     C.lag = damp(min(C.lag, 2.4), 0, 2.4, dt);
     const baseFov = portrait ? 68 : 56;
     // (the boost's own widening and shake grow with the gear: gear 3 gives all of it, as before the gears)
-    C.fov = damp(C.fov, baseFov + 13 * sf * sf + 7 * P.boost * P.gfx + 6 * min(P.surge, 1), 3.5, dt);
-    C.shake = damp(C.shake, P.boost * 0.35 * P.gfx, 5, dt);
+    C.fov = damp(C.fov, baseFov + 13 * sf * sf + 7 * P.boost * P.gfx * ek + 6 * min(P.surge, 1), 3.5, dt);
+    C.shake = damp(C.shake, P.boost * 0.35 * P.gfx * ek, 5, dt);
     const X = C.fx, cyw = C.yaw + X.yaw, cpt = clamp(C.pitch + X.pitch, -1.5, 1.5), ccp = cos(cpt);
     v.set(sin(cyw) * ccp, sin(cpt), -cos(cyw) * ccp); // where the camera looks
     C.look.copy(pos); C.look.y += (walk ? 0.55 : drive ? 1.3 : 0.25) * S;
