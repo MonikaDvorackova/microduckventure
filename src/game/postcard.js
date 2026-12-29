@@ -11,8 +11,11 @@ const W = 1200, H = 900, EDGE = 18;                       // the card, and its s
 const PH = { x: 42, y: 42, w: 1116, h: 586 };             // the picture on it
 const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', FILE = 'microduckventure-postcard.jpg';
 const INK = '#0b3a4d', PAPER = '#fff8e8', ORANGE = '#f0820f', TEAL = '#14a9c4', MAX_BYTES = 400e3;
+// (the panel's dimming has no backdrop blur: it covers the whole picture while the game goes on drawing behind it, and
+// Firefox's compositor re-blurred the whole screen at every frame for as long as the card was open, 25 to 37 frames
+// a second over 25 ms; a little more opaque instead)
 const CSS = `
-#postcard { position: fixed; inset: 0; z-index: 20; display: none; place-content: center; justify-items: center; gap: 1em; padding: 1em; box-sizing: border-box; background: #03131cc4; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); outline: none; }
+#postcard { position: fixed; inset: 0; z-index: 20; display: none; place-content: center; justify-items: center; gap: 1em; padding: 1em; box-sizing: border-box; background: #03131ce6; outline: none; }
 #postcard.on { display: grid; }
 #postcard img { display: block; width: min(92vw, 860px, (100dvh - 9.5em) * 4 / 3); height: auto; border-radius: 6px; box-shadow: 0 1.2em 3.5em #000a; -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; }
 #postcard div { display: flex; gap: .7em; }
