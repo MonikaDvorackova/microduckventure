@@ -193,6 +193,13 @@ vec3 spaceLight(vec3 n, float sh) {
   float dn = max(.5 + .5 * dot(n, uEarth.xyz), 0.);   // (never a hair under 0: its square root is taken)
   return SUNC * 2.4 * max(dot(n, uSun), 0.) * sh + SHINE * (1.5 * uEarth.w * uEarth.w * dn * sqrt(dn)) + vec3(.016, .019, .028) + NIGHT * uNight;
 }
+vec3 ownShine(vec3 alb) { float hi = max(alb.r, max(alb.g, alb.b)), lo = min(alb.r, min(alb.g, alb.b)); return mix(SHINE, vec3(.478), .75 * (hi - lo) / max(hi, .02)); }
+float nightLift(vec3 alb) { return clamp(.3 / max(dot(alb, vec3(.3, .59, .11)), .02), 1., 2.2); }
+// spaceLight for a thing of colour alb that lies on a world's ground
+vec3 groundLight(vec3 alb, vec3 n, float sh) {
+  float dn = max(.5 + .5 * dot(n, uEarth.xyz), 0.);
+  return SUNC * 2.4 * max(dot(n, uSun), 0.) * sh + ownShine(alb) * (1.5 * uEarth.w * uEarth.w * dn * sqrt(dn)) + vec3(.016, .019, .028) + NIGHT * (uNight * nightLift(alb));
+}
 // the big moon's shadow at p, a place counted from the camera (1 = in the sun)
 float moonShade(vec3 p) {
   vec3 pc = uMoon.xyz - p; float a = dot(pc, uSun);

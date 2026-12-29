@@ -34,6 +34,7 @@ void main() {
 }`;
 const F_RING = /* glsl */`
 ${GLSL_COMMON}
+uniform vec4 uHud[6];
 layout(location = 0) out highp vec4 fragColor;
 in vec3 vWp; in vec3 vN; flat in vec4 vS; in float vTube; flat in float vRad;
 void main() {
@@ -53,6 +54,7 @@ void main() {
   float fade = vS.z > 1.5 ? 1. : mix(ss(vRad * 150., vRad * 60., d), 1., vS.y * .7);
   vec2 sc = gl_FragCoord.xy * uRes.zw;
   float hud = 1. - .7 * ss(.83, .9, sc.y) * max(ss(.3, .22, sc.x), ss(.66, .74, sc.x));
+  for (int i = 0; i < 6; i++) { vec4 r = uHud[i]; if (sc.x > r.x && sc.x < r.z && sc.y > r.y && sc.y < r.w) hud = min(hud, .1); }
   fragColor = vec4(col * glow * reach * vS.w * lens * fade * hud * (vS.z > .5 ? 2.2 : 3.2), 0.);
 }`;
 
@@ -79,7 +81,9 @@ export function createRings({ scene, Q, on = {} }) {
   const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(CAP * 12), 12); buf.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('iA', new THREE.InterleavedBufferAttribute(buf, 4, 0)); geo.setAttribute('iB', new THREE.InterleavedBufferAttribute(buf, 4, 4)); geo.setAttribute('iC', new THREE.InterleavedBufferAttribute(buf, 4, 8));
   geo.instanceCount = CAP; geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
-  const mesh = new THREE.Mesh(geo, worldMaterial({ vert: V_RING, frag: F_RING, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation }));
+  // the HUD's boxes (the game sets them: setHud), in screen units 0..1, y up: a ring behind one is dimmed
+  const uHud = { value: Array.from({ length: 6 }, () => new THREE.Vector4(2, 2, 2, 2)) };
+  const mesh = new THREE.Mesh(geo, worldMaterial({ vert: V_RING, frag: F_RING, uniforms: { uHud }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation }));
   mesh.frustumCulled = false; mesh.renderOrder = 28; scene.add(mesh);
   const a = buf.array;
 
@@ -251,5 +255,7 @@ export function createRings({ scene, Q, on = {} }) {
     if (gtr.built) { for (let i = 0; i < GUIDE.n; i++) { const o = (gtr.i * MAXR + i) * 12; a[o] += dx; a[o + 2] += dz; } gtr.cx += dx; gtr.cz += dz; dirty = true; }
     last.x += dx; last.z += dz;
   }
-  return { mesh, update, shift, warped, trails, nearestAhead, note: (i) => 523.25 * Math.pow(2, (PENTA[(i - 1) % 5] + 12 * floor((i - 1) / 5)) / 12), get total() { return total; }, set total(v) { total = v; } };
+  // boxes: [left, top, right, bottom] in CSS pixels, W x H the window (the first 6 are used)
+  function setHud(boxes, W, H) { uHud.value.forEach((v, i) => { const b = boxes[i]; if (b) v.set(b[0] / W, 1 - b[3] / H, b[2] / W, 1 - b[1] / H); else v.set(2, 2, 2, 2); }); }
+  return { mesh, update, shift, warped, trails, nearestAhead, setHud, note: (i) => 523.25 * Math.pow(2, (PENTA[(i - 1) % 5] + 12 * floor((i - 1) / 5)) / 12), get total() { return total; }, set total(v) { total = v; } };
 }

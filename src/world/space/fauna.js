@@ -402,13 +402,23 @@ export function createFauna(U, F, worlds, L, opt = {}) {
     { c: snow.c.clone().addScaledVector(v.copy(snow.c).multiplyScalar(-1).normalize(), snow.r + 34 * KM).addScaledVector(AY, 9 * KM), nrm: new V3(0.25, 1, 0.1).normalize(), R: 3600, w: -13 / 3600, a0: 2.3 },
   ];
   for (const ln of lanes) { ln.e1 = new V3().crossVectors(ln.nrm, abs(ln.nrm.y) < 0.9 ? AY : AX).normalize(); ln.e2 = new V3().crossVectors(ln.nrm, ln.e1); }
-  whales.forEach((o, i) => { o.lane = lanes[i % lanes.length]; o.seed = 0.3 + 0.4 * i; });
+  whales.forEach((o, i) => { o.lane = lanes[i % lanes.length]; o.seed = 0.3 + 0.4 * i; o.off = new V3(); });
   function whaleAt(o, time) {
     const ln = o.lane, an = ln.a0 + ln.w * time, cs = cos(an), sn = sin(an);
     o.u.copy(ln.c).addScaledVector(ln.e1, cs * ln.R).addScaledVector(ln.e2, sn * ln.R).addScaledVector(ln.nrm, 60 * sin(time * 0.11 + o.seed * 9));
     o.h.copy(ln.e1).multiplyScalar(-sn).addScaledVector(ln.e2, cs).multiplyScalar(ln.w < 0 ? -1 : 1).addScaledVector(ln.nrm, 0.08 * cos(time * 0.11 + o.seed * 9)).normalize();
     // it banks a little into its turn
     o.up.copy(ln.nrm).addScaledVector(a.copy(ln.c).sub(o.u).normalize(), 0.18).normalize();
+  }
+
+  const wf = new V3(), wr = new V3(), wq = new V3();
+  function makeRoom(o, q, m) {
+    wf.copy(o.h).addScaledVector(o.up, -o.h.dot(o.up)).normalize(); wr.crossVectors(o.up, wf);
+    const S = o.c.size, d = wq.copy(q).sub(o.u).addScaledVector(wf, 0.7 * S);
+    let s = hypot(d.dot(wr) / (2 * S + m), d.dot(o.up) / (1.7 * S + m), d.dot(wf) / (6 * S + m));
+    if (s >= 1) return;
+    if (s < 0.05) { d.copy(o.up).multiplyScalar(-0.05 * (1.7 * S + m)); s = 0.05; }   // right in its middle: it rises
+    const k = 1 / s - 1; o.u.addScaledVector(d, -k); o.off.addScaledVector(d, -k);
   }
 
   // ---- what the game reads
@@ -479,7 +489,10 @@ export function createFauna(U, F, worlds, L, opt = {}) {
     // the whales
     let any = live > 0;
     for (const o of whales) {
-      whaleAt(o, time); o.dist = o.u.distanceTo(pU);
+      whaleAt(o, time);
+      o.off.multiplyScalar(Math.exp(-dt * 0.5)); o.u.add(o.off);   // (it drifts back to its lane in a few seconds)
+      makeRoom(o, pU, 3 + 1.2 * (P.size || 1)); makeRoom(o, camU, 3);
+      o.dist = o.u.distanceTo(pU);
       const dc = o.u.distanceTo(camU), far = o.c.far;
       o.on = dc < far;
       if (o.on) { put(o, camU, o.c.size * sstep(far, far * 0.8, dc), 0, 0, 0, 0, 0.05 * sin(time * 0.4 + o.seed * 7), 0, 0); any = true; } else A[o.slot * 4 + 3] = 0;

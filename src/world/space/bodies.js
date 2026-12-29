@@ -288,7 +288,7 @@ void main() {
         em += (E * (1.3 * sh * ss(0., .15, ndl)) + vec3(.55, .75, 1.) * .9) * glint;
       }
     }
-    col = alb * (E * ndl * sh + SHINE * (1.5 * uShineK * uShineK * dn * sqrt(dn)) + vec3(.016, .019, .028) + NIGHT * ((1. - uShineK * uShineK) * snowN) + uGlow.rgb * (uGlow.w * .05) + lit) * under;
+    col = alb * (E * ndl * sh + ownShine(alb) * (1.5 * uShineK * uShineK * dn * sqrt(dn)) + vec3(.016, .019, .028) + NIGHT * ((1. - uShineK * uShineK) * snowN * nightLift(alb)) + uGlow.rgb * (uGlow.w * .05) + lit) * under;
     col += E * gloss * sh * pow(max(dot(N, normalize(sunU - rdu)), 0.), 48.) + em;
     col += uAir.rgb * (uAir.w * .8 * pow(sat(1. - dot(n, -rdu)), 3.) * ss(-.2, .5, dot(n0, sunU)));
     if (uLamp.w > 0.) {   // a pool of light on the ground ahead of a vehicle
@@ -314,8 +314,8 @@ void main() {
       o = mix(o, vec4(dcol, 1.) * o.a, wd * .8);
       o += (1. - o.a) * vec4(dcol, 1.) * wd * min(core + halo, 1.);
     }
-  } else if (!inside && uAir.w > 0.) {
-    float ha = uAir.w * .5 * exp(-max(dc - r, 0.) / (.045 * r)) * exp(-14. * b / dc) * ss(-.5, .4, dot(oc / dc, uSun));
+  } else if (uAir.w > 0.) {
+    float ha = uAir.w * .5 * exp(-max(dc - r, 0.) / (.045 * r)) * exp(-14. * max(b, 0.) / dc) * ss(-.5, .4, dot(oc / dc, uSun));
     o += (1. - o.a) * vec4(uAir.rgb * 1.6, 1.) * ha;
   }
   if (o.a < .002) discard;

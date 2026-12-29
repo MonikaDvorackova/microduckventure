@@ -131,7 +131,7 @@ async function boot() {
   const goalAim = { s: 0 }, topAim = { s: 0 }, topV = new THREE.Vector3();
   const placeEls = new Map(), NEST_PL = { id: '_kids' };
   const HUD_IDS = ['toast', 'goal', 'gems', 'snd', 'menuBtn', 'shot', 'nest', 'sizeBtn', 'ride', 'look', 'jump', 'boost', 'gearTip', 'spd', 'stick'];
-  const hudBox = { t: -1, r: [] };
+  const hudBox = { t: -1, r: [] }, RING_HUD = ['ride', 'gems', 'goal', 'nest', 'sizeBtn', 'gearTip']; let hudSent = -1;
   const hudRects = () => {
     if (Math.abs(time - hudBox.t) < 0.5) return hudBox.r;
     hudBox.t = time; hudBox.r.length = 0;
@@ -893,6 +893,7 @@ async function boot() {
       if (!save.gems.time) { if (done >= 1) gems.give('time'); else if (done > 0.5 && !lap.said) { lap.said = 1; toast('Half a lap', 'Keep going: something waits at the end', 2600); } }
     } else if (lap.car) { lap.car = null; lap.pct = -1; }
     if (!homeSet && perf.n > 3) settleHome();
+    if (!away && Math.abs(time - hudSent) > 0.5) { hudSent = time; const R = hudRects(); rings.setHud(RING_HUD.map((id) => R.find((r) => r[4] === id)).filter(Boolean), innerWidth, innerHeight); }
     if (!away) { rings.update(dt, P, camera, qs.goal, space.guide); spray.update(dt, P); ramps.update(dt, camera, P, env); }
     if (!away || P.sky) boat.update(dt, P, env, time); else boat.group.visible = false; // (the boat sails among the stars too)
     labRides.update(dt, camera, away); // FROM LAB (after the boat: the comet surf leans the boat the game has just placed)
