@@ -152,11 +152,14 @@ void main() {
         if (below > 0.) {
           if (wv > .5) t = s1;
           nrm = normalize(mix(n, -e / cv.x, wv)); zf = wv * sat(below / cv.w);
+          rim = max(rim, wv * ss(.3, 0., below / cv.w));                       // the lip's pale dust runs a little way down the wall: no step of brightness at the rim
           // the sun reaches this point if its ray leaves the second ball above the rim
           float ds = dot(-e, sunU);
           sh = mix(1., ds > 0. ? ss(-.03, .03, (cv.z - dot(e + sunU * (2. * ds), -m)) / cv.x) : 0., wv);
           n = normalize(uPh + (uPl + rdu * t));
-        } else if (wv > .5) al = 0.;                                           // out through the mouth again: the sky
+        } else if (wv > .5) {
+          if (inside || s1 > t + 2. * sqrt(max(b * b - c0, 0.))) al = 0.; else rim = max(rim, wv);
+        }
         break;
       }
       rim = max(rim, wv * ss(.28, 0., w0));

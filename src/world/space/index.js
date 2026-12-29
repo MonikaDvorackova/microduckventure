@@ -13,6 +13,7 @@ import { createHole } from './hole.js';
 import { createWake } from './wake.js';
 import { createPlume } from './plume.js';
 import { createGuide } from './guide.js';
+import { createFauna } from './fauna.js';
 
 const sstep = (a, b, x) => { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
 const wrapE = (v) => v - EARTH_W * Math.floor((v + EARTH_W * 0.5) / EARTH_W);   // into one period of the Earth, around 0
@@ -155,11 +156,18 @@ export function createSpace(ctx) {
     }
     cheeseHoleU.multiplyScalar(radiusAt(cheeseHoleU.x, cheeseHoleU.y, cheeseHoleU.z, wd.r, wd.lat) + 1.5).add(wd.c); }
   group.add(...veh.groups, ...veh.beams);
+  // the creatures of the worlds, and the star whales (fauna.js): they keep clear of the toys, the rail and the reactor
+  const fauna = createFauna(U, F, worlds, L, { vehicles: veh.list, keep: [{ u: reactorU, r: 30 }] });
+  group.add(fauna.group);
 
   const api = {
     group, update, goal, goalWorld: 'moon', bodies, warped, travel, world: null, earthAlt: 0, clearance: 1e9, places, spots, worlds,
     vehicles: veh.list, park: veh.park, drive: veh.drive, reactorWorld: 'snow', volcanoWorld: 'ember',
     comets: glow.comets,   // the comets' live places, for the game to read (glow.js)
+    // The creatures of the other worlds (fauna.js), shaped like the game's own creatures so that its list and its
+    // album take them: list = [{ id, name, rarity, how, icon }]; near = the ids seen this frame (close, in the
+    // picture, nothing in between); inView(camera, W, H) = [{ c, px, py, ph }], those standing well in a picture.
+    fauna: fauna.api,
     nestWorld: 'nest', nestPondR: lakeRadius(L.worlds.find((w) => w.id === 'nest').lat.volc),
     // a vehicle brought to the duck (null: it cannot): onto the world the game is in, or, low over the Earth, onto
     // the Earth, once the game has given its ground: space.earthGround = (x, z) => y, in the game's coordinates
@@ -357,8 +365,9 @@ export function createSpace(ctx) {
     glow.update(time, F, camU, camU.y, beacon, cover);
     guide.update(dt, camU, pU, P, camera, sp, cur ? sstep(150, 600, api.clearance) : 1);
     veh.update(dt, camera, cur, vehE, api.driven);
+    fauna.update(dt, camera, camU, pU, P, nw, nd, time);
     if (dbg.frame) dbg.frame(dt);
-    if (warming) { rocks.warm(); dust.mesh.visible = true; }
+    if (warming) { rocks.warm(); dust.mesh.visible = true; fauna.warm(); }
   }
   handOver();   // places, spots and spheres are right from the start, before the game ever moves its coordinates
   const loadMs = performance.now() - t0;
