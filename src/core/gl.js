@@ -416,8 +416,8 @@ export function createGL(canvas, Q) {
   function warmSamples(scene, camera, all) {
     if (look) return; // (a level chosen under Options keeps its MSAA)
     samplesWarm.add(st.aa);
-    const want = new Set(all ? [min(Q.AA, 4), min(Q.AA, 2), 0] : []);
-    if (!all) for (let i = max(0, st.rung - 2); i <= min(RUNGS.length - 1, st.rung + 2); i++) want.add(min(Q.AA, RUNGS[i].aa));
+    const want = new Set();
+    for (let i = all ? 0 : max(0, st.rung - 2); i <= min(RUNGS.length - 1, st.rung + 2); i++) want.add(min(Q.AA, RUNGS[i].aa));
     for (const aa of want) {
       if (samplesWarm.has(aa)) continue;
       samplesWarm.add(aa);
