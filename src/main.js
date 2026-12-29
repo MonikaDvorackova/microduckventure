@@ -1073,7 +1073,7 @@ async function boot() {
         if (!on && narrow && ty < 0.25 * H) ty = 0.25 * H;
         if (!on) {
           // (the box is the arrow and its distance, written about 34 px towards the middle of the screen)
-          const hitB = () => hudRects().find((r) => r[4] !== 'toast' && tx + (tx < W / 2 ? 70 : 22) * hu > r[0] && tx - (tx > W / 2 ? 70 : 22) * hu < r[2] && ty + 22 * hu > r[1] && ty - 22 * hu < r[3]);
+          const hitB = () => hudRects().find((r) => tx + (tx < W / 2 ? 70 : 22) * hu > r[0] && tx - (tx > W / 2 ? 70 : 22) * hu < r[2] && ty + 22 * hu > r[1] && ty - 22 * hu < r[3]);
           const y0 = ty;
           for (let k = 0; k < 6; k++) { const b = hitB(); if (!b) break; ty = ty < H / 2 ? b[3] + 24 * hu : b[1] - 24 * hu; }
           if (ty < 30 * hu || ty > H - 30 * hu || hitB()) { ty = y0; for (let j = 0; j < 4; j++) { const b = hitB(); if (!b) break; tx = tx > W / 2 ? b[0] - 26 * hu : b[2] + 26 * hu; } }
