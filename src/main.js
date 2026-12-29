@@ -1,5 +1,5 @@
 // ============================================================================
-// Duckventure: boot, the frame loop, and the glue between the worlds, the duck, the quest, the HUD and the room.
+// MicroDuckventure: boot, the frame loop, and the glue between the worlds, the duck, the quest, the HUD and the room.
 // ============================================================================
 import * as THREE from 'three';
 import { pickQuality, createGL } from './core/gl.js';

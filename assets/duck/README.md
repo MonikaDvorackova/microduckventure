@@ -1,6 +1,6 @@
 # Light Microduck asset
 
-Made for the MicroDuckventure game and its petting room.
+Made on 27 Dec 2026 for the game (now MicroDuckventure) and its petting room.
 Real visual meshes of the real robot only (no collision meshes, nothing generated), merged per rigid body and decimated.
 
 | File | What |
