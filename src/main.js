@@ -1162,10 +1162,15 @@ async function boot() {
   frame(performance.now());
   { // and draw once everything that is not shown yet (flippers, wings, rings, spray, the sky from under the sea...),
     // through the real pipeline, so that no shader is first built in mid-game (50 to 130 ms each in Safari's engine)
-    const hid = [], cull = [];
-    scene.traverse((o) => { if (!o.visible) { hid.push(o); o.visible = true; } if (o.frustumCulled) { cull.push(o); o.frustumCulled = false; } });
+    const hid = [], cull = [], zero = [];
+    scene.traverse((o) => { if (!o.visible) { hid.push(o); o.visible = true; } if (o.frustumCulled) { cull.push(o); o.frustumCulled = false; }
+      // (and what has nothing to draw yet: three.js skips a draw of 0 instances or 0 vertices, so the first real draw of
+      // trees, shoals, space rocks or the creatures' shadows came in mid-game, where Metal and Direct3D build its pipeline)
+      const g = o.geometry; if (g && g.isInstancedBufferGeometry && g.instanceCount === 0) { zero.push([g, 'instanceCount']); g.instanceCount = 1; }
+      if (g && g.drawRange && g.drawRange.count === 0) { zero.push([g.drawRange, 'count']); g.drawRange.count = Infinity; }
+      if (o.isInstancedMesh && o.count === 0) { zero.push([o, 'count']); o.count = 1; } });
     try { gl.frame(scene, camera); } catch (e) { console.warn('prewarm', e); }
-    for (const o of hid) o.visible = false; for (const o of cull) o.frustumCulled = true;
+    for (const o of hid) o.visible = false; for (const o of cull) o.frustumCulled = true; for (const [t, k] of zero) t[k] = 0;
   }
   frame(performance.now()); requestAnimationFrame(loop);
   // the frame times start here: the draws above, behind the loading screen, took a second and showed up as one
