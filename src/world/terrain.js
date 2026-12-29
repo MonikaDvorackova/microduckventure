@@ -153,6 +153,7 @@ function core(x, z) {
   h += mm * mh;
   hx += dm * (M[1] + 0.22 * C[1]) * mh + mm * (7 * C[1] + 1.3 * E[1]);
   hz += dm * (M[2] + 0.22 * C[2]) * mh + mm * (7 * C[2] + 1.3 * E[2]);
+  const dk = ss(15, 40, -h), dg = 1 + 15 * dss(15, 40, -h); h -= 15 * dk; hx *= dg; hz *= dg;
   // land: the sea floor climbs out of the water into islands with hills
   let kq = 0, kqx = 0, kqz = 0; const r2 = x * x + z * z;
   if (r2 > QR0 * QR0) {
@@ -267,6 +268,7 @@ TerrainOut terrainCore(vec2 pw, vec2 sh, vec4 ds) {
   float mh = 13. + 30. * A.w + 7. * (C.x - .5) + 1.3 * (E.x - .5);
   h += mm * mh;
   g += dm * (M.yz + .22 * C.yz) * mh + mm * (7. * C.yz + 1.3 * E.yz);
+  float dk = ss_(15., 40., -h), dg = 1. + 15. * dss_(15., 40., -h); h -= 15. * dk; g *= dg;
   vec4 Q = tsample(p, vec2(${f(QS.c)}, ${f(QS.s)}), vec2(${f(QS.ou)}, ${f(QS.ov)}));
   float qr = length(pw), qw = ${f(QW)} * ss_(${f(QR0)}, ${f(QR1)}, qr), qq = Q.x - ${f(QB)};
   vec2 qd = ${f(QW)} * dss_(${f(QR0)}, ${f(QR1)}, qr) / max(qr, 1.) * pw;
