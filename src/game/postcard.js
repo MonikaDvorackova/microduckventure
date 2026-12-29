@@ -139,5 +139,5 @@ export function createPostcard({ getPicture, getFacts, touch, link = GAME_LINK }
     } catch {} // refused, blocked in a frame, or closed: the card is still there to save
     show(file, facts);
   }
-  return { take };
+  return { take, isOpen };
 }
