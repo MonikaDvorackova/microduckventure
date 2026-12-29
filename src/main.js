@@ -82,10 +82,11 @@ async function boot() {
   };
   const laterQ = []; let laterNow = null;
   const toastLater = (t, sub, ms, then) => { laterQ.push([t, sub, ms, then]); };
+  let holdWords = () => false;
   { const now = toast; setInterval(() => {
     const on = $('toast').classList.contains('on');
     if (laterNow && (!on || $('toast').dataset.low !== '1')) { if (on && performance.now() - laterNow.t < 1500) laterQ.unshift(laterNow.q); laterNow = null; }
-    if (!on && laterQ.length && !menu) { const q = laterQ.shift(); now(q[0], q[1], q[2]); $('toast').dataset.low = '1'; laterNow = { q: [q[0], q[1], q[2]], t: performance.now() }; if (q[3]) q[3](); }
+    if (!on && laterQ.length && !menu && !holdWords()) { const q = laterQ.shift(); now(q[0], q[1], q[2]); $('toast').dataset.low = '1'; laterNow = { q: [q[0], q[1], q[2]], t: performance.now() }; if (q[3]) q[3](); }
   }, 500); }
   const switched = saves.begin();
   const save = loadSave(); save.got ||= {};
@@ -1155,6 +1156,7 @@ async function boot() {
   tricks.add({ id: 'comet', name: 'Comet surf', how: 'Space: with the boat found, fly into a comet\'s tail' });
   tricks.add({ id: 'meteor', name: 'Falling star', how: 'Boat: take it in space, come down to 12 km and let it fall to the sea' });
   tricks.add({ id: 'stormshot', name: 'Storm shot', how: 'Boat: at the top of the waterspout, push up and hop: it shoots you into the storm cloud' });
+  holdWords = () => labRides.spout.st.mode === 'lift';
   { const a = labRides.spout.on.lift, b = labRides.surf.on.start, c = labRides.spout.on.cloud; labRides.spout.on.lift = () => { a(); tricks.hit('spout'); }; labRides.surf.on.start = () => { b(); tricks.hit('comet'); };
     labRides.spout.on.cloud = () => { c && c(); tricks.hit('stormshot'); }; }
   window.DV = { labRides, P, player, gl, Q, camera, scene, duck, quest, rings, spray, boat, ramps, gems, tricks, creatures, ducklings, nest, lap, storm, pitLift, PIT, go, summonCar, toggleSize, TO, get wraps() { return wraps; }, get warps() { return warps; }, sea, life, sky, land, space, env, audio, auto, perf, give, save, slots, snap, renderer, enterRoom, exitRoom, ui, G, terrain, saves,

@@ -2,7 +2,7 @@
 // sailing; over a wave without being thrown up; along its face (how long, how fast against flat water); a hop at the
 // crest against a hop on flat water; the ramps still work (the Freedom gem's jump); what they cost; pictures.
 //   node tools/waves_test.mjs <out prefix> [file] [only: view,over,surf,hop,ramp,cost,look,others]
-import { chromium } from 'playwright';
+import { chromium } from './pw_silent.mjs';
 import path from 'node:path';
 const [out = 'waves', file = 'dist/waves_test.html', only = 'view,over,surf,hop,ramp,cost,look,others'] = process.argv.slice(2), want = (k) => only.split(',').includes(k);
 const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
@@ -41,7 +41,7 @@ try {
     // flat water first: the fastest the boat goes there
     for (const [name, key] of [['cruise', 'ArrowUp'], ['boost', 'Shift']]) {
       await page.evaluate(() => { DV.ramps.st.calm = true; window.pick(); window.at(60, -300, 1.57); }); await K.down(key); await page.waitForTimeout(1800); const flat = await log(1500);
-      await page.evaluate(() => { DV.ramps.st.calm = false; window.pick(); window.at(name === 'x' ? 0 : 24, -270, 1.45); }); // before the wave, along it: it comes and takes the boat
+      await page.evaluate(() => { DV.ramps.st.calm = false; window.pick(); window.at(24, -270, 1.45); }); // before the wave, along it: it comes and takes the boat
       const t = log(name === 'boost' ? 8500 : 11000); await page.waitForTimeout(2600); await shot('face_' + name); const said = await toast(); const o = await t; await K.up(key); await page.waitForTimeout(500);
       R['surf_' + name] = { flatKmh: flat.kmh, surfKmh: o.kmhHeld, heldSeconds: o.held, air: o.air, toastThen: said, toastAfter: await toast(), best: await page.evaluate(() => +DV.ramps.st.best.toFixed(1)) };
     }

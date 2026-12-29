@@ -12,7 +12,7 @@ export function createRides(ctx) {
   spout.sound(audio);
   spout.on = {
     near(inBoat) { toast('A waterspout!', inBoat ? 'Sail the boat into it' : 'Come back in the boat: it lifts you up', 3000); },
-    lift() { audio.boostKick(); audio.splash(1); buzz([20, 40, 20, 40, 20]); flash.v = max(flash.v, 0.3); toast('Waterspout!', 'Ride it to the top · steer to spin · push up to climb faster', 3400); }, // (how to be thrown: at the top, where it matters)
+    lift() { audio.boostKick(); audio.splash(1); buzz([20, 40, 20, 40, 20]); flash.v = max(flash.v, 0.3); toast('Waterspout!', 'Ride it to the top · steer to spin · push up to climb faster', 6500); }, // (how to be thrown: at the top, where it matters)
     top() { buzz([15, 30, 15]); toast('The top', 'Aim the bow, then ' + (touchUI() ? 'HOP' : 'Space') + ' · push up + ' + (touchUI() ? 'HOP' : 'Space') + ': into the storm cloud', 3400); },
     cloud() { audio.boostKick(); buzz([20, 30, 20, 30, 40]); flash.v = max(flash.v, 0.5); }, // (up through the storm cloud's middle, where the Current gem hangs: the game says the rest)
     fling() { audio.trail(); buzz([10, 30, 10]); },

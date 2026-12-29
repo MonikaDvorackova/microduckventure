@@ -233,16 +233,16 @@ export const LEAVE_EARTH = {
     ],
   },
   f: {
-    name: "The book's tune with e's take-off sound: speeding up, a pulsing bass, a soft whoosh up", bpm: 86, bpm2: 168, hold: 0.7, echo: 0.12, echoBeats: 0.5, wet: 0.5, vol: 1,
+    name: "The book's tune with e's take-off sound: speeding up, a pulsing bass, a soft whoosh up", bpm: 80, bpm2: 152, hold: 0.7, echo: 0.12, echoBeats: 0.5, wet: 0.5, vol: 1,
     parts: [
       { sound: 'pulse', vol: 0.065, pan: -0.1, notes: 'C#5:2 D5:2 C#5:2 B4:2 C#5:2 D5:2 E5:2 F#5:4 E5:2 D5:2 C#5:4 E5:2 F#5:2 B4:4' },
       { sound: 'box', vol: 0.035, pan: 0.2, roll: 0.05, notes: 'C#6:2 D6:2 C#6:2 B5:2 C#6:2 D6:2 E6:2 F#6:4 E6:2 D6:2 C#6:4 E6:2 F#6:2 B4+D5+F#5+B5:4' },
       { sound: 'tri', vol: 0.1, pan: 0, notes: 'F#2:2 B2:2 B2:2 B2:2 B2:2 D3:2 D3:2 D3:2 D3:2 E3:2 E3:2 F#2:2 F#2:2 G2:2 F#2:2 B2:4' },
-      { sound: 'air', vol: 0.02, pan: 0, swell: 3, notes: '-:16 x:18' },
+      { sound: 'air', vol: 0.02, pan: 0, swell: 3, notes: '-:18 x:16' },
     ],
   },
   g: {
-    name: 'Music box taking off: a climbing music-box arpeggio under it, speeding up, a sparkling run up at the end', bpm: 82, bpm2: 164, hold: 0.6, echo: 0.16, echoBeats: 0.75, wet: 0.55, vol: 1,
+    name: 'Music box taking off: a climbing music-box arpeggio under it, speeding up, a sparkling run up at the end', bpm: 78, bpm2: 150, hold: 0.6, echo: 0.16, echoBeats: 0.75, wet: 0.55, vol: 1,
     parts: [
       { sound: 'box', vol: 0.16, pan: -0.1, notes: 'C#5:2 D5:2 C#5:2 B4:2 C#5:2 D5:2 E5:2 F#5:4 E5:2 D5:2 C#5:4 E5:2 F#5:2 B4:4' },
       { sound: 'box', vol: 0.06, pan: 0.25, roll: 0.03, notes: 'F#4:2 B3:2 D4:2 F#4:2 B4:2 D4:2 F#4:2 A4:2 D5:2 E4:2 G4:2 F#4:2 A#4:2 G4:2 F#4:2 B3+F#4:4' },
@@ -261,10 +261,10 @@ export const LEAVE_EARTH = {
     ],
   },
   i: {
-    name: 'The second line jumps an octave higher, speeding up, and ends in a shimmer that opens on a bright chord', bpm: 88, bpm2: 176, hold: 0.9, echo: 0.14, echoBeats: 0.5, wet: 0.55, vol: 1,
+    name: 'The second line jumps an octave higher, speeding up, and ends in a shimmer that opens on a bright chord', bpm: 84, bpm2: 168, hold: 0.9, echo: 0.14, echoBeats: 0.5, wet: 0.55, vol: 1,
     parts: [
       { sound: 'soft', vol: 0.1, pan: -0.1, notes: 'C#5:2 D5:2 C#5:2 B4:2 C#5:2 D5:2 E5:2 F#5:4 E6:2 D6:2 C#6:4 E6:2 F#6:2 B5:4' },
-      { sound: 'box', vol: 0.04, pan: 0.2, notes: '-:16 E6:2 D6:2 C#6:4 E6:2 F#6:2 B5:1 D#6:1 F#6:1 B6:1' },
+      { sound: 'box', vol: 0.04, pan: 0.2, notes: '-:18 E6:2 D6:2 C#6:4 E6:2 F#6:2 B5:1 D#6:1 F#6:1 B6:1' },
       { sound: 'box', vol: 0.03, pan: 0.3, roll: 0.04, notes: '-:30 B4+D#5+F#5+B5:4' },
       { sound: 'tri', vol: 0.1, pan: 0, notes: 'F#2:2 B2:2 B2:2 B2:2 B2:2 D3:2 D3:2 D3:2 D3:2 E3:2 E3:2 F#2:2 F#2:2 G2:2 F#2:2 B2:4' },
       { sound: 'air', vol: 0.02, pan: 0, swell: 3.5, notes: '-:14 x:20' },

@@ -1,7 +1,7 @@
 // A newcomer's first minute, as a friend opening the link sees it: the first screen, Dive in, then pictures at
 // 2, 8, 20 and 40 s with the keys a newcomer is told to use (Up held from 4 s; nothing else). No test shortcut.
 //   node tools/first_minute.mjs <out prefix> [file or url] [width height] [mobile]
-import { chromium } from 'playwright';
+import { chromium } from './pw_silent.mjs';
 import path from 'node:path';
 const [out = '/tmp/first', file = 'dist/next.html', W = '1440', H = '900', MOB = ''] = process.argv.slice(2);
 const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--disable-audio-output'] });

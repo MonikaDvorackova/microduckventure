@@ -1,7 +1,7 @@
 // The Nest: (1) the test shortcut lands the duck beside its ducklings, several in view and around it within a few
 // seconds; (2) landed elsewhere on the Nest, a name points at them ("Your N ducklings · D m").
 //   node tools/nest_test.mjs <out prefix> [file] [width height]
-import { chromium } from 'playwright';
+import { chromium } from './pw_silent.mjs';
 import path from 'node:path';
 const [out = '/tmp/nest', file = 'dist/next.html', W = '1280', H = '720'] = process.argv.slice(2);
 const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--disable-audio-output'] });

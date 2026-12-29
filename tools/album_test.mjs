@@ -1,7 +1,7 @@
 // The creature album: a yeti framed, key C: the postcard names it, its photo goes on its row (gold: rare), the list says
 // how many are in the album; a reload keeps it; a picture with no creature adds nothing.
 //   node tools/album_test.mjs <out prefix> [file]
-import { chromium } from 'playwright';
+import { chromium } from './pw_silent.mjs';
 import path from 'node:path';
 const [out = '/tmp/album', file = 'dist/next.html'] = process.argv.slice(2);
 const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--disable-audio-output'] });

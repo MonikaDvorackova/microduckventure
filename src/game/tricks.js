@@ -51,7 +51,7 @@ export function createTricks({ P, save, store, on = {} }) {
       else if (air.ok) {
         if (air.t === 0 && air.ramp && P.vel.y > 6) hit('ramp'); // (slower than that it only falls off the end)
         air.t += dt;
-        if (y - FLOAT - wave >= 10) hit('bigair');
+        if (y - FLOAT - wave >= 10 && P.hops < 9) hit('bigair'); // (not while the waterspout carries the boat: hops = 9, below)
         if (air.t >= 3) hit('airtime');
         if (P.hops >= 2 && P.hops < 9) hit('hop2');
         if (P.hops >= 3 && P.hops < 9) hit('hop3');

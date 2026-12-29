@@ -1,4 +1,4 @@
-import { chromium } from 'playwright';
+import { chromium } from './pw_silent.mjs';
 import path from 'node:path';
 const [out, file = 'dist/next.html', part = 'all'] = process.argv.slice(2);
 const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
@@ -23,7 +23,7 @@ if (part === 'all' || part === 'boat') {
   // open water: 300 m before the ramp, sailing away from it
   const away = (d) => page.evaluate(([r, d]) => { const P = DV.P; DV.player.place(r.x - r.dx * d, r.z - r.dz * d); DV.player.setMode('boat'); P.yaw = P.cam.yaw = Math.atan2(-r.dx, r.dz); P.vel.set(0, 0, 0); }, [f.ramp, d]);
   const toward = (d) => page.evaluate(([r, d]) => { const P = DV.P; DV.player.place(r.x - r.dx * d, r.z - r.dz * d); DV.player.setMode('boat'); P.yaw = P.cam.yaw = Math.atan2(r.dx, -r.dz); P.vel.set(0, 0, 0); P.spin = 0; }, [f.ramp, d]);
-  await away(300); await page.waitForTimeout(600);
+  await toward(290); await page.waitForTimeout(600); // (open water lies between here and the ramp; behind is a shore)
   // 1. the boost builds up
   await page.keyboard.down('Shift'); R.boostKmh = await speeds(page, 14); await page.keyboard.up('Shift');
   // 2. the back arrow brakes, lifts the bow, then backs slowly
@@ -35,8 +35,12 @@ if (part === 'all' || part === 'boat') {
   const p0 = await page.evaluate(() => ({ x: DV.P.pos.x, z: DV.P.pos.z, menu: document.body.classList.contains('m') })); await page.waitForTimeout(1200);
   const p1 = await page.evaluate(() => ({ x: DV.P.pos.x, z: DV.P.pos.z }));
   await page.keyboard.up('ArrowUp'); await page.screenshot({ path: `${out}_pause.png` });
+  // (Escape again resumes; with a panel open it only closes the panel)
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300); const escResumes = await page.evaluate(() => !document.body.classList.contains('m'));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200); await page.click('#optBtn'); await page.waitForTimeout(200); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  const escPanel = await page.evaluate(() => ({ menu: document.body.classList.contains('m'), panel: !!document.querySelector('.panel.on') }));
   await page.click('#go'); await page.keyboard.down('ArrowUp'); await page.waitForTimeout(800); const p2 = await page.evaluate(() => ({ x: DV.P.pos.x, z: DV.P.pos.z })); await page.keyboard.up('ArrowUp');
-  R.pause = { menuOpen: p0.menu, movedWhilePaused: +Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(2), movedAfterResume: +Math.hypot(p2.x - p1.x, p2.z - p1.z).toFixed(1) };
+  R.pause = { escResumes, escWithPanel: escPanel, menuOpen: p0.menu, movedWhilePaused: +Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(2), movedAfterResume: +Math.hypot(p2.x - p1.x, p2.z - p1.z).toFixed(1) };
   // 4. the camera: V and the arrows, then a tap on V; the eye button dragged, then tapped
   const cam = () => page.evaluate(() => ({ yaw: +DV.P.cam.fx.yaw.toFixed(2), pitch: +DV.P.cam.fx.pitch.toFixed(2), duckYaw: +DV.P.yaw.toFixed(3), on: document.getElementById('look').classList.contains('on') }));
   const c0 = await cam();
@@ -63,7 +67,7 @@ if (part === 'all' || part === 'boat') {
       if (o.got || s > 160 || performance.now() - t0 > 12000) res({ got: o.got, top: +top.toFixed(1), topAt: Math.round(at), kmhAtTop: Math.round(v * 3.6), dmin: +dmin.toFixed(1), side: +side.toFixed(1), pts }); else requestAnimationFrame(f);
     })();
   }), [f.ramp, hopAt]);
-  await toward(300); await page.waitForTimeout(400);
+  await toward(150); await page.waitForTimeout(400);
   await page.keyboard.down('ArrowUp'); const slow = await arc(null, -1.5); await page.keyboard.up('ArrowUp'); R.freedomSlowHop = slow;
   const gotSlow = slow.got; await page.waitForTimeout(600);
   await toward(300); await page.waitForTimeout(400);
@@ -75,7 +79,7 @@ if (part === 'all' || part === 'boat') {
 
 if (part === 'all' || part === 'air') {
   const page = await open('start=jet');
-  const f = await page.evaluate(() => { const o = DV.gems.by('freedom'); return { x: o.pos.x, z: o.pos.z }; });
+  const f = await page.evaluate(() => { const o = DV.gems.by('freedom'), r = DV.ramps.near(o.pos.x, o.pos.z); return { x: r.x - r.dx * 200 - 400, z: r.z - r.dz * 200 - 400, depth: +DV.terrain(r.x - r.dx * 200, r.z - r.dz * 200).toFixed(1) }; }); R.seaDepth = f.depth;
   // 7. the boat chosen in the air falls to the sea
   await page.evaluate((f) => { const P = DV.P; DV.player.place(f.x + 400, f.z + 400, 300); DV.player.setMode('fly'); P.vel.set(30, 0, 0); P.pitch = 0; P.hover = false; }, f);
   await page.waitForTimeout(500); await page.keyboard.press('Digit3'); await page.waitForTimeout(250);

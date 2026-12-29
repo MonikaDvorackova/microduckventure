@@ -1,0 +1,17 @@
+import { chromium } from './pw_silent.mjs';
+const url = process.argv[2];
+const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const errs = [];
+page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
+page.on('pageerror', (e) => errs.push('pageerror ' + e.message.slice(0, 300)));
+const t0 = Date.now();
+await page.goto(url);
+await page.waitForFunction(() => window.DV && document.body.classList.contains('m'), null, { timeout: 60000 });
+const ready = Date.now() - t0;
+await page.click('#go');
+await page.evaluate(() => { DV.pilot = true; });
+await page.waitForTimeout(9000);
+const st = await page.evaluate(() => ({ goal: DV.quest.state.goal && DV.quest.state.goal.id, mode: DV.P.mode, perf: DV.perfGet(), saved: (() => { try { return Object.keys(localStorage).filter((k) => k.startsWith('duckventure')); } catch (e) { return 'no storage: ' + e.message; } })(), scripts: document.scripts.length }));
+console.log(JSON.stringify({ url, readyMs: ready, ...st, errs }));
+await browser.close();
