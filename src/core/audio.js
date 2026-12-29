@@ -57,7 +57,8 @@ function buildGraph(ac, ambience) {
   // is a straight line up to 0.5, then bends and never passes 0.7 (-3.1 dBFS).
   const curve = new Float32Array(4097);
   for (let i = 0; i < 4097; i++) { const x = i / 2048 - 1, a = abs(x); curve[i] = a < 0.5 ? x : Math.sign(x) * (0.5 + 0.2 * Math.tanh((a - 0.5) / 0.2)); }
-  const master = N(WaveShaperNode, { curve }, ac.destination);
+  const sink = typeof navigator !== 'undefined' && navigator.webdriver ? G(0, ac.destination) : ac.destination;
+  const master = N(WaveShaperNode, { curve }, sink);
   const lim = N(DynamicsCompressorNode, { threshold: -6, knee: 6, ratio: 20, attack: 0.003, release: 0.3 }, master);
   const out = G(0, lim), wet = N(ConvolverNode, { buffer: ir }, out);
   const amb = G(ambience, out), ambWet = G(ambience, wet);

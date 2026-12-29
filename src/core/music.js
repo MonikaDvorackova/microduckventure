@@ -189,3 +189,120 @@ export function createMusic(ac, { out, wet, noise }) {
   };
   return { update, duck, jingle, get jingling() { return ac.currentTime < jingleEnd; }, get id() { return cur ? cur.id : null; }, get name() { return cur ? cur.th.name : null; } };
 }
+
+export const LEAVE_EARTH = {
+  a: {
+    name: 'Music box, the second line an octave up', bpm: 126, hold: 0.5, echo: 0.16, echoBeats: 0.75, wet: 0.55, vol: 0.59,
+    parts: [
+      { sound: 'box', vol: 0.16, pan: -0.1, notes: 'C5:4 C5:4 C5:4 C5:2 D5:2 E5:4 C5:4 F6:2 E6:2 F6:4 E6:4 D6:4 C6:8' },
+      { sound: 'box', vol: 0.065, pan: 0.25, roll: 0.012, notes: 'C4:4 E4+G4:4 E4+G4:4 C4:4 E4+G4:4 E4+G4:4 F4:4 A4+C5:4 A4+C5:4 G4+B4:4 C5:1 E5:1 G5:1 C6:1 E6:4' },
+    ],
+  },
+  b: {
+    name: 'Soft flute, the second line a step higher, a long swelling last note', bpm: 120, hold: 1.3, echo: 0.22, echoBeats: 0.75, wet: 0.6, vol: 0.55,
+    parts: [
+      { sound: 'soft', vol: 0.1, pan: -0.1, swell: 1.8, notes: 'C5:4 C5:4 C5:4 C5:2 D5:2 E5:4 C5:4 G5:2 F#5:2 G5:4 F#5:4 E5:4 D5:8' },
+      { sound: 'tri', vol: 0.1, pan: 0, swell: 1.3, notes: 'C3:12 E3:12 G3:12 A3:4 D4:8' },
+      { sound: 'pad', vol: 0.028, pan: 0.2, swell: 2, notes: 'E4+G4:12 E4+G4:12 G4+B4:12 A4+C#5:4 F#4+A4:8' },
+    ],
+  },
+  c: {
+    name: '8-bit, a climbing arpeggio under it and a sparkling run up at the end', bpm: 132, hold: 0.3, echo: 0.14, echoBeats: 0.75, wet: 0.4, vol: 1.07,
+    parts: [
+      { sound: 'pulse', vol: 0.07, pan: -0.1, notes: 'C5:4 C5:4 C5:4 C5:2 D5:2 E5:4 C5:4 F5:2 E5:2 F5:4 E5:4 D5:4 C5:8' },
+      { sound: 'pluck', vol: 0.035, pan: 0.3, notes: 'C4:2 E4:2 G4:2 C5:2 E5:2 G5:2 E4:2 G4:2 C5:2 E5:2 G5:2 C6:2 F4:2 A4:2 C5:2 F5:2 A5:2 C6:2 G4:2 B4:2 -:8' },
+      { sound: 'box', vol: 0.06, pan: 0.2, notes: '-:40 C5:1 E5:1 G5:1 C6:1 E6:1 G6:1 C7:2' },
+      { sound: 'tri', vol: 0.1, pan: 0, notes: 'C3:4 G3:4 C4:4 C3:4 G3:4 C4:4 F3:4 C4:4 F4:4 G3:4 C4:8' },
+    ],
+  },
+  d: {
+    name: 'Slow and dreamy, a swelling choir, the last note leaps up an octave', bpm: 112, hold: 0.9, echo: 0.28, echoBeats: 1, wet: 0.8, vol: 0.48,
+    parts: [
+      { sound: 'soft', vol: 0.1, pan: -0.1, swell: 1.6, notes: 'C5:4 C5:4 C5:4 C5:2 D5:2 E5:4 C5:4 F5:2 E5:2 F5:4 E5:4 G5:4 C6:8' },
+      { sound: 'pad', vol: 0.026, pan: 0.15, grow: 2.2, open: 2.5, swell: 1.4, notes: 'C4+E4+G4:12 C4+E4+G4:12 C4+F4+A4:12 B3+D4+G4:4 C4+E4+G4+C5:8' },
+      { sound: 'tri', vol: 0.085, pan: 0, notes: 'C3:12 C3:12 F3:12 G3:4 C3:8' },
+    ],
+  },
+  e: {
+    name: 'Speeding up like a take-off, the second line a fourth higher, a soft whoosh up', bpm: 92, bpm2: 176, hold: 0.7, echo: 0.12, echoBeats: 0.5, wet: 0.5, vol: 1.08,
+    parts: [
+      { sound: 'pulse', vol: 0.065, pan: -0.1, notes: 'C5:4 C5:4 C5:4 C5:2 D5:2 E5:4 C5:4 A#5:2 A5:2 A#5:4 A5:4 G5:4 F5:8' },
+      { sound: 'box', vol: 0.035, pan: 0.2, roll: 0.05, notes: 'C6:4 C6:4 C6:4 C6:2 D6:2 E6:4 C6:4 A#6:2 A6:2 A#6:4 A6:4 G6:4 F5+A5+C6+F6:8' },
+      { sound: 'tri', vol: 0.1, pan: 0, notes: 'C3:2 C3:2 C3:2 C3:2 C3:2 C3:2 C3:2 C3:2 C3:2 C3:2 C3:2 C3:2 A#2:2 A#2:2 A#2:2 A#2:2 A#2:2 A#2:2 C3:2 C3:2 F3:8' },
+      { sound: 'air', vol: 0.02, pan: 0, swell: 3, notes: '-:24 x:24' },
+    ],
+  },
+};
+const JINGLE = 1;    // all the jingles; each variant's vol puts it at -24 LUFS in tools/jingle_render.mjs, 2.7 dB over the sky theme there
+// decay: struck, then dies away with this time constant and is cut after `ring` s. Otherwise held: up in att, down
+// towards sus with tau, gone in rel at the end of the note (gate: share of the note it lasts).
+const SOUNDS = {
+  box: { wave: 'box', att: 0.003, decay: 0.4, ring: 1.6, lp: 6000, ting: 0.16 },              // a music box tine
+  pluck: { wave: 'pulse', att: 0.004, decay: 0.1, ring: 0.45, lp: 1800 },                      // a short chip note
+  soft: { wave: 'soft', att: 0.03, sus: 0.7, tau: 0.35, rel: 0.12, lp: 2600, vib: 5, gate: 0.94 }, // the water theme's flute
+  pulse: { wave: 'pulse', att: 0.008, sus: 0.5, tau: 0.14, rel: 0.05, lp: 2400, vib: 4, gate: 0.88 }, // the sky theme's chip lead
+  tri: { wave: 'triangle', att: 0.012, sus: 0.75, tau: 0.3, rel: 0.1, lp: 900, gate: 0.94 },    // the bass
+  pad: { wave: 'soft', att: 0.45, sus: 1, tau: 1, rel: 0.7, lp: 1200, det: 7, gate: 1 },        // two soft voices a little apart
+  air: { att: 0.4, sus: 1, tau: 1, rel: 0.9, lp: 8000, from: 450, to: 5000, gate: 1 },           // noise through a band that climbs
+};
+const jwaves = new WeakMap(); // per context: the waves and a second of noise
+const jgear = (ac) => {
+  let w = jwaves.get(ac); if (w) return w;
+  const pulse = (duty) => { const imag = new Float32Array(25), real = new Float32Array(25); for (let i = 1; i < 25; i++) real[i] = 2 / (i * Math.PI) * Math.sin(i * Math.PI * duty); return new PeriodicWave(ac, { real, imag }); };
+  const noise = new AudioBuffer({ length: ac.sampleRate, sampleRate: ac.sampleRate }), d = noise.getChannelData(0);
+  for (let i = 0, s = 0x2F6E2B1; i < d.length; i++) { s = (Math.imul(s, 1664525) + 1013904223) | 0; d[i] = (s >>> 0) / 2147483648 - 1; }
+  w = { pulse: pulse(0.25), soft: new PeriodicWave(ac, { real: [0, 0, 0, 0, 0, 0], imag: [0, 1, 0.18, 0.16, 0.03, 0.05] }), box: new PeriodicWave(ac, { real: [0, 0, 0, 0], imag: [0, 1, 0.1, 0.05] }), noise };
+  jwaves.set(ac, w); return w;
+};
+const jparse = (text) => { const ev = []; let s = 0; for (const w of text.trim().split(/\s+/)) { const [n, d] = w.split(':'); if (n !== '-') ev.push({ s, len: +d, ms: n === 'x' ? [null] : n.split('+').map(midi) }); s += +d; } return { ev, len: s }; };
+
+// playJingle(ac, { out, wet }, id, at): plays variant `id` of LEAVE_EARTH once from `at`, on nodes of its own that let
+// go of themselves when it is over. Returns { at, sung, end }: its start, the end of its last note, the end of its echo.
+export function playJingle(ac, { out, wet }, id = 'a', at = ac.currentTime + 0.03) {
+  const v = LEAVE_EARTH[id]; if (!v) throw new Error('music: no jingle ' + id);
+  const W = jgear(ac), N = (C, o, ...to) => { const n = new C(ac, o); for (const d of to) n.connect(d); return n; }, G = (gain, ...to) => N(GainNode, { gain }, ...to);
+  const parts = v.parts.map((p) => ({ p, ...jparse(p.notes) })), S = parts[0].len;
+  for (const x of parts) if (x.len !== S) throw new Error(`music: jingle ${id}, a part has ${x.len} steps for ${S}`);
+  const d0 = 15 / v.bpm, d1 = 15 / (v.bpm2 || v.bpm), time = (s) => at + d0 * s + (d1 - d0) * s * s / (2 * S); // a step's length goes from d0 to d1
+  const master = G(JINGLE * v.vol, out), mix = G(1, master), tap = N(DelayNode, { maxDelayTime: 1, delayTime: Math.min(0.99, v.echoBeats * 4 * d0) }, G(v.echo, N(StereoPannerNode, { pan: 0.4 }, master)));
+  mix.connect(tap); const send = wet ? G(v.wet, wet) : null; if (send) master.connect(send);
+  const live = []; let sung = at, stop = at;
+  for (const { p, ev } of parts) {
+    const k = SOUNDS[p.sound], f = N(BiquadFilterNode, { type: 'lowpass', frequency: k.lp, Q: 0.5 }, N(StereoPannerNode, { pan: p.pan || 0 }, mix));
+    const lfo = k.vib ? N(OscillatorNode, { frequency: 5.2 }) : null, depth = lfo ? G(k.vib) : null; if (lfo) { lfo.connect(depth); live.push(lfo); }
+    if (p.open) { f.frequency.setValueAtTime(k.lp, at); f.frequency.exponentialRampToValueAtTime(k.lp * p.open, time(S)); }
+    ev.forEach((e, i) => {
+      const last = i === ev.length - 1, t0 = time(e.s), t1 = time(e.s + e.len) + (e.s + e.len >= S ? v.hold : 0);
+      const vol = p.vol * (p.grow ? 1 + (p.grow - 1) * e.s / S : 1) / Math.sqrt(e.ms.length), sw = last && p.swell ? p.swell : 1;
+      e.ms.forEach((m, j) => {
+        const t = t0 + j * (p.roll || 0), g = G(0, f), q = g.gain, src = [];
+        if (m === null) { // a breath of noise through a band that climbs
+          const b = N(BiquadFilterNode, { type: 'bandpass', frequency: k.from, Q: 1.1 }, g); src.push(N(AudioBufferSourceNode, { buffer: W.noise, loop: true }, b));
+          b.frequency.setValueAtTime(k.from, t); b.frequency.exponentialRampToValueAtTime(k.to, t1);
+        } else {
+          const hz0 = 440 * Math.pow(2, (m - 69) / 12), osc = (det) => { const o = N(OscillatorNode, { frequency: hz0, detune: det }, g); if (k.wave === 'triangle') o.type = 'triangle'; else o.setPeriodicWave(W[k.wave]); if (depth) depth.connect(o.detune); src.push(o); };
+          if (k.det) { osc(-k.det); osc(k.det); } else osc(0);
+          if (k.ting) { const h = G(0, f), o = N(OscillatorNode, { frequency: hz0 * 4 }, h); h.gain.setValueAtTime(0, t); h.gain.linearRampToValueAtTime(vol * k.ting, t + 0.002); h.gain.setTargetAtTime(0, t + 0.002, 0.05); o.start(t); o.stop(t + 0.4); o.onended = () => h.disconnect(); }
+        }
+        let end;
+        if (k.decay) { // struck: the notes that end the jingle ring twice as long
+          const tail = t1 >= time(S) ? 2 : 1; end = t + k.ring * tail;
+          q.setValueAtTime(0, t); q.linearRampToValueAtTime(vol, t + k.att); q.setTargetAtTime(0, t + k.att, k.decay * tail); q.setValueAtTime(vol * Math.exp(-(end - 0.02 - t - k.att) / (k.decay * tail)), end - 0.02); q.linearRampToValueAtTime(0, end);
+        } else { // held, as the themes' notes; a swell grows to the end of the note
+          end = Math.max(t0 + (t1 - t0) * k.gate, t + k.att + k.rel + 0.02); const off = end - k.rel, top = vol * sw;
+          q.setValueAtTime(0, t); q.linearRampToValueAtTime(vol, t + k.att);
+          if (sw > 1) q.linearRampToValueAtTime(top, off); else { q.setTargetAtTime(vol * k.sus, t + k.att, k.tau); q.setValueAtTime(vol * (k.sus + (1 - k.sus) * Math.exp(-(off - t - k.att) / k.tau)), off); }
+          q.linearRampToValueAtTime(0, end);
+          if (sw > 1 && j === 0) { if (!p.open) f.frequency.setValueAtTime(k.lp, t); f.frequency.exponentialRampToValueAtTime(k.lp * (p.open || 1) * 2.5, off); if (depth) { depth.gain.setValueAtTime(k.vib, t); depth.gain.linearRampToValueAtTime(k.vib * 2.5, off); } }
+        }
+        for (const o of src) { o.start(t); o.stop(end + 0.01); }
+        src[0].onended = () => g.disconnect();
+        sung = Math.max(sung, Math.min(end, t1)); stop = Math.max(stop, end);
+      });
+    });
+  }
+  const done = stop + 1.2, keep = N(ConstantSourceNode, { offset: 0 }, mix); // lets go of the whole jingle once its echo is over
+  keep.onended = () => { for (const n of [master, mix, tap, send]) if (n) n.disconnect(); };
+  keep.start(at); keep.stop(done); for (const o of live) { o.start(at); o.stop(stop + 0.05); }
+  return { at, sung, end: done };
+}

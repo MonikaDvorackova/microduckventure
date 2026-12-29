@@ -91,6 +91,8 @@ export class RoomSound {
       if (this.audio && this.audio.context) return null;                   // the game has not opened its sound yet
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
       ac = this.own = new AC(); dest = ac.destination;
+      // (a test robot's browser plays nothing: see core/audio.js)
+      if (navigator.webdriver) { const z = ac.createGain(); z.gain.value = 0; z.connect(ac.destination); dest = z; }
     }
     this.ac = ac; this.v = buildVoices(ac, dest || ac.destination); this.v.master.gain.value = this.on ? 1 : 0;
     return this.v;
