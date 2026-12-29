@@ -45,7 +45,7 @@ void main() {
 }`;
 // the beam: a tall column of the gem's colour; uZone: from how far it shows
 const F_BEAM = /* glsl */`
-precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn; uniform float uH; uniform float uZone; uniform float uAxis; uniform float uSolid; uniform vec3 uFar; uniform float uLong;
+precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn; uniform float uH; uniform float uZone; uniform float uAxis; uniform float uSolid; uniform vec3 uFar; uniform float uLong; uniform float uBw;
 layout(location = 0) out highp vec4 fragColor;
 void main() {
   float h = clamp(vP.y, 0., 1.), a = atan(vP.z, vP.x); // (the column is 1 high, stretched to uH metres)
@@ -62,10 +62,10 @@ void main() {
     fade = (1. - h * h) * smoothstep(0., 5. / uH, h) * (1. + 1.2 * exp(-d * .02));
     streak = mix(streak, c * c * smoothstep(.015, .08, length(v.xz) / d), uSolid);
   }
-  // a plain beam fades out over the last 30 m before the eye: seen from beside it (a gem at the bottom of the pit, the
-  // camera above), its near part was a hard white wedge across a third of the screen; the crystal and its halo carry
-  // the last metres
-  if (uLong < .5) fade *= smoothstep(2., 30., d);
+  // a plain beam fades where it would look wide: its radius here (1 at the foot to 3.2 at the top, times uBw) against
+  // its distance. Seen from beside its top while swimming down to the pit's gem, the column 16 m away was a hard
+  // white wedge across a third of the screen; a beam seen as a line, from near or far, keeps all of its light
+  if (uLong < .5) fade *= smoothstep(.07, .02, (1. + 2.2 * h) * uBw / max(d, 1.));
   float I = streak * fade * uOn * uAxis;
   fragColor = vec4(mix(mix(uCol, vec3(1.), .25) * 4.2, uFar * 3.4, uSolid) * I, uSolid * clamp(I * 2.2, 0., .92));
 }`;
@@ -86,7 +86,7 @@ export function createGems({ scene, on = {} }) {
   const group = new THREE.Group(); scene.add(group);
   const items = GEMS.map((def) => {
     const g = new THREE.Group(); g.visible = false; group.add(g);
-    const u = { uTime: G.uTime, uCam: G.uCam, uCol: { value: new THREE.Vector3(...def.color) }, uOn: { value: 0 }, uH: { value: 160 }, uZone: { value: 1500 }, uAxis: { value: 1 }, uSolid: { value: 0 }, uLong: { value: 0 }, uGlow: { value: 0 }, uFar: { value: new THREE.Vector3(...(def.farCol || def.color)) } };
+    const u = { uTime: G.uTime, uCam: G.uCam, uCol: { value: new THREE.Vector3(...def.color) }, uOn: { value: 0 }, uH: { value: 160 }, uZone: { value: 1500 }, uAxis: { value: 1 }, uSolid: { value: 0 }, uLong: { value: 0 }, uBw: { value: 1 }, uGlow: { value: 0 }, uFar: { value: new THREE.Vector3(...(def.farCol || def.color)) } };
     const mat = (frag, extra, vert = V) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vert, fragmentShader: frag, uniforms: u, ...extra });
     const crystal = new THREE.Mesh(geo, mat(F_GEM, { transparent: true })); // (in the see-through pass, after the storm's puffs: it shows inside its cloud)
     const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat(F_HALO, def.id === 'distance' ? { ...addBlend, blendDst: THREE.OneMinusSrcAlphaFactor } : addBlend));
@@ -174,7 +174,7 @@ export function createGems({ scene, on = {} }) {
       if (upv) o.beam.quaternion.setFromUnitVectors(AY, upv); else o.beam.quaternion.identity();
       o.beam.visible = up && o.beamH !== 0;
       if (o.beam.visible) {
-        const w = o.far ? 1 : min(max(1, dc / 170), 12); o.beam.scale.set(w, o.beamH, w);
+        const w = o.far ? 1 : min(max(1, dc / 170), 12); o.beam.scale.set(w, o.beamH, w); o.u.uBw.value = w;
         // how far the eye is from the column's axis
         tmp.copy(camera.position).sub(o.pos); const along = upv ? tmp.dot(upv) : tmp.y, side = Math.sqrt(max(0, tmp.lengthSq() - along * along));
         o.u.uAxis.value = 0.06 + 0.94 * min(1, max(0, (side - 3.5 * w) / (22 * w)));
