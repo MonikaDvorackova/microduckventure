@@ -411,5 +411,17 @@ export function createGL(canvas, Q) {
   function toScreen() { renderer.setRenderTarget(null); }
 
   resize();
-  return { renderer, gl, st, fx, resize, adapt, place, quality, frame, toScreen, pass, mat, rt, v3 };
+  function warmSamples(scene, camera) {
+    if (look) return; // (a level chosen under Options keeps its MSAA)
+    const near = new Set();
+    for (let i = max(0, st.rung - 2); i <= min(RUNGS.length - 1, st.rung + 2); i++) near.add(min(Q.AA, RUNGS[i].aa));
+    for (const aa of near) {
+      if (aa === st.aa) continue;
+      const d = new THREE.DepthTexture(64, 64); d.type = THREE.UnsignedIntType; d.minFilter = d.magFilter = THREE.NearestFilter;
+      const t = rt(64, 64, { depthBuffer: true, depthTexture: d, samples: aa });
+      renderer.setRenderTarget(t); renderer.setClearColor(0x000000, 1); renderer.clear(true, true, false); renderer.render(scene, camera);
+      renderer.setRenderTarget(null); dropTargets([t]);
+    }
+  }
+  return { renderer, gl, st, fx, resize, adapt, place, quality, frame, warmSamples, toScreen, pass, mat, rt, v3 };
 }

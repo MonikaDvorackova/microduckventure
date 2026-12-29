@@ -1267,7 +1267,7 @@ async function boot() {
       const g = o.geometry; if (g && g.isInstancedBufferGeometry && g.instanceCount === 0) { zero.push([g, 'instanceCount']); g.instanceCount = 1; }
       if (g && g.drawRange && g.drawRange.count === 0) { zero.push([g.drawRange, 'count']); g.drawRange.count = Infinity; }
       if (o.isInstancedMesh && o.count === 0) { zero.push([o, 'count']); o.count = 1; } });
-    try { gl.frame(scene, camera); } catch (e) { console.warn('prewarm', e); }
+    try { gl.frame(scene, camera); gl.warmSamples(scene, camera); } catch (e) { console.warn('prewarm', e); }
     for (const o of hid) o.visible = false; for (const o of cull) o.frustumCulled = true; for (const [t, k] of zero) t[k] = 0;
   }
   frame(performance.now()); requestAnimationFrame(loop);
