@@ -78,7 +78,7 @@ uniform float uAlt;     // the camera's height above the ball, metres (below 0: 
 uniform vec3 uPh, uPl;  // the camera from the ball's centre, in the universe's axes: a multiple of 64 m, and the rest
 uniform float uShineK;  // how much of the Earth's light reaches this world
 uniform vec4 uTint;     // rgb = the ground's colour, w = how much the second colour shows in wide patches
-uniform vec4 uTint2;    // rgb = the second colour
+uniform vec4 uTint2;    // rgb = the second colour, w = snow (0 or 1): softer light, sparkles close by
 uniform vec4 uCap;      // rgb = the polar caps, w = the latitude they start at (2 = none)
 uniform vec4 uGlow;     // rgb, strength: cracks and the floor of hollows shine by themselves
 uniform vec4 uAir;      // rgb, strength: a thin shell of air
@@ -271,7 +271,21 @@ void main() {
     }
     float dn = max(.5 - .5 * N.y, 0.);     // (never a hair under 0: its square root is taken) the Earth is always straight down, in the universe's axes
     vec3 E = SUNC * 2.4;
-    col = alb * (E * max(dot(N, sunU), 0.) * sh + SHINE * (1.5 * uShineK * uShineK * dn * sqrt(dn)) + vec3(.016, .019, .028) + NIGHT * (1. - uShineK * uShineK) + uGlow.rgb * (uGlow.w * .05) + lit) * under;
+    float ndl = max(dot(N, sunU), 0.), snowN = 1.;
+    if (uTint2.w > 0.) {
+      // (and a little less of the sun: at noon the ground was far past white, and its glare veiled the duck)
+      ndl = mix(ndl, .55 * sat((dot(N, sunU) + .55) / 1.55), uTint2.w); snowN = 1. + 3. * uTint2.w * (1. - ss(-.1, .35, dot(n0, sunU)));
+      if (t < 90.) {
+        // cells of 14 cm; 1 in 4 holds a grain, a round glint a pixel or two wide, lit for 1 way of looking in 5
+        vec3 ps = (uFine + rdu * t) * 7., ci = mod(floor(ps), 1024.);
+        float hs = fract(sin(dot(ci, vec3(12.9898, 78.233, 37.719))) * 43758.5453), h2 = fract(hs * 57.31), h3 = fract(hs * 113.7);
+        float tw = fract(hs * 91.7 + dot(rdu, vec3(5.1, 7.3, 6.7)));
+        float rad = max(.07, t * pix * 9.), df = length(fract(ps) - .5 - (vec3(h2, h3, fract(h2 * 31.1)) - .5) * .5);
+        float glint = uTint2.w * step(.75, hs) * ss(.76, .86, tw) * ss(rad, rad * .4, df) * (1. - ss(30., 90., t));
+        em += (E * (1.3 * sh * ss(0., .15, ndl)) + vec3(.55, .75, 1.) * .9) * glint;
+      }
+    }
+    col = alb * (E * ndl * sh + SHINE * (1.5 * uShineK * uShineK * dn * sqrt(dn)) + vec3(.016, .019, .028) + NIGHT * ((1. - uShineK * uShineK) * snowN) + uGlow.rgb * (uGlow.w * .05) + lit) * under;
     col += E * gloss * sh * pow(max(dot(N, normalize(sunU - rdu)), 0.), 48.) + em;
     col += uAir.rgb * (uAir.w * .8 * pow(sat(1. - dot(n, -rdu)), 3.) * ss(-.2, .5, dot(n0, sunU)));
     if (uLamp.w > 0.) {   // a pool of light on the ground ahead of a vehicle
@@ -445,7 +459,7 @@ export function createBodies({ Q }, U, L) {
     const m = add(hull, worldMaterial({ vert: VERT, frag: F_WORLD, side: THREE.BackSide, ...over, uniforms: { ...U,
       uBody: seen(wd.c, wd.r, { uAlt, uPh, uPl }), uAlt, uPh, uPl, uAxes: { value: new THREE.Matrix3().multiplyScalar(wd.r * (k.air ? 1.62 : 1.27)) },
       uShineK: { value: RE / (RE + Math.max(wd.c.y, 0)) },
-      uTint: { value: v4(k.tint, 0) }, uTint2: { value: v4(k.tint2, 0) }, uCap: { value: v4(k.cap || [0, 0, 0, 2], 2) }, uGlow: { value: v4(k.glow, 0) },
+      uTint: { value: v4(k.tint, 0) }, uTint2: { value: v4((k.tint2 || [0, 0, 0]).slice(0, 3).concat(k.snow || 0), 0) }, uCap: { value: v4(k.cap || [0, 0, 0, 2], 2) }, uGlow: { value: v4(k.glow, 0) },
       uAir: { value: v4(k.air, 0) }, uLook: { value: v4(k.bands || [0, 0, 0, 1], 1) }, uFloor: { value: v4(k.floor || [0.75, 0.75, 0.75], 0) },
       uMeadow: { value: new THREE.Vector4(k.meadow ? k.meadow[0] : 0, k.meadow ? k.meadow[1] : 0, Lt.volc ? lakeRadius(Lt.volc) : 1, 0) },
       uCrA: { value: new THREE.Vector4(...Lt.A) }, uCrB: { value: new THREE.Vector4(...Lt.B) }, uCrQ: { value: new THREE.Vector4(...Lt.Q) }, uSeed: { value: Lt.seed }, ...volcU(Lt.volc, wd.r) } }), -21);

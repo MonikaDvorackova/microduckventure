@@ -297,7 +297,7 @@ export function createSpout({ scene, P, home }) {
       if (dd < r + 4) { const k = sstep01(1 - dd / (r + 4)); P.vel.y += 160 * k * dt; P.yaw += 2.6 * k * dt; P.cam.shake = max(P.cam.shake, 0.6 * k); if (!st.gust) { st.gust = true; api.on.gust?.(); } }
       else if (dd > r + 30) st.gust = false;
     }
-    if (st.mode === 'free' && d < 700 && P.mode !== 'walk' && P.mode !== 'drive') { if (!st.saidNear) { st.saidNear = true; api.on.near?.(P.mode === 'boat'); } }
+    if (st.mode === 'free' && d < 700 && P.pos.y < 1500 && P.mode !== 'walk' && P.mode !== 'drive') { if (!st.saidNear) { st.saidNear = true; api.on.near?.(P.mode === 'boat'); } }
     else if (d > 1400) st.saidNear = false;
     // the camera steps back while it rides (the whole column in view), and comes back after the splash
     if (st.mode === 'free') st.camK = max(0, st.camK - dt * 0.7);

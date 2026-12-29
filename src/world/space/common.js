@@ -28,7 +28,8 @@ export function layout() {
   const moon2 = { c: at(-70, 210, -150), r: 7 * KM };
   const giant = { c: at(520, 640, 2450), r: 300 * KM, n: new THREE.Vector3(0.36, 0.86, -0.36).normalize(), r0: 1.32, r1: 2.25 };
   // ---- the worlds the duck can land on. Near ones for the jetpack (up to 216 km/s), far ones for the reactor.
-  // look: tint (rgb, how much of the second colour shows in wide patches), tint2 (rgb), cap (rgb, the latitude
+  // look: tint (rgb, how much of the second colour shows in wide patches), tint2 (rgb), snow (1: the ground is
+  // snow: pale under the stars on its night side, light wraps round its bumps, it sparkles close by), cap (rgb, the latitude
   // the polar caps start at: 2 = none), glow (rgb, strength: cracks and the floor of hollows shine by themselves),
   // air (rgb, strength: a thin shell of air glowing at the edge), bands (strength, how many, gloss, painted
   // craters), floor (what the floor of a hollow does to the ground's colour), rocks (how many cells of 256 hold a
@@ -47,7 +48,7 @@ export function layout() {
       { tint: [0.86, 0.64, 0.15, 0.35], tint2: [0.84, 0.62, 0.3], bands: [0, 0, 0.12, 0.45], floor: [0.6, 0.42, 0.22] }, { seed: 4, dens1: 235, dens2: 215, q0: 0.45, q1: 0.7, q2: 0.4, q3: 0.65 }),
     // a ball of ice that goes round the ringed giant
     W('snow', 'Snowball', giant.c.clone().addScaledVector(gu, 1050 * KM).addScaledVector(giant.n, 120 * KM), 40 * KM, 0.35,
-      { tint: [0.46, 0.56, 0.70, 0.7], tint2: [0.60, 0.80, 1.0], cap: [0.60, 0.66, 0.75, 0.45], air: [0.45, 0.75, 1, 0.5], bands: [0, 0, 0.6, 0.35], floor: [0.62, 0.8, 1], stone: [1, 0.35] }, { seed: 5, dens1: 70, dens2: 60, q0: 0.1, q1: 0.18, q2: 0.1, q3: 0.16 }),
+      { tint: [0.46, 0.56, 0.70, 0.7], tint2: [0.60, 0.80, 1.0], snow: 1, cap: [0.60, 0.66, 0.75, 0.45], air: [0.45, 0.75, 1, 0.5], bands: [0, 0, 0.6, 0.35], floor: [0.62, 0.8, 1], stone: [1, 0.35] }, { seed: 5, dens1: 70, dens2: 60, q0: 0.1, q1: 0.18, q2: 0.1, q3: 0.16 }),
     // far out: black rock with fire in its cracks, and a striped sweet with mint at its poles
     W('ember', 'Ember', at(-9000, 14000, -6000), 150 * KM, 0.5,
       { tint: [0.17, 0.13, 0.12, 0.8], tint2: [0.5, 0.4, 0.38], glow: [1, 0.28, 0.035, 1], air: [1, 0.35, 0.1, 0.25], bands: [0, 0, 0.1, 0.7], floor: [0.5, 0.36, 0.34] }, { seed: 6, dens1: 170, dens2: 150 }),

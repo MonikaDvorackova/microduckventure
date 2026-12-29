@@ -144,6 +144,7 @@ async function boot() {
   };
   // a name's box (the arrow at px, py; the words to its right, or to its left with .l) against the HUD: the box it
   // meets, or null
+  const labelBox = (px, py, n, left) => [left ? px - 16 - n * 6.6 : px - 9, py - 10, left ? px + 9 : px + 16 + n * 6.6, py + 9];
   const onHud = (px, py, n, left) => { const x0 = left ? px - 16 - n * 6.6 : px - 9, x1 = left ? px + 9 : px + 16 + n * 6.6;
     for (const b of hudRects()) if (x1 > b[0] && x0 < b[2] && py + 9 > b[1] && py - 10 < b[3]) return b; return null; };
   const placeEl = (p) => { let e = placeEls.get(p.id); if (!e) { e = document.createElement('div'); e.className = 'pl'; e.innerHTML = '<i></i><span></span>'; $('hud').appendChild(e); placeEls.set(p.id, e); } return e; };
@@ -967,44 +968,43 @@ async function boot() {
     if (space.places) {
       const showPl = !menu && (env.alt > 9000 || away);
       const gid = space.guide && space.guide.id, lab = [];
-      if (goalAim.has && arrow.style.opacity !== '0') lab.push([goalAim.x, goalAim.y - 30], [goalAim.x, goalAim.y], [goalAim.x, goalAim.y + 30]);
-      const hit = (px, py) => lab.find((q) => Math.abs(q[0] - px) < 150 && Math.abs(q[1] - py) < 18), near = (px, py) => !!hit(px, py);
+      if (goalAim.has && arrow.style.opacity !== '0') lab.push({ b: [goalAim.x - 90, goalAim.y - 48, goalAim.x + 90, goalAim.y + 48], e: null, txt: '', n: 0 });
+      const hit = (b) => lab.find((q) => b[2] > q.b[0] - 6 && b[0] < q.b[2] + 6 && b[3] > q.b[1] - 4 && b[1] < q.b[3] + 4);
+      const hide = (e) => { if (e.on) { e.style.opacity = 0; e.on = false; } };
       for (let pass = 0; pass < 2; pass++) for (const p of space.places) {
         if ((p.id === gid) !== (pass === 0)) continue;
         const e = placeEl(p), nw = !p.found; // nw: not visited yet
-        if (!showPl || (away && space.world.id === p.id) || (p.id === 'home' && qs.goal && qs.goal.id === 'home')) { if (e.on) { e.style.opacity = 0; e.on = false; } continue; }
+        if (!showPl || (away && space.world.id === p.id) || (p.id === 'home' && qs.goal && qs.goal.id === 'home')) { hide(e); continue; }
         const behind = aim(p.pos, e), nx = aimX, ny = aimY;
         const on = !behind && Math.abs(nx) < 0.86 && Math.abs(ny) < 0.8, m = max(Math.abs(nx) / 0.86, Math.abs(ny) / 0.7, 1e-3), ex = on ? nx : nx / m, ey = on ? ny : ny / m;
         const px = (ex * 0.5 + 0.5) * innerWidth, d = max(0, p.pos.distanceTo(P.pos) - p.r); let py = (-ey * 0.5 + 0.5) * innerHeight;
         // a world not visited yet shows its name on itself only: no arrow at the screen's edge, nothing when a world hides it
-        // or when another name already stands there; the one the guide leads to always shows, with the arrow
-        if (p.id !== gid && nw && (!on || p.hidden)) { if (e.on) { e.style.opacity = 0; e.on = false; } continue; }
-        { const h = p.id !== gid && hit(px, py); if (h) { if (h[2]) h[4]++; if (e.on) { e.style.opacity = 0; e.on = false; } continue; } }
-        // the guide's name on the quest's own arrow: the arrow already points there (both lead to the same world)
-        if (p.id === gid && near(px, py)) { if (e.on) { e.style.opacity = 0; e.on = false; } continue; }
-        const crowd = false;
+        if (p.id !== gid && nw && (!on || p.hidden)) { hide(e); continue; }
         // nor on the duck itself (in the middle of the screen, a bit low): only the guide's target may stand there
-        if (on && p.id !== gid && Math.abs(px - innerWidth / 2) < 150 && py > innerHeight * 0.3 && py < innerHeight * 0.9) { if (e.on) { e.style.opacity = 0; e.on = false; } continue; }
-        if (e.nw !== nw) { e.nw = nw; e.classList.toggle('nw', nw); }
+        if (on && p.id !== gid && Math.abs(px - innerWidth / 2) < 150 && py > innerHeight * 0.3 && py < innerHeight * 0.9) { hide(e); continue; }
         const left = px > innerWidth * 0.6;
         const base = `${p.name} · ${d < 1e6 ? round(d / 1000) + ' km' : (round(d / 1e5) * 100).toLocaleString('en-US') + ' km'}`;
-        const txt = base + (nw && p.id === gid && p.hint && !crowd ? ' · ' + p.hint : ''); // (the guide's target says what waits there)
+        const txt = base + (nw && p.id === gid && p.hint ? ' · ' + p.hint : ''); // (the guide's target says what waits there)
+        const n = txt.length + 9; // (room for " + 2 more")
         { // on a HUD box: moved to the nearest free height (towards the middle of the screen, a few steps); none free,
           // left out for now (a toast or the quest's arrow is there; it comes back when they go)
-          const b = onHud(px, py, txt.length, left);
+          const b = onHud(px, py, n, left);
           if (b) {
             const dir = py < innerHeight / 2 ? 1 : -1, y0 = dir > 0 ? b[3] + 12 : b[1] - 12; let ok = false;
             const most = on ? 40 : 90;
-            for (let k = 0; k < 6; k++) { const y = y0 + dir * 26 * k; if (Math.abs(y - py) > most) break; if (y > 10 && y < innerHeight - 10 && !onHud(px, y, txt.length, left) && !near(px, y)) { py = y; ok = true; break; } }
-            if (!ok) { if (e.on) { e.style.opacity = 0; e.on = false; } continue; } // (the star dust still shows the way)
+            for (let k = 0; k < 6; k++) { const y = y0 + dir * 26 * k; if (Math.abs(y - py) > most) break; if (y > 10 && y < innerHeight - 10 && !onHud(px, y, n, left) && !hit(labelBox(px, y, n, left))) { py = y; ok = true; break; } }
+            if (!ok) { hide(e); continue; } // (the star dust still shows the way)
           }
         }
-        lab.push([px, py, e, txt, 0]);
+        const box = labelBox(px, py, n, left), h = hit(box);
+        if (h) { if (h.e) h.n++; hide(e); continue; }
+        lab.push({ b: box, e, txt, n: 0 });
+        if (e.nw !== nw) { e.nw = nw; e.classList.toggle('nw', nw); }
         e.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px)`; e.firstChild.style.transform = `rotate(${(on ? PI : atan2(nx, ny)).toFixed(3)}rad)`;
         if (e.left !== left) { e.left = left; e.classList.toggle('l', left); }
         if (!e.on) { e.style.opacity = 1; e.on = true; }
       }
-      for (const q of lab) if (q[2]) { const t = q[4] ? q[3] + ' + ' + q[4] + ' more' : q[3]; if (q[2].txt !== t) { q[2].txt = t; q[2].lastChild.textContent = t; } }
+      for (const q of lab) if (q.e) { const t = q.n ? q.txt + ' + ' + q.n + ' more' : q.txt; if (q.e.txt !== t) { q.e.txt = t; q.e.lastChild.textContent = t; } }
       {
         const e = placeEl(NEST_PL), c = away && space.world.id === nest.world && nest.count && !menu ? nest.centre() : null, d = c ? P.pos.distanceTo(c) : 0;
         if (!c || d < 45) { if (e.on) { e.style.opacity = 0; e.on = false; } }
