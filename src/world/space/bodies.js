@@ -265,12 +265,15 @@ void main() {
     // the duck's shadow on the ground (a soft round one: the duck is small, the sun is far), and the dark under it
     vec3 dk = uDuck.xyz - uCam - rd * t; float da = dot(dk, uSun);
     float du = da / uDuck.w;
-    if (da > 0. && du < 30.) { float dd = length(dk - uSun * da), rs = uDuck.w * (.75 + .07 * du); sh *= 1. - .62 * ss(rs, rs * mix(.35, .1, du / 30.), dd) * ss(30., 6., du) / (1. + .06 * du); }
+    if (da > 0. && du < 9.) { float dd = length(dk - uSun * da), rs = uDuck.w * (.75 + .1 * du); sh *= 1. - .62 * ss(rs, rs * mix(.35, .1, du / 9.), dd) * ss(9., 2.5, du) / (1. + .05 * du); }
     float under = 1. - .42 * ss(2.2 * uDuck.w, .5 * uDuck.w, length(dk));
     for (int i = 0; i < 4; i++) {
       if (uCars[i].w <= 0.) continue;
       vec3 ck = uCars[i].xyz - uCam - rd * t; float ca = dot(ck, uSun), cr = uCars[i].w;
-      if (ca > -cr && ca < 40. * cr) sh *= 1. - .8 * ss(cr * 1.05, cr * .5, length(ck - uSun * ca)) * ss(40., 10., ca / cr);   // (it fades out: it stopped dead 40 radii away)
+      // (like the duck's, it widens, softens and ends, within 14 radii: at dusk it was a stripe of even width and
+      // strength, 20 % darker than the snow, right across the picture. Under the vehicle by day it is as it was.)
+      float cu = ca / cr;
+      if (cu > -1. && cu < 14.) { float cw = max(cu, 0.), rs = cr * (1.05 + .06 * cw); sh *= 1. - .8 * ss(rs, rs * mix(.5, .15, cw / 14.), length(ck - uSun * ca)) * ss(14., 4., cu) / (1. + .08 * cw); }
       under *= 1. - .5 * ss(1.5 * cr, .45 * cr, length(ck));
     }
     float dn = max(.5 - .5 * N.y, 0.);     // (never a hair under 0: its square root is taken) the Earth is always straight down, in the universe's axes
