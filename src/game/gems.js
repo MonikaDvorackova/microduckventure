@@ -62,6 +62,10 @@ void main() {
     fade = (1. - h * h) * smoothstep(0., 5. / uH, h) * (1. + 1.2 * exp(-d * .02));
     streak = mix(streak, c * c * smoothstep(.015, .08, length(v.xz) / d), uSolid);
   }
+  // a plain beam fades out over the last 30 m before the eye: seen from beside it (a gem at the bottom of the pit, the
+  // camera above), its near part was a hard white wedge across a third of the screen; the crystal and its halo carry
+  // the last metres
+  if (uLong < .5) fade *= smoothstep(2., 30., d);
   float I = streak * fade * uOn * uAxis;
   fragColor = vec4(mix(mix(uCol, vec3(1.), .25) * 4.2, uFar * 3.4, uSolid) * I, uSolid * clamp(I * 2.2, 0., .92));
 }`;
