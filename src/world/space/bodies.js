@@ -423,7 +423,13 @@ void main() {
     od += dn * dt; tc += dn * dt * t;
   }
   if (od < 1e-4) discard;
+  // where the ring is looked up. The marched mean moves with each pixel's jitter, by up to a sixth of the stretch
+  // marched, which turned the ringlets to grain. So a ray that crosses the ring's middle sheet well inside its stretch
+  // (the ring seen from outside) is looked up at that crossing, a point that neighbouring pixels agree on. From
+  // inside the ring the jittered mean stays: there it blends the dust into a haze (steady, it drew streaks).
   tc /= od;
+  float tm = -o.z * iz, um = (tm - t0) / max(t1 - t0, 1e-5);
+  tc = mix(tc, tm, ss(0., .2, um) * ss(1., .8, um));
   vec3 p = o + dd * tc; float r = length(p.xy);
   vec2 g = vec2(p.x * uTurn.x + p.y * uTurn.y, -p.x * uTurn.y + p.y * uTurn.x);      // in the ring's turning frame
   // fine ringlets, and grain along them
@@ -434,9 +440,6 @@ void main() {
   vec3 E = SUNC * 2.4 * moonShade(wp);
   vec3 alb = mix(vec3(.46, .40, .34), vec3(.70, .76, .86), ss(.35, .7, rl.g)) * (.6 + .5 * g2.b);
   vec3 c = alb * (E * (.14 + .34 * abs(dot(uRingN, uSun)) + .5 * pow(max(dot(rd, uSun), 0.), 8.)) + SHINE * .22 + vec3(.012));
-  float far = ss(34., 14., tc);
-  if (far > 0.) { vec4 s1 = texture(uMap, M2 * g * 1.7 + .11), s2 = texture(uMap, M1 * g * 4.3);
-    c += E * pow(s1.a * s2.b * 2.2, 7.) * 1.2 * ss(4., 16., tc) * far; }
   fragColor = vec4(min(throughAir(c, rd), vec3(40.)), 1.) * a;
   // behind whatever solid stands nearer than where the ray enters the ring (the wall of a hollow the camera is down in:
   // the test against the moon's ball above knows nothing of the hollows)

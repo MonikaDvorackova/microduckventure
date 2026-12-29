@@ -130,7 +130,7 @@ async function boot() {
   }
   const goalAim = { s: 0 }, topAim = { s: 0 }, topV = new THREE.Vector3();
   const placeEls = new Map(), NEST_PL = { id: '_kids' };
-  const HUD_IDS = ['toast', 'goal', 'gems', 'snd', 'menuBtn', 'shot', 'nest', 'sizeBtn', 'ride', 'look', 'jump', 'boost', 'gearTip', 'spd', 'stick'];
+  const HUD_IDS = ['toast', 'verHud', 'goal', 'gems', 'snd', 'menuBtn', 'shot', 'nest', 'sizeBtn', 'ride', 'look', 'jump', 'boost', 'gearTip', 'spd', 'stick'];
   const hudBox = { t: -1, r: [] }, RING_HUD = ['ride', 'gems', 'goal', 'nest', 'sizeBtn', 'gearTip']; let hudSent = -1;
   const hudRects = () => {
     if (Math.abs(time - hudBox.t) < 0.5) return hudBox.r;
@@ -950,10 +950,8 @@ async function boot() {
         const m = max(Math.abs(nx) / 0.82, Math.abs(ny) / 0.76, 1e-3), ex = on ? nx : nx / m, ey = on ? ny : ny / m;
         const W = innerWidth, H = innerHeight, tx = (ex * 0.5 + 0.5) * W; let ty = (-ey * 0.5 + 0.5) * H;
         if (!on && tx < 210 && ty < 132) ty = 132; // (not behind the buttons and the vehicle chip, top left)
-        if (!on && narrow && ty < 0.25 * H) ty = 0.25 * H; // (nor over the top bar of an upright phone)
-        // nor on the goal line, the gems or any button (a phone held sideways: it sat on the goal line's words), the
-        // toast aside (under it, it only dims)
-        if (!on) for (let k = 0; k < 3; k++) { const b = hudRects().find((r) => r[4] !== 'toast' && tx + 22 > r[0] && tx - 22 < r[2] && ty + 22 > r[1] && ty - 22 < r[3]); if (!b) break; ty = ty < H / 2 ? b[3] + 24 : b[1] - 24; }
+        if (!on && narrow && ty < 0.25 * H) ty = 0.25 * H;
+        if (!on) for (let k = 0; k < 6; k++) { const b = hudRects().find((r) => r[4] !== 'toast' && tx + 22 > r[0] && tx - 22 < r[2] && ty + 22 > r[1] && ty - 22 < r[3]); if (!b) break; ty = ty < H / 2 ? b[3] + 24 : b[1] - 24; }
         // on the screen's edge the arrow glides to its place (when the goal is behind, the shorter turn can change
         // side: the arrow then slides across instead of leaping); on the goal itself it sticks to it
         const ak = goalAim.has ? 1 - Math.exp(-dt * (on ? 60 : 12)) : 1; goalAim.x = (goalAim.x || 0) + (tx - (goalAim.x || 0)) * ak; goalAim.y = (goalAim.y || 0) + (ty - (goalAim.y || 0)) * ak; goalAim.has = true;
@@ -986,9 +984,11 @@ async function boot() {
         if (p.id !== gid && nw && (!on || p.hidden)) { hide(e); continue; }
         // nor on the duck itself (in the middle of the screen, a bit low): only the guide's target may stand there
         if (on && p.id !== gid && Math.abs(px - innerWidth / 2) < 150 && py > innerHeight * 0.3 && py < innerHeight * 0.9) { hide(e); continue; }
-        const left = px > innerWidth * 0.6;
         const base = `${p.name} · ${d < 1e6 ? round(d / 1000) + ' km' : (round(d / 1e5) * 100).toLocaleString('en-US') + ' km'}`;
-        const txt = base + (nw && p.id === gid && p.hint ? ' · ' + p.hint : ''); // (the guide's target says what waits there)
+        let txt = base + (nw && p.id === gid && p.hint ? ' · ' + p.hint : '');
+        const wide = (t) => 16 + (t.length + 9) * 6.6, fitR = (t) => px + wide(t) < innerWidth - 6, fitL = (t) => px - wide(t) > 6;
+        if (!fitR(txt) && !fitL(txt)) txt = base;
+        const left = !fitR(txt) && fitL(txt) ? true : !fitL(txt) ? false : px > innerWidth * 0.6;
         const n = txt.length + 9; // (room for " + 2 more")
         { // on a HUD box: moved to the nearest free height (towards the middle of the screen, a few steps); none free,
           // left out for now (a toast or the quest's arrow is there; it comes back when they go)
