@@ -184,6 +184,7 @@ body.scene :is(#arrow, #arrowD, #goal, #gems, #snd, #shot, #nest, #sizeBtn, #rid
 #gems:hover { background: #0b3246cc; }
 #gemPanel { position: absolute; left: 50%; top: calc(max(.7em, env(safe-area-inset-top)) + 5.6em); transform: translateX(-50%); width: min(24em, 88vw); padding: .7em 1em .8em; border-radius: 14px; background: #03131ce6; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font: 500 max(12.5px, .8em)/1.35 system-ui, sans-serif; color: #e8f6fb; display: none; pointer-events: auto; z-index: 5; }
 #gemPanel.on { display: block; }
+body:has(#gemPanel.on) #toast { opacity: 0 !important; }
 #gemPanel h4 { margin: 0 0 .4em; font: 800 .9em/1 system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: #ffd27a; }
 #gemPanel p { margin: .35em 0; padding-left: 1.7em; position: relative; }
 #gemPanel p i { position: absolute; left: .2em; top: .3em; }
