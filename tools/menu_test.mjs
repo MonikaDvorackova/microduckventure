@@ -29,7 +29,7 @@ for (const framed of [false, true]) {
   const click = (id) => f().click(id);
   ok('storage is what this run is about', (await f().evaluate(() => DV.saves.hasStorage)) === !framed);
   const first = await shown('#menu button'); ok('first screen: one big button, New game, Options', first.join() === 'Dive in,New game,Options', first);
-  await click('#optBtn'); const opt = await shown('#opts button'); ok('options hold the quality', ['Low', 'Medium', 'High', 'Normal', 'Reversed', 'About'].every((t) => opt.includes(t)), opt);
+  await click('#optBtn'); await click('#gfxMore summary'); const opt = await shown('#opts button'); ok('options hold the quality (Auto, and Low, Medium, High behind Change)', ['Auto', 'Low', 'Medium', 'High', 'Normal', 'Reversed', 'About'].every((t) => opt.includes(t)), opt); await click('#gfxMore summary');
   await click('#invYes'); ok('reversed', (await state()).inv === 1); await page.keyboard.press('i'); ok('the I key switches it back', (await state()).inv === 0); await click('#invYes');
   await click('#aboutBtn'); ok('About opens over the options', (await shown('#aboutClose')).length === 1); await page.keyboard.press('Escape'); ok('Escape closes About, then Options', (await shown('#aboutClose')).length === 0 && (await shown('#optClose')).length === 1); await click('#optClose');
 
