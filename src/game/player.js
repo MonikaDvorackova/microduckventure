@@ -209,18 +209,14 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       P.pitch = damp(P.pitch, 0, 8, dt); P.moving = damp(P.moving, mag * (I.boost ? 1 : 0.6), 10, dt);
       P.climb = 0; P.prone = damp(P.prone, 0, 10 / slow, dt);
       P.top = SPEED.walk[1] * Sw * P.pow.run;
-      // push off: with webbed feet the duck under water is a swimmer, so anything that means go leaves the floor
-      // (a boost kicks off hard); with wings a running start takes off
-      // (a giant is there to walk and run on the land: it lifts off only when it is also told to climb)
-      const climb = (I.inv ? -I.y : I.y) > 0.3;
-      P.runT = P.mode === 'walk' && I.boost && mag > 0.3 && P.grounded && (!deep || big) && P.can.fly && climb ? P.runT + dt : 0; // a boost runs; boost + up takes off, at any size
+      P.runT = 0;
       if (P.mode !== 'walk') { /* took off with a second press of Space */ }
       else if (swimOff) {
         setMode('swim'); P.grounded = false;
         if (I.boost) { P.pitch = 0.55; vel.y = max(vel.y, 7); vel.x += sin(P.yaw) * 6; vel.z -= cos(P.yaw) * 6; events.onBoost?.(); C.lag += 1; }
         else { P.pitch = max(P.pitch, 0.3); vel.y = max(vel.y, 3.5); vel.x += sin(P.yaw) * 3; vel.z -= cos(P.yaw) * 3; }
       }
-      else if (P.runT > (big ? 0.5 : 0.4)) { setMode('fly'); P.runT = 0; P.pitch = 0.45; vel.set(sin(P.yaw) * 26 * Sf, 15 * Sf, -cos(P.yaw) * 26 * Sf); P.grounded = false; events.onBoost?.(); C.lag += 1.2; }
+
     } else if (P.mode === 'climb') {
       const q = P.path, up = 0.62; q.t = min(1, q.t + dt / q.T); prev.copy(pos);
       if (q.t < up) { const k = q.t / up; pos.lerpVectors(q.a, q.b, k * k * (3 - 2 * k)); pos.y += 0.12 * sin(k * 22) * (1 - k); P.pitch = damp(P.pitch, 1.25, 9, dt); }

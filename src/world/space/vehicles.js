@@ -39,10 +39,17 @@ ${GLSL_COMMON}${SPACE_GLSL}${OUT}
 in vec3 vWp; in vec3 vN; in vec3 vL; in vec4 vC; flat in vec3 vUp;
 uniform float uEar;
 uniform sampler2D uSign;   // the stations' name boards, one under the other
+uniform float uNearFade;   // 1 on a station: its iron posts thin out near the camera and where they cover the duck
 void main() {
   vec3 n = normalize(vN); float d = length(vWp); vec3 rd = vWp / d;
   if (!gl_FrontFacing) n = -n;
   int k = int(vC.a + .5);
+  if (uNearFade > .5 && k == 2) {
+    float keep = ss(2.5, 6., d);
+    vec3 dk = uDuck.xyz + vUp * (.7 * uDuck.w) - uCam; float ld = max(length(dk), 1e-3), al = dot(vWp, dk) / ld;
+    if (al > 0. && al < ld - uDuck.w) keep = min(keep, ss(1., 2.2, length(vWp - dk * (al / ld)) / uDuck.w));
+    if (ign(gl_FragCoord.xy) >= keep) discard;
+  }
   vec3 alb = vC.rgb, em = vec3(0.); float gloss = .32, shin = 46.;
   if (k == 1) { gloss = .05; shin = 8.; }
   else if (k == 2) { gloss = .85; shin = 70.; }
@@ -569,7 +576,7 @@ export function createVehicles(U, F, worlds, bodies) {
   const shadeGeo = new THREE.PlaneGeometry(1, 1);
   const shadeMat = worldMaterial({ vert: SH_VERT, frag: SH_FRAG, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
   const uSign = { value: null };   // the stations' names (set when a rail gets its stations)
-  const material = (uWh, uEar = { value: 0 }) => worldMaterial({ vert: VERT, frag: FRAG, side: THREE.DoubleSide, uniforms: { ...U, uWh, uEar, uSign } });
+  const material = (uWh, uEar = { value: 0 }, near = 0) => worldMaterial({ vert: VERT, frag: FRAG, side: THREE.DoubleSide, uniforms: { ...U, uWh, uEar, uSign, uNearFade: { value: near } } });
   // one rigid piece with its wheels (the vehicle itself, a trailer, a wagon): K = { build, wheels }
   function piece(K) {
     const B = builder(); K.build(B); const geo = B.done();
@@ -661,7 +668,7 @@ export function createVehicles(U, F, worlds, bodies) {
       for (let j = 0; j < 600; j++) { const c = s + (j % 2 ? 1 : -1) * Math.ceil(j / 2) * 12; if (flat(c)) { s = c; break; } }
       s = ((s % L) + L) % L;
       const B = builder(); STN.build(B, i, n);
-      const group = new THREE.Group(); group.add(new THREE.Mesh(B.done(), material(NOWH))); group.visible = false; groups.push(group);
+      const group = new THREE.Group(); group.add(new THREE.Mesh(B.done(), material(NOWH, undefined, 1))); group.visible = false; groups.push(group);
       const t = s / R, st = { s, name, pos: new V3(), u: new V3(), group, uPos: new V3(), uQuat: new THREE.Quaternion(), up: new V3(), fw: new V3(), right,
         foot: { x0: -4, x1: STN.x1 + 2.5, z: STN.half + STN.ramp + 3 } };   // (foot: where no stone lies, rocks.js)
       st.up.copy(n0).multiplyScalar(Math.cos(t)).addScaledVector(e1, Math.sin(t)); st.fw.copy(e1).multiplyScalar(Math.cos(t)).addScaledVector(n0, -Math.sin(t));

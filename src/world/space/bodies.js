@@ -49,12 +49,12 @@ vec4 craters(vec3 p) {
     vec3 c = ip + vec3(float(k & 1), float((k >> 1) & 1), float(k >> 2));
     vec3 h = hh3(c);
     vec3 d = p - (c + .2 + .6 * h);
-    float rc = .13 + .36 * h.z * h.z, x = length(d) / rc;
-    if (x < 2.2) {
+    float rc = .13 + .36 * h.z * h.z, x = length(d) / rc, xm = min(2.2, .7 / rc);
+    if (x < xm) {
       float e = exp(-(x - 1.) * (x - 1.) * 26.);
       float sl = (x < 1. ? .55 * x : 0.) - 5. * (x - 1.) * e;
       o.xyz += d / max(x * rc, 1e-4) * sl;
-      o.w += (x < 1. ? -.16 * (1. - x * x) : 0.) + .10 * e + step(.72, h.y) * .22 * ss(2.2, 1., x) * step(1., x);
+      o.w += (x < 1. ? -.16 * (1. - x * x) : 0.) + .10 * e + step(.72, h.y) * .22 * ss(xm, 1., x) * step(1., x);
     }
   }
   return o;
@@ -151,7 +151,7 @@ void main() {
         vec3 e = d0 + rdu * s1; float below = dot(e, -m) - cv.z;
         if (below > 0.) {
           if (wv > .5) t = s1;
-          nrm = normalize(mix(n, -e / cv.x, wv)); zf = wv * sat(below / cv.w);
+          nrm = normalize(mix(n, -e / cv.x, wv * ss(0., mix(.10, .04, ss(.3, .45, aq.y)), below / cv.w))); zf = wv * sat(below / cv.w);
           rim = max(rim, wv * ss(.3, 0., below / cv.w));                       // the lip's pale dust runs a little way down the wall: no step of brightness at the rim
           // the sun reaches this point if its ray leaves the second ball above the rim
           float ds = dot(-e, sunU);
@@ -264,12 +264,13 @@ void main() {
     sh *= ss(-.04, .10, dot(n0, sunU));
     // the duck's shadow on the ground (a soft round one: the duck is small, the sun is far), and the dark under it
     vec3 dk = uDuck.xyz - uCam - rd * t; float da = dot(dk, uSun);
-    if (da > 0. && da < 400. * uDuck.w) { float dd = length(dk - uSun * da), rs = uDuck.w * (.75 + .04 * da / uDuck.w); sh *= 1. - .62 * ss(rs, rs * .35, dd) / (1. + .02 * da / uDuck.w); }
+    float du = da / uDuck.w;
+    if (da > 0. && du < 30.) { float dd = length(dk - uSun * da), rs = uDuck.w * (.75 + .07 * du); sh *= 1. - .62 * ss(rs, rs * mix(.35, .1, du / 30.), dd) * ss(30., 6., du) / (1. + .06 * du); }
     float under = 1. - .42 * ss(2.2 * uDuck.w, .5 * uDuck.w, length(dk));
     for (int i = 0; i < 4; i++) {
       if (uCars[i].w <= 0.) continue;
       vec3 ck = uCars[i].xyz - uCam - rd * t; float ca = dot(ck, uSun), cr = uCars[i].w;
-      if (ca > -cr && ca < 40. * cr) sh *= 1. - .8 * ss(cr * 1.05, cr * .5, length(ck - uSun * ca));
+      if (ca > -cr && ca < 40. * cr) sh *= 1. - .8 * ss(cr * 1.05, cr * .5, length(ck - uSun * ca)) * ss(40., 10., ca / cr);   // (it fades out: it stopped dead 40 radii away)
       under *= 1. - .5 * ss(1.5 * cr, .45 * cr, length(ck));
     }
     float dn = max(.5 - .5 * N.y, 0.);     // (never a hair under 0: its square root is taken) the Earth is always straight down, in the universe's axes
@@ -293,7 +294,7 @@ void main() {
     col += uAir.rgb * (uAir.w * .8 * pow(sat(1. - dot(n, -rdu)), 3.) * ss(-.2, .5, dot(n0, sunU)));
     if (uLamp.w > 0.) {   // a pool of light on the ground ahead of a vehicle
       vec3 lp = uCam + rd * t - uLamp.xyz; float al = dot(lp, uLampDir);
-      if (al > 0. && al < 120.) { float sd = length(lp - uLampDir * al) / (1.1 + .38 * al); col += alb * vec3(1., .92, .72) * (uLamp.w * 1.7 * exp(-sd * sd * 2.2) * ss(0., 2.5, al) / (1. + al * al * .0011)); }
+      if (al > 0. && al < 120.) { float sd = length(lp - uLampDir * al) / (1.1 + .38 * al); col += alb * vec3(1., .92, .72) * (uLamp.w * 1.7 * exp(-sd * sd * 2.2) * ss(0., 2.5, al) * ss(120., 50., al) / (1. + al * al * .0011)); }
     }
   }
   vec4 o = vec4(col, 1.) * al;

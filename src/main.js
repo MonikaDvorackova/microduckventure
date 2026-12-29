@@ -969,7 +969,8 @@ async function boot() {
         const cx = W / 2 - px, cy = H / 2 - py, cl = hypot(cx, cy) || 1, ox = on ? 0 : cx / cl * 34, oy = on ? -36 : cy / cl * 30;
         const dTxt = qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000).toLocaleString('en-US') + ' km';
         if (arrowD.textContent !== dTxt) arrowD.textContent = dTxt;
-        arrowD.style.opacity = dim; arrowD.style.transform = `translate(${(px + ox).toFixed(1)}px,${(py + oy).toFixed(1)}px)`;
+        const lx = px + ox, ly = py + oy, onToast = tb && lx + 30 > tb[0] && lx - 30 < tb[2] && ly + 6 > tb[1] && ly - 6 < tb[3];
+        arrowD.style.opacity = onToast ? 0 : dim; arrowD.style.transform = `translate(${(px + ox).toFixed(1)}px,${(py + oy).toFixed(1)}px)`;
       }
       if (arrow.style.opacity === '0') arrowD.style.opacity = 0;
     } else { arrow.style.opacity = 0; arrowD.style.opacity = 0; goalAim.has = false; }
@@ -1097,8 +1098,10 @@ async function boot() {
     const ring = P.mode === 'walk' || P.size > 1.5 || dist < 60 || dodgeT > 0 ? null : rings.nearestAhead(P, P.mode === 'swim' ? 80 : P.mode === 'boat' ? 110 : 650, P.mode === 'swim' ? 0 : P.mode === 'boat' ? 3 : 1);
     if (ring) { v5.set(ring.x, ring.y, ring.z).sub(P.pos); hd = hypot(v5.x, v5.z); yawTo = atan2(v5.x, -v5.z); }
     if (P.mode === 'walk') {
-      let e = yawTo - P.yaw; e = atan2(sin(e), cos(e)); auto.x = clamp(e * 2.5, -1, 1); auto.y = P.can.fly ? 1 : 0; // up: a giant lifts off only when told to climb
+      let e = yawTo - P.yaw; e = atan2(sin(e), cos(e)); auto.x = clamp(e * 2.5, -1, 1); auto.y = 0;
       auto.boost = g.id === 'home' && P.size > 1.5 && hd < g.r * 1.6 ? 0 : P.can.swim || dist > 12 ? 1 : 0;
+      // with wings it takes off as a player does, with the jump (a run no longer takes off)
+      auto.jump = P.can.fly && auto.boost && dist > 12 && Math.abs(e) < 0.6 ? 1 : 0;
     } else {
       let e = yawTo - P.yaw; e = atan2(sin(e), cos(e));
       let wp = atan2(v5.y, hd);
