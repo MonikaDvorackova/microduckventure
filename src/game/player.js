@@ -357,8 +357,9 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       const sp = SPEED[P.mode];
       const agile = (P.mode === 'swim' ? 1 : P.mode === 'fly' ? 0.85 : 0.7) / pow(S, 0.15);
       const drop = !!P.drop && flying && air;
-      const free = (air && !flying) || drop; // a leap out of the water without wings, or the falling boat: a ballistic arc
-      P.yawRate = damp(P.yawRate, I.x * 2.0 * agile * (free ? 0.4 : 1), 9, dt);
+      const free = (air && !flying) || drop;
+      const quick = 1 + 0.4 * min(1, hypot(vel.x, vel.y, vel.z) / (60 * Sf));
+      P.yawRate = damp(P.yawRate, I.x * 2.0 * agile * quick * (free ? 0.4 : 1), 9, dt);
       P.pitchRate = damp(P.pitchRate, I.y * 1.6 * agile * (free ? 0.2 : 1), 9, dt);
       P.yaw += P.yawRate * dt; P.pitch = clamp(P.pitch + P.pitchRate * dt, -1.55, 1.55);
       const cp = cos(P.pitch); P.fwd.set(sin(P.yaw) * cp, sin(P.pitch), -cos(P.yaw) * cp);
@@ -381,7 +382,14 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       } else {
         want.copy(P.fwd).multiplyScalar(capped ? max(P.vmax, 120 * Sf) : target);
         const k = brake ? 4.5 : capped ? 4 : boost ? 3.2 : go ? 2.6 : P.hover ? 3 : flying ? 0.9 : 1.5;
-        vel.x = damp(vel.x, want.x, k, dt); vel.y = damp(vel.y, want.y, k, dt); vel.z = damp(vel.z, want.z, k, dt);
+        // the way it goes follows the way it points within about a seventh of a second; only the speed keeps its slow
+        // build-up (the whole velocity used to lag a third of a second, so a fast turn slid wide into rocks and trees)
+        const s0 = hypot(vel.x, vel.y, vel.z);
+        if (s0 > 2 && !brake && !P.hover) {
+          const sN = damp(s0, want.length(), k, dt), a = 1 - Math.exp(-dt * 7);
+          vel.divideScalar(s0); vel.x += (P.fwd.x - vel.x) * a; vel.y += (P.fwd.y - vel.y) * a; vel.z += (P.fwd.z - vel.z) * a;
+          vel.normalize().multiplyScalar(sN);
+        } else { vel.x = damp(vel.x, want.x, k, dt); vel.y = damp(vel.y, want.y, k, dt); vel.z = damp(vel.z, want.z, k, dt); }
         // the kick: a boost answers at once, and the camera is left behind for a moment
         if (boostStart && !brake) { const soft = P.mode === 'swim'; vel.addScaledVector(P.fwd, sp[1] * gain * (soft ? 0.04 : P.mode === 'jet' && !high ? 0.08 : 0.3)); events.onBoost?.(); C.shake = soft ? 0.35 : 1; C.lag += soft ? 0.4 : 1.5; }
       }

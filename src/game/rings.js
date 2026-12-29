@@ -174,7 +174,7 @@ export function createRings({ scene, Q, on = {} }) {
       const r = max(gv.copy(guide.pos).sub(P.pos).length() - (guide.dist || 0), 0);
       buildGuide(P.pos, guide.pos, r, gid); gtr.armed = false;
     }
-    const show = P.size < 1.5 && (P.can.swim || P.can.fly);
+    const show = P.size < 1.5;
     // the star trail is laid once, from where the duck leaves the air (18 km up), along the line to the star;
     // it is laid again each time the duck comes back up from below 17 km
     if (P.can.jet && goalItem && goalItem.far) { // (the star, then the reactor)
@@ -193,7 +193,7 @@ export function createRings({ scene, Q, on = {} }) {
         const kx = floor((px - t.hx) / f.tile + 0.5), kz = floor((pz - t.hz) / f.tile + 0.5);
         if (kx !== t.kx || kz !== t.kz) { t.kx = kx; t.kz = kz; build(t, kx, kz, f.sky === 3 ? goal : f.sky ? (P.can.fly ? goal : null) : goal); }
       }
-      if (!t.on || (f.sky === 3 ? P.mode !== 'boat' : f.sky ? !P.can.fly : !P.can.swim)) continue;
+      if (!t.on || (f.sky === 3 && P.mode !== 'boat')) continue; // (any duck that passes through one threads it)
       const reach = f.n * f.step * 0.75 + 30 + f.rad * 4;
       if (hypot(px - t.cx, py - t.cy, pz - t.cz) > reach) continue;
       // which ring is next (the first not yet threaded) glows brighter

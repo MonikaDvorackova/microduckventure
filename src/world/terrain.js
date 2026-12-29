@@ -99,7 +99,7 @@ function shapeAt(x, z) {
   b = biome(x, z + FD); r1 = reliefOf(b); l1 = landOf(b); b = biome(x, z - FD); SH[3] = (r1 - reliefOf(b)) / (2 * FD); SH[5] = (l1 - landOf(b)) / (2 * FD);
 }
 
-export const PIT = { x: -46, z: -72, r0: 5, r1: 18, r2: 34, depth: 70, top: -48, steps: [[10, 18, 53], [5, 17, 12], [12, 34, 5]] };
+export const PIT = { x: -155, z: -41, r0: 5, r1: 18, r2: 34, depth: 70, top: -48, steps: [[10, 18, 53], [5, 17, 12], [12, 34, 5]] };
 export const pitDist = (x, z) => other ? 1e9 : hypot(deltaW(x - PIT.x), deltaW(z - PIT.z));
 const pitAt = (d) => { let h = 0; for (const [a, b, m] of PIT.steps) h += m * (1 - ss(a, b, d)); return h; };
 // how many metres the pit takes off the floor at (x, z)
