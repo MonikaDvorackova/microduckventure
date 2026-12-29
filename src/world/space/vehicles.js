@@ -9,7 +9,8 @@ const NW = 8;   // wheels a vehicle can have
 const VERT = /* glsl */`
 ${GLSL_COMMON}${SPACE_GLSL}
 in vec4 aC;      // colour, stuff (0 paint, 1 rubber, 2 metal, 3 gold foil, 4 lamp, 5 solar cells, 6 beacon, 7 dark mat,
-                 // 8 a painted sign: the colour's first two numbers are then where to read uSign)
+                 // 8 a painted sign: the colour's first two numbers are then where to read uSign,
+                 // 9 paint that opens where it hides the duck: a station's roof)
 in vec4 aW;      // the wheel this belongs to: its centre, its number (0 = the body)
 uniform vec4 uWh[${NW}];   // per wheel: steer (left is positive), roll, lift
 uniform float uEar;        // 1: it stands on the Earth (the game's own light, haze and curve)
@@ -39,15 +40,17 @@ ${GLSL_COMMON}${SPACE_GLSL}${OUT}
 in vec3 vWp; in vec3 vN; in vec3 vL; in vec4 vC; flat in vec3 vUp;
 uniform float uEar;
 uniform sampler2D uSign;   // the stations' name boards, one under the other
-uniform float uNearFade;   // 1 on a station: its iron posts thin out near the camera and where they cover the duck
+uniform float uNearFade;   // 1 on a station: its posts thin out near the camera, and posts and roof open where they hide the duck
 void main() {
   vec3 n = normalize(vN); float d = length(vWp); vec3 rd = vWp / d;
   if (!gl_FrontFacing) n = -n;
   int k = int(vC.a + .5);
-  if (uNearFade > .5 && k == 2) {
-    float keep = ss(2.5, 6., d);
+  if (uNearFade > .5 && (k == 2 || k == 9)) {
+    float keep = k == 2 ? ss(2.5, 6., d) : 1.;
     vec3 dk = uDuck.xyz + vUp * (.7 * uDuck.w) - uCam; float ld = max(length(dk), 1e-3), al = dot(vWp, dk) / ld;
-    if (al > 0. && al < ld - uDuck.w) keep = min(keep, ss(1., 2.2, length(vWp - dk * (al / ld)) / uDuck.w));
+    // (a post opens a duck's width round the line; the roof only where it covers the duck on the screen)
+    float rr = k == 2 ? uDuck.w : .7 * uDuck.w * max(al / ld, .2);
+    if (al > 0. && al < ld - uDuck.w) keep = min(keep, ss(1., k == 2 ? 2.2 : 1.7, length(vWp - dk * (al / ld)) / rr));
     if (ign(gl_FragCoord.xy) >= keep) discard;
   }
   vec3 alb = vC.rgb, em = vec3(0.); float gloss = .32, shin = 46.;
@@ -499,7 +502,7 @@ const STN = { names: ['Cheddar Central', 'Brie Halt', 'Gruyère Gap', 'Comté Co
     // the shelter: four posts, a roof that rises towards the track, the name under its edge
     const zc = S.mid;
     for (const x of [3.7, 6.1]) for (const z of [-4.3, 4.3]) B.cyl(0.075, 0.075, 2.6, 8, IRON, 2, [x, S.top + 1.3, zc + z]);
-    B.box(3.9, 0.1, 10.2, 0.03, BLUE, 0, [4.7, S.top + 2.72, zc], [0, 0, -0.1]);
+    B.box(3.9, 0.1, 10.2, 0.03, BLUE, 9, [4.7, S.top + 2.72, zc], [0, 0, -0.1]);   // (9: it opens over the duck)
     B.box(0.08, 0.3, 10.2, 0, CREAM, 0, [2.78, S.top + 2.93, zc]);
     for (const z of [-2.0, 2.0]) B.cyl(0.02, 0.02, 0.3, 6, IRON, 2, [2.9, S.top + 2.72, zc + z]);
     B.box(0.06, 0.66, 4.6, 0, CREAM, 0, [2.9, S.top + 2.3, zc]);

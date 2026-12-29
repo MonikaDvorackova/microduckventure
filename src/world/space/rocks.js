@@ -292,7 +292,9 @@ export function createRocks({ Q }, U, L, bodies, F) {
     gD.fill(1e9); for (let j = 0; j < NG; j++) { gsolid[j].r = 0; gsolid[j].y = -1e9; }
     for (let i = 0; i < ST.n; i++) {
       const o4 = i * 4, x = ST.pos[o4], y = ST.pos[o4 + 1], z = ST.pos[o4 + 2], rad = ST.pos[o4 + 3];
-      put(ST.dat, i * 12, x, y, z, rad);
+      const dc = Math.hypot(x - cx, y - cy, z - cz), grow = rad < 1 ? (46 - dc) / 12 : (540 - dc) / 140;
+      if (grow <= 0) continue;
+      put(ST.dat, i * 12, x, y, z, grow < 1 ? rad * grow : rad);
       if (rad < 2) continue;
       const dd = Math.hypot(x - px, y - py, z - pz) - rad;
       if (dd < 120) {
