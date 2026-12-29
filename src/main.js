@@ -43,6 +43,15 @@ const SAVE = 'duckventure.save.v1';
 const loadSave = () => { try { return JSON.parse(sget(SAVE) || '{}'); } catch { return {}; } };
 const store = (o) => { try { if (saves.mine()) sset(SAVE, JSON.stringify(o)); } catch {} };
 
+// the exact steps to turn the graphics card on in this browser (a slow page drawn without it, or no 3D at all)
+function accelHow() {
+  const u = navigator.userAgent;
+  return /Edg\//.test(u) ? 'In Edge: Settings, System and performance, turn on "Use graphics acceleration when available", then Restart.'
+    : /Firefox\//.test(u) ? 'In Firefox: Settings, General, Performance: untick "Use recommended performance settings", tick "Use hardware acceleration when available", then restart Firefox.'
+    : /Chrome\//.test(u) ? 'In Chrome: Settings, System, turn on "Use graphics acceleration when available", then Relaunch.'
+    : 'Turn on hardware (graphics) acceleration in the browser\'s settings, then restart it.';
+}
+
 async function boot() {
   const Q = pickQuality();
   let hz = await measureRefresh(); // (the screen's refresh interval, in ms: what a frame is judged against)
@@ -714,10 +723,7 @@ async function boot() {
     // a browser drawing without the graphics card (acceleration off, or a driver it refuses): the exact steps for this
     // browser, on the first screen until "Got it", and always under Options > Graphics
     if (Q.soft) {
-      const u = navigator.userAgent, how = /Edg\//.test(u) ? 'In Edge: Settings, System and performance, turn on "Use graphics acceleration when available", then Restart.'
-        : /Firefox\//.test(u) ? 'In Firefox: Settings, General, Performance: untick "Use recommended performance settings", tick "Use hardware acceleration when available", then restart Firefox.'
-        : /Chrome\//.test(u) ? 'In Chrome: Settings, System, turn on "Use graphics acceleration when available", then Relaunch.'
-        : 'Turn on hardware (graphics) acceleration in the browser\'s settings, then restart it.';
+      const how = accelHow();
       const how2 = how + ' If it is already on, the graphics driver may be too old for the browser: update it.';
       $('soft').querySelector('.how').textContent = how;
       $('gfxSoft').textContent = 'Your browser is drawing without the graphics card, so the game is slow. ' + how2; $('gfxSoft').style.display = '';
@@ -1342,5 +1348,12 @@ async function boot() {
 boot().catch((e) => {
   console.error(e);
   document.body.className = 'l e';
-  document.getElementById('status').textContent = (e.cause ? '' : 'Failed to start: ') + e.message;
+  const st = document.getElementById('status');
+  // no 3D at all: WebGL switched off (a hardened Firefox, a work PC's policy) or refused by an old driver. Plain words
+  // and the steps for this browser, instead of the renderer's own error
+  if (!e.cause && /WebGL/i.test(e.message || '')) {
+    st.textContent = 'Your browser can\'t draw 3D right now: WebGL is off or blocked. ' + accelHow()
+      + (/Firefox\//.test(navigator.userAgent) ? ' If it still fails, open about:config and set webgl.disabled to false.' : '') + ' Or try another browser.';
+    Object.assign(st.style, { textTransform: 'none', letterSpacing: 'normal', maxWidth: '34em', margin: '0 auto', lineHeight: '1.45', padding: '0 1em' });
+  } else st.textContent = (e.cause ? '' : 'Failed to start: ') + e.message;
 });
