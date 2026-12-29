@@ -305,7 +305,7 @@ async function boot() {
     return createStorm({ scene, x: j.x + ux * 900 - uz * 1500, z: j.z + uz * 900 + ux * 1500, y: 430, on: { inside() { flash.v = max(flash.v, 0.5); buzz(25); } } }); })();
   // FROM LAB: the waterspout under the storm cloud, comet surfing in space (game/rides.js)
   labRides = createRides({ scene, P, player, boat, duck, storm, space, camera, save, audio, toast, buzz, flash, G, applyParts: () => applyParts(), moorBoat: () => moorBoat(), touchUI: () => touchUI() });
-  gems.put('current', { x: storm.home.x, z: storm.home.z, y: storm.home.y + 10, zone: 3000, beamH: -430, mag: 30, r: 5 });
+  gems.put('current', { x: storm.home.x, z: storm.home.z, y: storm.home.y + 10, zone: 3000, beamH: -430, mag: 60, r: 5 });
   const findSummit = () => {
     if (space.world) { setTimeout(findSummit, 5000); return; }
     let best = null;

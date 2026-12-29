@@ -218,7 +218,7 @@ export function createSpout({ scene, P, home }) {
       if (st.h >= TOP) { // the top: the turns so far are kept for the splash, the bow is now aimed by the stick
         st.mode = 'top'; st.topT = 0; st.bow = bowOf(); st.turns = Math.floor(Math.abs(P.spin) / (2 * PI) + 0.18) * Math.sign(P.spin || 1);
         api.on.top?.();
-      } else if (P.jumpEdge && st.h > 25) throwTo('bow');
+      }
     } else {
       P.spinRate = 0; st.bow += (I.x || 0) * 2.0 * dt;           // (the game's helm would spin it: here it aims)
       P.yaw = st.bow; P.spin = 2 * PI * st.turns; P.cam.shake = max(P.cam.shake, 0.15);
