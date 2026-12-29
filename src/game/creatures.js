@@ -41,7 +41,7 @@ const N = CREATURES.length;
 const HEAD = 1, LEG_A = 2, LEG_B = 3, ARM = 4, TAIL = 5;   // moving parts: how each moves is in the vertex shader
 const FL = 14;                                             // floats per vertex: position, normal, colour, pivot, part, glow
 const BLACK = [0.015, 0.015, 0.02], EYE = [0.95, 0.95, 0.95];
-function modeller() {
+export function modeller() {
   const D = []; let part = 0, piv = [0, 0, 0], glow = 0;
   const on = (p = 0, x = 0, y = 0, z = 0) => { part = p; piv = [x, y, z]; };
   const shine = (g) => { glow = g; };
@@ -274,11 +274,13 @@ export function createCreatures({ scene, P, save, store, on = {} }) {
 
   // ---- the list
   save.creatures ||= {};
-  const got = save.creatures, done = (id) => !!got[id], count = () => { let n = 0; for (const c of CREATURES) if (got[c.id]) n++; return n; };
+  const EXTRA = [], kind = (id) => CREATURES.find((e) => e.id === id) || EXTRA.find((e) => e.id === id);
+  const got = save.creatures, done = (id) => !!got[id], count = () => { let n = 0; for (const c of CREATURES) if (got[c.id]) n++; for (const c of EXTRA) if (got[c.id]) n++; return n; };
   function hit(id, quiet) {
-    const c = CREATURES.find((e) => e.id === id); if (!c || done(id)) return false;
-    got[id] = 1; store(save); on.change?.(); if (!quiet) on.first?.(c, count(), N); return true;
+    const c = kind(id); if (!c || done(id)) return false;
+    got[id] = 1; store(save); on.change?.(); if (!quiet) on.first?.(c, count(), N + EXTRA.length); return true;
   }
+  function extend(list) { for (const c of list || []) if (c && c.id && !kind(c.id)) EXTRA.push(c); on.change?.(); }
   const TICK = '<b><svg viewBox="0 0 24 24"><path d="M5.5 12.5l4.5 4.5 8.5-10"/></svg></b>';
 
   save.album ||= {};
@@ -286,7 +288,7 @@ export function createCreatures({ scene, P, save, store, on = {} }) {
   try { thumbs = JSON.parse(localStorage.getItem(ALBUM) || '{}') || {}; } catch { thumbs = {}; }
   const pic = (id) => (save.album[id] && thumbs[id]) || '';
   function photo(id, url) {
-    const c = CREATURES.find((e) => e.id === id); if (!c) return false;
+    const c = kind(id); if (!c) return false;
     const first = !save.album[id]; save.album[id] = 1; hit(id, true); if (url) thumbs[id] = url;
     try { localStorage.setItem(ALBUM, JSON.stringify(thumbs)); } catch { /* full: the flag is kept, the picture is not */ }
     store(save); on.change?.(); return first;
@@ -311,10 +313,11 @@ export function createCreatures({ scene, P, save, store, on = {} }) {
     }
     return out;
   }
-  const html = () => CREATURES.map((c) => { const p = pic(c.id), seen = done(c.id);
+  const row = (c) => { const p = pic(c.id), seen = done(c.id);
     const icon = p ? `<i class="ph${c.rarity === 'rare' ? ' gold' : ''}" style="background-image:url(${p})">${TICK}</i>` : `<i><svg viewBox="0 0 24 24"><path d="${c.icon}"/></svg>${seen ? TICK : ''}</i>`;
     const how = p ? 'In your album · ' + c.how : seen ? c.how + ' · Its photo: the camera button while it is in sight' : c.how;
-    return `<div class="trick${seen ? ' on' : ''}">${icon}<span><strong>${c.name} <em class="${c.rarity}">${c.rarity}</em></strong><small>${how}</small></span></div>`; }).join('');
+    return `<div class="trick${seen ? ' on' : ''}">${icon}<span><strong>${c.name} <em class="${c.rarity}">${c.rarity}</em></strong><small>${how}</small></span></div>`; };
+  const html = () => CREATURES.map(row).join('') + (EXTRA.length ? '<h3 class="more">On the other worlds</h3>' + EXTRA.map(row).join('') : '');
 
   // ---- the cells around the duck, and the pool
   const cells = Array.from({ length: GRID * GRID }, () => ({ k: -1, x: 0, z: 0, n: 0, cx: 1e9, cz: 1e9, live: 0 }));
@@ -427,5 +430,5 @@ export function createCreatures({ scene, P, save, store, on = {} }) {
     }
     return best;
   }
-  return { list: CREATURES, done, hit, html, photo, inView, get photos() { return CREATURES.reduce((n, c) => n + (save.album[c.id] ? 1 : 0), 0); }, update, nearest, group, mesh, pool, tris: src.map((a) => a.length / FL / 3), uniforms, get live() { return live; }, get count() { return count(); }, get total() { return N; } };
+  return { list: CREATURES, extra: EXTRA, extend, done, hit, html, photo, inView, get photos() { return CREATURES.concat(EXTRA).reduce((n, c) => n + (save.album[c.id] ? 1 : 0), 0); }, update, nearest, group, mesh, pool, tris: src.map((a) => a.length / FL / 3), uniforms, get live() { return live; }, get count() { return count(); }, get total() { return N + EXTRA.length; } };
 }

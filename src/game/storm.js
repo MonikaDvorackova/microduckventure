@@ -14,10 +14,11 @@ layout(location = 0) out highp vec4 fragColor;
 float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
 void main() {
-  vec2 q = clamp(vUv, -1., 1.); float r = min(length(q), 1.);
+  vec2 q = clamp(vUv, -1., 1.); float lr = length(q), r = min(lr, 1.);
+  if (lr > 1.) discard;   // (the quad's corners: nothing there; skipped before the noise)
   // billows: the edge of each puff is broken by a slow noise, so the cloud has an outline of heaps, not one smooth oval
   vec2 sd = vOff.xz * .013; float b = vn(q * 2.6 + sd + uTime * .02) * .65 + vn(q * 5.7 - sd) * .35;
-  float a = smoothstep(1., .25, r + (b - .5) * .45);
+  float a = smoothstep(1., .25, r + (b - .5) * .45) * smoothstep(1., .85, lr);   // (and none at the circle's edge, whatever the noise)
   float top = clamp(vOff.y / 70. * .5 + .5 + q.y * .3, 0., 1.);
   // each puff a ball lit on its sun side, a paler edge where it thins, a dark belly: from the side the cloud has
   // volume (seen from 400 m, with the storm's darker exposure, it read as one flat black blot)

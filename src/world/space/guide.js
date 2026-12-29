@@ -18,12 +18,13 @@ uniform vec4 uGC;   // its colour, how much it shows
 out vec2 vQ; flat out vec4 vC; flat out vec4 vK;
 void main() {
   vec2 q = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2. - 1.;
-  float pa = 2. / (projectionMatrix[1][1] * uRes.y);   // the angle one pixel covers
+  float pa = 2. / (projectionMatrix[1][1] * uRes.y);
+  float K = clamp(min(uRes.x, uRes.y) / 540., 1., 4.);
   vec3 X = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), Y = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
   vec3 c; float px, show;
   if (iC.w < .5) {
     float d = length(iA.xyz), r = iA.w;
-    float rho = r / (max(d, r * 1.001) * pa);          // the world's radius on the screen, pixels
+    float rho = r / (max(d, r * 1.001) * pa * K);      // the world's radius on the screen, in those pixels
     show = (1. - ss(12., 40., rho)) * iC.y;
     px = clamp(rho * 2. + 12., 14., 46.) * (iB.w > .5 ? 1.3 : 1.);
     // Drawn half way to the world: what is near (the duck, rocks) still hides it, and it never fights its own
@@ -40,7 +41,7 @@ void main() {
   }
   if (show < .004) { gl_Position = vec4(2., 2., 2., 1.); vQ = vec2(0.); return; }
   float dc = length(c), k = squeeze(dc) / dc;
-  vec4 cp = projectionMatrix * vec4(mat3(viewMatrix) * ((c + (X * q.x + Y * q.y) * (px * pa * dc)) * k), 1.);
+  vec4 cp = projectionMatrix * vec4(mat3(viewMatrix) * ((c + (X * q.x + Y * q.y) * (px * K * pa * dc)) * k), 1.);
   cp.z = min(cp.z, cp.w * .999999);
   gl_Position = cp; vQ = q;
 }`;

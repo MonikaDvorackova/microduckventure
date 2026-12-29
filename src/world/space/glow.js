@@ -14,7 +14,7 @@ void main() {
   vec3 a = iA.xyz, b = iB.xyz; float wa = iA.w, wb = iB.w, k = 1.;
   if (iC.w >= 2.) {
     // among the stars: as far as can be drawn, a pixel and a half wide
-    float D = uLim * .8, px = 3. * D / (projectionMatrix[1][1] * uRes.y);
+    float D = uLim * .8, px = 3. * clamp(min(uRes.x, uRes.y) / 540., 1., 4.) * D / (projectionMatrix[1][1] * uRes.y);   // (as wide on any screen as on one 540 high)
     a = qrot(uFQ, a) * D; b = qrot(uFQ, b) * D; wa = px; wb = px;
   } else { float d = length(a); k = squeeze(d) / d; }
   vec3 p = mix(a, b, q.y), ax = b - a;

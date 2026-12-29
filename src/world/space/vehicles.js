@@ -100,7 +100,8 @@ uniform vec3 uAxis;    // up
 uniform vec4 uBeam;    // height, width at the foot, amount
 out vec2 vQ; out vec2 vH;
 void main() {
-  float pix = 2. / (projectionMatrix[1][1] * uRes.y);
+  // (pixels of a screen 540 high, where the widths below were tuned: the same part of any screen)
+  float pix = 2. / (projectionMatrix[1][1] * uRes.y) * clamp(min(uRes.x, uRes.y) / 540., 1., 4.);
   vec3 p;
   if (aQ.x < -.5) {
     // a spark that stays a few pixels wide: it shows the place when the column is seen end on, from above

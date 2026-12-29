@@ -6,7 +6,7 @@ import { ducklingGeometry, DUCKLING_GLSL, DUCKLING_U, DUCKLING_STAND, DUCKLING_S
 import { sin, cos, max, min, abs, PI, damp, clamp, hypot, atan2, sstep } from '../core/math.js';
 
 const MAX = 40, HOME = 25;          // how many at most; how far from the centre they wander, metres
-const NEAR = 30, FAR = 60;          // the duck closer than NEAR to the centre calls them; beyond FAR they go home
+const NEAR = 45, FAR = 75;
 const SEEN = 3000;                  // further than that from the centre nothing is moved nor drawn
 const APART = 0.85;                 // the room each one keeps around itself, metres
 const GOLD = 2.399963;              // the golden angle: points turned by it one after the other never line up
