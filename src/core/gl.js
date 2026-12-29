@@ -5,22 +5,13 @@
 // 60 fps: fewer pixels first, then a shorter draw distance. Shaders ported from its WGSL to GLSL ES 3.00.
 // ============================================================================
 import * as THREE from 'three';
-import { sget, sset } from './store.js';
+import { pickQuality, createGovernor, createFrameLog, RUNGS } from './quality.js';
 import { G, GLSL_COMMON, FS_VERT } from './shaderlib.js';
 import { min, max, round, sqrt } from './math.js';
 
-// ---------------------------------------------------------------- quality level, chosen before anything is built
-// tier: 0 High, 1 Medium, 2 Low. localStorage.duckventure.q = "tier,pixels,detail"; .load is set while the world
-// is built: still set on the next visit means that load crashed the tab, so this one runs a tier lower.
-export function pickQuality() {
-  const mob = matchMedia('(pointer:coarse)').matches, mem = navigator.deviceMemory;
-  const keep = (k, v) => sset('duckventure.' + k, v);
-  let sv = (sget('duckventure.q') || '').split(','), tier, bad = sget('duckventure.load');
-  const forced = new URLSearchParams(location.search).get('q');
-  tier = forced !== null ? +forced : sv[0] ? +sv[0] : mob ? (mem && mem <= 4 ? 2 : 1) : mem && mem <= 4 ? 2 : 0;
-  if (bad && tier < 2 && forced === null) { sv = [++tier]; keep('q', tier); }
-  return { tier, mob, keep, saved: sv, AA: tier > 1 ? 0 : tier ? 2 : 4, WATER: tier > 1 ? 256 : 512, RAYN: tier > 1 ? 10 : tier ? 16 : 28, DETAIL: tier > 1 ? 512 : 1024 };
-}
+// The quality choice (Auto, or a level under Options) and its governor live in quality.js; pickQuality is still
+// exported from here for main.js.
+export { pickQuality };
 
 const NOISE = /* glsl */`
 float h31(vec3 p) { vec3 q = fract(p * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -96,6 +87,7 @@ void main() {
 // bloom chain
 const F_DOWN0 = HEAD + /* glsl */`
 uniform sampler2D t; uniform vec2 e;
+uniform vec4 s;  // the source's drawn corner: xy its size in uv, zw the last texel centre it may read
 // a NaN or Inf texel (one bad pixel of any scene shader) would be smeared by the chain into a black square: dropped
 // here with a bit test (an all-ones exponent), which no fast-math compiler can fold away as it may isnan()
 bool bad(vec3 c) { return any(equal(floatBitsToUint(c) & uvec3(0x7f800000u), uvec3(0x7f800000u))); }
@@ -103,14 +95,15 @@ bool bad(vec3 c) { return any(equal(floatBitsToUint(c) & uvec3(0x7f800000u), uve
 // channel at -1 or below, 1 / (1 + max) is infinite or negative and the chain made a NaN square from finite pixels
 vec4 kar(vec3 c) { if (bad(c)) return vec4(0.); c = clamp(c, vec3(0.), vec3(24.)); float w = 1. / (1. + max(c.r, max(c.g, c.b))); return vec4(c * w, w); }
 void main() {
-  vec4 m = kar(texture(t, vUv + e * vec2(-1., -1.)).rgb) + kar(texture(t, vUv + e * vec2(1., -1.)).rgb)
-         + kar(texture(t, vUv + e * vec2(-1., 1.)).rgb) + kar(texture(t, vUv + e * vec2(1., 1.)).rgb);
+  vec2 u = vUv * s.xy;
+  vec4 m = kar(texture(t, min(u + e * vec2(-1., -1.), s.zw)).rgb) + kar(texture(t, min(u + e * vec2(1., -1.), s.zw)).rgb)
+         + kar(texture(t, min(u + e * vec2(-1., 1.), s.zw)).rgb) + kar(texture(t, min(u + e * vec2(1., 1.), s.zw)).rgb);
   if (m.a <= 0.) { fragColor = vec4(0., 0., 0., 1.); return; }
   fragColor = vec4(m.rgb / m.a, 1.);
 }`;
 const F_DOWN = HEAD + /* glsl */`
-uniform sampler2D t; uniform vec2 e;
-void main() { fragColor = (texture(t, vUv + e * vec2(-1., -1.)) + texture(t, vUv + e * vec2(1., -1.)) + texture(t, vUv + e * vec2(-1., 1.)) + texture(t, vUv + e * vec2(1., 1.))) * .25; }`;
+uniform sampler2D t; uniform vec2 e; uniform vec4 s;
+void main() { vec2 u = vUv * s.xy; fragColor = (texture(t, min(u + e * vec2(-1., -1.), s.zw)) + texture(t, min(u + e * vec2(1., -1.), s.zw)) + texture(t, min(u + e * vec2(-1., 1.), s.zw)) + texture(t, min(u + e * vec2(1., 1.), s.zw))) * .25; }`;
 
 // volumetric light shafts under water (half resolution): the caustic pattern carried down the sun direction
 const F_RAYS = (n) => HEAD + GLSL_COMMON + /* glsl */`
@@ -118,17 +111,20 @@ uniform sampler2D tDepth;
 uniform vec3 uCR, uCU, uCF;
 uniform vec2 uNF;
 uniform float uRays;
+uniform int uN;     // steps (the quality's), at most ${n}
+uniform vec4 uDS;   // the depth's drawn corner (as s in the bloom)
 void main() {
-  float dp = texture(tDepth, vUv).r;
+  float dp = texture(tDepth, min(vUv * uDS.xy, uDS.zw)).r;
   vec2 nd = vUv * 2. - 1.;
   vec3 rv = uCF + uCR * nd.x + uCU * nd.y; float rl = length(rv); vec3 rd = rv / rl;
   float zl = uNF.x * uNF.y / (uNF.y - dp * (uNF.y - uNF.x));
   float tm = min(zl * rl, 110.);
   if (rd.y > 1e-4) tm = min(tm, -uCam.y / rd.y);
   tm = max(tm, 0.);
-  float dt = tm / ${n}.; float j = ign(gl_FragCoord.xy);
+  float dt = tm / float(uN); float j = ign(gl_FragCoord.xy);
   vec3 acc = vec3(0.);
   for (int i = 0; i < ${n}; i++) {
+    if (i >= uN) break;
     float t = (float(i) + j) * dt; vec3 p = uCam + rd * t;
     vec2 q = p.xz - uSun.xz * (p.y / uSun.y);
     float pat = ss(.95, 1.5, textureLod(uWaterTex, q / 27., 2.5).r) * ss(.8, 1.35, textureLod(uWaterTex, q.yx / 11. + .3, 2.).r);
@@ -146,6 +142,7 @@ uniform vec4 uFx2;     // blur centre xy, bloom strength, vignette
 uniform vec3 uRush;    // speed lines: strength, time, the picture's width over its height
 float h11(float n) { return fract(sin(n * 127.1) * 43758.5453); }
 uniform vec3 uTint;
+uniform vec4 uSS, uSR, uSB; // the drawn corners of the scene, the shafts and the bloom (as s in the bloom)
 uniform float uLift;  // the deep sea's warm blacks (0 above the water and in space)
 uniform float uSat;   // FROM LAB: how much colour is kept (0.93; less in the storm)
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
@@ -158,11 +155,11 @@ void main() {
     vec2 dir = (uv - uFx2.xy) * uFx.z; float j = ign(gl_FragCoord.xy) - .5;
     c = vec3(0.);
     // the near end of the smear leans blue, the far end red: a little colour fringe that reads as speed
-    for (int i = 0; i < 6; i++) { float t = (float(i) + .5) / 6.; c += texture(tS, uv - dir * ((float(i) + j) / 6.)).rgb * mix(vec3(1.), vec3(2. * t, 1., 2. - 2. * t), .6); }
+    for (int i = 0; i < 6; i++) { float t = (float(i) + .5) / 6.; c += texture(tS, min(max(uv - dir * ((float(i) + j) / 6.), 0.) * uSS.xy, uSS.zw)).rgb * mix(vec3(1.), vec3(2. * t, 1., 2. - 2. * t), .6); }
     c /= 6.;
-  } else c = texture(tS, uv).rgb;
-  c += texture(tR, uv).rgb * uFx.y;
-  vec3 bl = texture(tB, uv).rgb;
+  } else c = texture(tS, min(uv * uSS.xy, uSS.zw)).rgb;
+  c += texture(tR, min(uv * uSR.xy, uSR.zw)).rgb * uFx.y;
+  vec3 bl = texture(tB, min(uv * uSB.xy, uSB.zw)).rgb;
   // a NaN or Inf pixel left by a scene shader shows as a black or white dot: the bloom (made finite) stands in for it
   if (any(equal(floatBitsToUint(c) & uvec3(0x7f800000u), uvec3(0x7f800000u)))) c = bl;
   c = mix(c, bl, .06 * uFx2.z) + bl * .03 * uFx2.z;
@@ -228,69 +225,109 @@ export function createGL(canvas, Q) {
   pass(mat(F_DETAIL(Q.DETAIL)), detailRT);
   G.uDetailTex.value = detailRT.texture;
 
-  // ---- resolution: the scene is drawn at `pix` pixels and scaled up to the window; frame() tunes it and the
-  // draw distance scale `det` for 60 fps; both start where the last visit left them.
-  // The most pixels each level draws (adapt() climbs to it whenever frames are short): before, every level shared
-  // High's ceiling, so on a computer Medium drew the same 3.7 million pixels as High and Low climbed back to them.
-  // Computer: High 2560 x 1440, Medium 1920 x 1080, Low 1280 x 720; phone: 1600 x 900, 1600 x 900, 960 x 540.
-  const TI = min(max(Q.tier | 0, 0), 2), PIXMAX = Q.mob ? [1600 * 900, 1600 * 900, 960 * 540][TI] : [2560 * 1440, 1920 * 1080, 1280 * 720][TI], PIXMIN = Q.mob ? 22e4 : 4e5, DETMIN = 0.45;
-  const st = { W: 0, H: 0, DW: 0, DH: 0, pix: min(PIXMAX, +Q.saved[1] || (Q.tier > 1 ? 41e4 : Q.mob ? 1280 * 720 : PIXMAX)), det: +Q.saved[2] || 1, fixed: false };
-  let dynN = 0, dynT = 0, dynBad = 0, dynOk = 0, dynWait = 3, dynLong = 0, dynCool = 0, dynMiss = 0, dynFast = null;
-  let sceneRT = null, raysRT = null, bloom = [];
+  const TI = min(max(Q.tier | 0, 0), 2);
+  const PIXTOP = Q.mob ? (Q.auto ? 1600 * 900 : [1600 * 900, 1600 * 900, 960 * 540][TI]) : (Q.auto ? 2560 * 1440 : [2560 * 1440, 1920 * 1080, 1280 * 720][TI]);
+  const PIXMIN = Q.soft ? 15e4 : Q.mob ? 22e4 : 4e5;
+  const st = { W: 0, H: 0, AW: 0, AH: 0, DW: 0, DH: 0, top: PIXTOP, pix: PIXTOP, px: 1, det: 1, fixed: false, rung: 0, aa: Q.AA, rays: Q.RAYN, nb: 5, water: 2, hz: 60, step: 1000 / 60 };
+  let sceneRT = null, raysRT = null, bloom = [], dynFast = null;
   const NB = Q.tier > 1 ? 4 : 5;
-  const mRays = mat(F_RAYS(Q.RAYN), { ...G, tDepth: { value: null }, uCR: { value: new THREE.Vector3() }, uCU: { value: new THREE.Vector3() }, uCF: { value: new THREE.Vector3() }, uNF: { value: new THREE.Vector2(0.2, 500) }, uRays: { value: 0.54 } });
-  const mDown0 = mat(F_DOWN0, { t: { value: null }, e: { value: new THREE.Vector2() } });
-  const mDown = mat(F_DOWN, { t: { value: null }, e: { value: new THREE.Vector2() } });
-  const mUp = mat(F_DOWN, { t: { value: null }, e: { value: new THREE.Vector2() } }, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, transparent: true });
-  const mPost = mat(F_POST, { tS: { value: null }, tR: { value: null }, tB: { value: null }, uFx: { value: new THREE.Vector4(0.62, 1, 0, 0) }, uFx2: { value: new THREE.Vector4(0.5, 0.5, 1, 0.55) }, uRush: { value: new THREE.Vector3(0, 0, 1) }, uLift: { value: 1 }, uSat: { value: 0.93 }, uTint: { value: new THREE.Vector3(1, 1, 1) } });
-
+  const mRays = mat(F_RAYS(Q.RAYN), { ...G, tDepth: { value: null }, uCR: { value: new THREE.Vector3() }, uCU: { value: new THREE.Vector3() }, uCF: { value: new THREE.Vector3() }, uNF: { value: new THREE.Vector2(0.2, 500) }, uRays: { value: 0.54 }, uN: { value: Q.RAYN }, uDS: { value: new THREE.Vector4(1, 1, 1, 1) } });
+  const mDown0 = mat(F_DOWN0, { t: { value: null }, e: { value: new THREE.Vector2() }, s: { value: new THREE.Vector4(1, 1, 1, 1) } });
+  const mDown = mat(F_DOWN, { t: { value: null }, e: { value: new THREE.Vector2() }, s: { value: new THREE.Vector4(1, 1, 1, 1) } });
+  const mUp = mat(F_DOWN, { t: { value: null }, e: { value: new THREE.Vector2() }, s: { value: new THREE.Vector4(1, 1, 1, 1) } }, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, transparent: true });
+  const mPost = mat(F_POST, { tS: { value: null }, tR: { value: null }, tB: { value: null }, uSS: { value: new THREE.Vector4(1, 1, 1, 1) }, uSR: { value: new THREE.Vector4(1, 1, 1, 1) }, uSB: { value: new THREE.Vector4(1, 1, 1, 1) }, uFx: { value: new THREE.Vector4(0.62, 1, 0, 0) }, uFx2: { value: new THREE.Vector4(0.5, 0.5, 1, 0.55) }, uRush: { value: new THREE.Vector3(0, 0, 1) }, uLift: { value: 1 }, uSat: { value: 0.93 }, uTint: { value: new THREE.Vector3(1, 1, 1) } });
+  // a target's drawn corner, for the shaders: its size in uv, and the last texel centre that may be read
+  const corner = (t, v) => { const w = t.viewport.z, h = t.viewport.w; return v.set(w / t.width, h / t.height, (w - 0.5) / t.width, (h - 0.5) / t.height); };
+  const dropTargets = (list) => { for (const t of list) if (t) { t.depthTexture?.dispose(); t.dispose(); } };
+  function makeScene(AW, AH, aa) {
+    dropTargets([sceneRT]);
+    const depthTexture = new THREE.DepthTexture(AW, AH); depthTexture.type = THREE.UnsignedIntType;
+    depthTexture.minFilter = depthTexture.magFilter = THREE.NearestFilter;
+    sceneRT = rt(AW, AH, { depthBuffer: true, depthTexture, samples: aa });
+  }
   function resize() {
     const dpr = min(devicePixelRatio || 1, 3);
     st.DW = max(2, round(canvas.clientWidth * dpr)); st.DH = max(2, round(canvas.clientHeight * dpr));
-    const s = min(1, sqrt(st.pix / (st.DW * st.DH)));
-    const w = max(2, round(st.DW * s) & ~1), h = max(2, round(st.DH * s) & ~1);
-    if (w === st.W && h === st.H) return false;
-    dynN = 0; dynT = -300; // let the new size settle before measuring again
+    const D = st.DW * st.DH, top = min(PIXTOP, D);
+    if (top !== st.top) { st.top = top; st.pix = max(PIXMIN, top * st.px); } // (a new window: the rung's share of its pixels)
+    const fit = (p) => { const s = min(1, sqrt(p / D)); return [max(2, round(st.DW * s) & ~1), max(2, round(st.DH * s) & ~1)]; };
+    const [w, h] = fit(min(st.pix, st.top)), [tw, th] = fit(st.top);
+    const AW = max(w, tw), AH = max(h, th), newSize = AW !== st.AW || AH !== st.AH;
+    if (!newSize && sceneRT && sceneRT.samples === st.aa && w === st.W && h === st.H) return false;
+    if (newSize) {
+      dropTargets([raysRT, ...bloom]);
+      raysRT = rt(AW >> 1, AH >> 1); bloom = [];
+      for (let i = 0; i < NB; i++) bloom.push(rt(max(1, AW >> (i + 1)), max(1, AH >> (i + 1))));
+      st.AW = AW; st.AH = AH;
+    }
+    if (newSize || !sceneRT || sceneRT.samples !== st.aa) makeScene(AW, AH, st.aa);
     st.W = w; st.H = h;
-    renderer.setSize(w, h, false);
-    for (const t of [sceneRT, raysRT, ...bloom]) if (t) { t.depthTexture?.dispose(); t.dispose(); }
-    const depthTexture = new THREE.DepthTexture(w, h); depthTexture.type = THREE.UnsignedIntType;
-    depthTexture.minFilter = depthTexture.magFilter = THREE.NearestFilter;
-    sceneRT = rt(w, h, { depthBuffer: true, depthTexture, samples: Q.AA });
-    raysRT = rt(w >> 1, h >> 1);
-    bloom = [];
-    for (let i = 0; i < NB; i++) bloom.push(rt(max(1, w >> (i + 1)), max(1, h >> (i + 1))));
+    if (newSize || canvas.width !== AW || canvas.height !== AH) renderer.setSize(AW, AH, false);
+    sceneRT.viewport.set(0, 0, w, h); raysRT.viewport.set(0, 0, max(1, w >> 1), max(1, h >> 1));
+    for (let i = 0; i < NB; i++) bloom[i].viewport.set(0, 0, max(1, w >> (i + 1)), max(1, h >> (i + 1)));
+    corner(sceneRT, mPost.uniforms.uSS.value); corner(raysRT, mPost.uniforms.uSR.value); corner(bloom[0], mPost.uniforms.uSB.value);
+    corner(sceneRT, mRays.uniforms.uDS.value);
     G.uRes.value.set(w, h, 1 / w, 1 / h);
     return true;
   }
 
-  // Dynamic resolution for 60 fps, after Abyssal Garden's frame(): every second, scale the load by k.
-  // Slow for two periods in a row means fewer pixels (and twice as long before trying to go back up); at the
-  // display's rate there is no telling if there is room, so try a little more now and then.
-  // step: when play is capped (one callback in 2 at 120 Hz), the cap's interval. A capped frame is then judged by
-  // whether it missed that step (a gap over 1.4 steps), not by the window's average: an even 16.7 ms frame is only
-  // 0.9 ms under the 17.6 ms line, and a busy computer's jitter around it took the picture down to its floor.
-  function adapt(dtr, fast, step = 0) {
-    if (st.fixed || dtr >= 1e3) return;
-    if (fast !== dynFast) { dynFast = fast; dynN = dynMiss = dynBad = 0; dynT = -1500; dynLong = 0; }
-    if (dynCool > 0) { dynCool -= dtr; return; }
-    if (dtr > 60 && ++dynLong < 4) return;
-    if (step && dtr > step * 1.4 && dynT >= 0) dynMiss++;
-    if ((dynT += dtr) > 0 && (dynN++, dynT > (fast ? 400 : 1000))) {
-      const a = dynT / dynN, miss = dynMiss / dynN; let k = 1;
-      if (step ? miss > 0.1 : a > 17.6) { dynOk = 0; if (++dynBad > 1) { k = step ? max(0.7, 1 - miss) : 15 / a; dynBad = 0; dynWait = min(dynWait * 2, 60); } }
-      else { dynBad = 0; if (!step && a < 12.5) k = 15 / a; else if (++dynOk > dynWait) { k = 1.17; dynOk = 0; } }
-      k = k < 0.5 ? 0.5 : k > 1.7 ? 1.7 : k;
-      const top = min(PIXMAX, st.DW * st.DH), mid = max(top / 2, PIXMIN), was = st.pix + st.det;
-      // too slow: pixels down to `mid` first, then draw distance, then the remaining pixels; faster goes back the same way
-      if (k < 1 ? st.pix > mid || st.det <= DETMIN : st.pix < mid || st.det >= 1) {
-        const end = k < 1 ? (st.det > DETMIN ? mid : PIXMIN) : st.det < 1 ? mid : top;
-        st.pix *= k; if (k < 1 ? st.pix < end : st.pix > end) st.pix = end;
-      } else { st.det *= sqrt(k); st.det = st.det < DETMIN ? DETMIN : st.det > 1 ? 1 : st.det; }
-      if (was !== st.pix + st.det) Q.keep('q', [Q.tier, st.pix < top ? st.pix | 0 : '', st.det]);
-      dynN = dynT = dynMiss = 0; dynLong = 0; if (resize()) dynCool = 500;
+  // ---- the rung's settings, and the governor that picks it
+  const look = Q.look; // a level chosen under Options: its own MSAA, shaft steps and bloom
+  function apply(r) {
+    const R = RUNGS[r]; st.rung = r;
+    st.px = R.px; st.pix = max(PIXMIN, st.top * R.px); st.det = R.det; st.water = R.water;
+    st.aa = look ? look.aa : min(Q.AA, R.aa); st.rays = min(Q.RAYN, look ? look.rays : R.rays); st.nb = min(NB, look ? look.bloom : R.bloom);
+    mRays.uniforms.uN.value = st.rays; G.uDet.value = st.det;
+    if (sceneRT) resize();
+  }
+  // what Auto learnt on this device, kept for the next visit (a step lighter scenery when it lived on the lowest rungs)
+  let saveT = 0;
+  const remember = () => {
+    if (!Q.auto || gov.pinned) return; clearTimeout(saveT);
+    saveT = setTimeout(() => {
+      const m = Object.assign({}, gov.mem); if (gov.key) m[gov.key] = gov.rung;
+      const v = Object.values(m), mean = v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0;
+      const t = Q.tier < 2 && v.length >= 2 && mean >= 8 ? Q.tier + 1 : Q.learnt && Q.learnt.t >= 0 ? Q.learnt.t : Q.tier;
+      Q.keep('auto.v1', JSON.stringify({ g: Q.gpu, t, r: m }));
+    }, 1500);
+  };
+  const gov = createGovernor({ start: Q.start, pin: Q.pin, learnt: Q.auto ? Q.learnt : null, onRung: (r) => { apply(r); remember(); } });
+  apply(gov.rung);
+  const log = createFrameLog();
+
+  // the GPU's own clock (EXT_disjoint_timer_query_webgl2: Chromium on computers), one query a frame, read a few
+  // frames later; -1 where there is none
+  const tq = { ext: renderer.extensions.has('EXT_disjoint_timer_query_webgl2') ? renderer.extensions.get('EXT_disjoint_timer_query_webgl2') : null, free: [], busy: [], cur: null, ms: -1 };
+  const tqBegin = () => { if (!tq.ext || tq.cur) return; tq.cur = tq.free.pop() || gl.createQuery(); gl.beginQuery(tq.ext.TIME_ELAPSED_EXT, tq.cur); };
+  const tqEnd = () => {
+    if (!tq.cur) return; gl.endQuery(tq.ext.TIME_ELAPSED_EXT); tq.busy.push(tq.cur); tq.cur = null;
+    while (tq.busy.length) {
+      const q = tq.busy[0]; if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) break;
+      tq.busy.shift(); const ns = gl.getQueryParameter(q, gl.QUERY_RESULT); tq.free.push(q);
+      if (!gl.getParameter(tq.ext.GPU_DISJOINT_EXT)) tq.ms = ns / 1e6;
     }
+    if (tq.busy.length > 6) { tq.free.push(...tq.busy); tq.busy.length = 0; } // results that never come: start again
+  };
+  let programsSeen = 0, builtNow = false, playT = 0;
+
+  // Told every drawn frame by the game's loop. step: the interval the frame was meant to take (the refresh, or the
+  // cap's step); 0 when unknown (60 a second is assumed). fast: the menu stands (its blurred picture is not judged).
+  // A frame that built a shader program is a hitch, never load.
+  function adapt(dtr, fast, step = 0) {
+    if (step > 0) { st.step = step; }
+    if (!fast) log.add(playT += min(dtr, 1000), dtr); // (on the clock of play: the report's last minute is the last minute played)
+    if (st.fixed || dtr >= 1e3) return;
+    if (fast !== dynFast) { dynFast = fast; gov.phase(); }
+    if (fast) return;
+    gov.frame(dtr, step || 1000 / 60, tq.ms, builtNow);
     G.uDet.value = st.det;
+  }
+  // the place being drawn (sea, sky, space, storm...): each keeps its own rung
+  const place = (key) => { if (key !== gov.key) { gov.place(key); remember(); } };
+  // for the report and the stats line
+  function quality() {
+    return { auto: Q.auto, level: Q.auto ? 'Auto' : ['High', 'Medium', 'Low'][TI], rung: st.rung, rungs: RUNGS.length, tier: TI, W: st.W, H: st.H, DW: st.DW, DH: st.DH, aa: st.aa, rays: st.rays, nb: st.nb, det: st.det,
+      gpuMs: tq.ext ? tq.ms : -1, place: gov.key, moves: gov.moves, pinned: gov.pinned, cpuBound: gov.cpuBound, step: st.step, frames: (ms) => log.stats(playT, ms, st.step) };
   }
 
   const fx = { water: true, exposure: 0.62, rays: 1, raysAmt: 0.54, blur: 0, blurX: 0.5, blurY: 0.5, rush: 0, flash: 0, bloom: 1, vignette: 0.55, tint: mPost.uniforms.uTint.value, lift: mPost.uniforms.uLift, sat: mPost.uniforms.uSat };
@@ -300,9 +337,14 @@ export function createGL(canvas, Q) {
   let waterN = 0;
   function frame(scene, camera) {
     renderer.info.reset();
+    tqBegin();
+    try { draw(scene, camera); } finally { tqEnd(); }
+    const np = renderer.info.programs ? renderer.info.programs.length : 0; builtNow = np > programsSeen; programsSeen = np;
+  }
+  function draw(scene, camera) {
     // the animated water texture (512 px, 5 caustic loops + 10 waves a texel, then its mipmaps): every other frame is
-    // enough for its slow drift, and none while the sea is not drawn (another world, or the planet covers it)
-    if (fx.water && (waterN++ & 1) === 0) pass(mWater, waterRT);
+    // enough for its slow drift (every 3rd or 4th on the lightest rungs), and none while the sea is not drawn
+    if (fx.water && (waterN++ % st.water) === 0) pass(mWater, waterRT);
     renderer.setRenderTarget(sceneRT);
     renderer.setClearColor(0x000000, 1);
     renderer.clear(true, true, false);
@@ -318,14 +360,15 @@ export function createGL(canvas, Q) {
       u.uRays.value = fx.raysAmt;
       pass(mRays, raysRT);
     }
-    // bloom: scene -> b0 -> ... -> bN ; up: bN -> bN-1 (additive) ... -> b0
-    for (let i = 0; i < NB; i++) {
+    // bloom: scene -> b0 -> ... -> bN ; up: bN -> bN-1 (additive) ... -> b0 (the rung may use fewer levels)
+    const nb = st.nb;
+    for (let i = 0; i < nb; i++) {
       const src = i ? bloom[i - 1] : sceneRT, m = i ? mDown : mDown0;
-      m.uniforms.t.value = src.texture; m.uniforms.e.value.set(0.5 / bloom[i].width, 0.5 / bloom[i].height);
+      m.uniforms.t.value = src.texture; m.uniforms.e.value.set(0.5 / bloom[i].width, 0.5 / bloom[i].height); corner(src, m.uniforms.s.value);
       pass(m, bloom[i]);
     }
-    for (let i = NB - 1; i > 0; i--) {
-      mUp.uniforms.t.value = bloom[i].texture; mUp.uniforms.e.value.set(0.75 / bloom[i].width, 0.75 / bloom[i].height);
+    for (let i = nb - 1; i > 0; i--) {
+      mUp.uniforms.t.value = bloom[i].texture; mUp.uniforms.e.value.set(0.75 / bloom[i].width, 0.75 / bloom[i].height); corner(bloom[i], mUp.uniforms.s.value);
       pass(mUp, bloom[i - 1]);
     }
     const p = mPost.uniforms;
@@ -339,5 +382,5 @@ export function createGL(canvas, Q) {
   function toScreen() { renderer.setRenderTarget(null); }
 
   resize();
-  return { renderer, gl, st, fx, resize, adapt, frame, toScreen, pass, mat, rt, v3 };
+  return { renderer, gl, st, fx, resize, adapt, place, quality, frame, toScreen, pass, mat, rt, v3 };
 }

@@ -233,7 +233,7 @@ export const LEAVE_EARTH = {
     ],
   },
   f: {
-    name: "The book's tune with e's take-off sound: speeding up, a pulsing bass, a soft whoosh up", bpm: 80, bpm2: 152, hold: 0.7, echo: 0.12, echoBeats: 0.5, wet: 0.5, vol: 1,
+    name: "The book's tune with e's take-off sound: speeding up, a pulsing bass, a soft whoosh up", bpm: 80, bpm2: 152, hold: 0.7, echo: 0.12, echoBeats: 0.5, wet: 0.5, vol: 1.21,
     parts: [
       { sound: 'pulse', vol: 0.065, pan: -0.1, notes: 'C#5:2 D5:2 C#5:2 B4:2 C#5:2 D5:2 E5:2 F#5:4 E5:2 D5:2 C#5:4 E5:2 F#5:2 B4:4' },
       { sound: 'box', vol: 0.035, pan: 0.2, roll: 0.05, notes: 'C#6:2 D6:2 C#6:2 B5:2 C#6:2 D6:2 E6:2 F#6:4 E6:2 D6:2 C#6:4 E6:2 F#6:2 B4+D5+F#5+B5:4' },
@@ -242,7 +242,7 @@ export const LEAVE_EARTH = {
     ],
   },
   g: {
-    name: 'Music box taking off: a climbing music-box arpeggio under it, speeding up, a sparkling run up at the end', bpm: 78, bpm2: 150, hold: 0.6, echo: 0.16, echoBeats: 0.75, wet: 0.55, vol: 1,
+    name: 'Music box taking off: a climbing music-box arpeggio under it, speeding up, a sparkling run up at the end', bpm: 78, bpm2: 150, hold: 0.6, echo: 0.16, echoBeats: 0.75, wet: 0.55, vol: 0.59,
     parts: [
       { sound: 'box', vol: 0.16, pan: -0.1, notes: 'C#5:2 D5:2 C#5:2 B4:2 C#5:2 D5:2 E5:2 F#5:4 E5:2 D5:2 C#5:4 E5:2 F#5:2 B4:4' },
       { sound: 'box', vol: 0.06, pan: 0.25, roll: 0.03, notes: 'F#4:2 B3:2 D4:2 F#4:2 B4:2 D4:2 F#4:2 A4:2 D5:2 E4:2 G4:2 F#4:2 A#4:2 G4:2 F#4:2 B3+F#4:4' },
@@ -252,7 +252,7 @@ export const LEAVE_EARTH = {
     ],
   },
   h: {
-    name: 'Soft and dreamy: the water flute, slower, a long echo, a choir that grows and opens, a slow whoosh up', bpm: 66, bpm2: 98, hold: 1.4, echo: 0.3, echoBeats: 1, wet: 0.85, vol: 1,
+    name: 'Soft and dreamy: the water flute, slower, a long echo, a choir that grows and opens, a slow whoosh up', bpm: 66, bpm2: 98, hold: 1.4, echo: 0.3, echoBeats: 1, wet: 0.85, vol: 0.5,
     parts: [
       { sound: 'soft', vol: 0.1, pan: -0.1, swell: 1.6, notes: 'C#5:2 D5:2 C#5:2 B4:2 C#5:2 D5:2 E5:2 F#5:4 E5:2 D5:2 C#5:4 E5:2 F#5:2 B4:4' },
       { sound: 'pad', vol: 0.026, pan: 0.15, grow: 2.2, open: 2.5, swell: 1.4, notes: 'F#4+A#4:2 B3+D4+F#4:8 A3+D4+F#4:8 G3+B3+E4:4 F#3+A#3+C#4:4 G3+B3+D4:2 F#3+A#3+C#4:2 B3+F#4+C#5:4' },
@@ -261,7 +261,7 @@ export const LEAVE_EARTH = {
     ],
   },
   i: {
-    name: 'The second line jumps an octave higher, speeding up, and ends in a shimmer that opens on a bright chord', bpm: 84, bpm2: 168, hold: 0.9, echo: 0.14, echoBeats: 0.5, wet: 0.55, vol: 1,
+    name: 'The second line jumps an octave higher, speeding up, and ends in a shimmer that opens on a bright chord', bpm: 84, bpm2: 168, hold: 0.9, echo: 0.14, echoBeats: 0.5, wet: 0.55, vol: 0.68,
     parts: [
       { sound: 'soft', vol: 0.1, pan: -0.1, notes: 'C#5:2 D5:2 C#5:2 B4:2 C#5:2 D5:2 E5:2 F#5:4 E6:2 D6:2 C#6:4 E6:2 F#6:2 B5:4' },
       { sound: 'box', vol: 0.04, pan: 0.2, notes: '-:18 E6:2 D6:2 C#6:4 E6:2 F#6:2 B5:1 D#6:1 F#6:1 B6:1' },
@@ -271,7 +271,7 @@ export const LEAVE_EARTH = {
     ],
   },
   j: {
-    name: 'A gentle bell: long ringing notes over a soft choir, speeding up a little, a slow whoosh up', bpm: 76, bpm2: 132, hold: 1, echo: 0.2, echoBeats: 0.75, wet: 0.7, vol: 1,
+    name: 'A gentle bell: long ringing notes over a soft choir, speeding up a little, a slow whoosh up', bpm: 76, bpm2: 132, hold: 1, echo: 0.2, echoBeats: 0.75, wet: 0.7, vol: 0.5,
     parts: [
       { sound: 'bell', vol: 0.14, pan: -0.05, notes: 'C#5:2 D5:2 C#5:2 B4:2 C#5:2 D5:2 E5:2 F#5:4 E5:2 D5:2 C#5:4 E5:2 F#5:2 B4:4' },
       { sound: 'pad', vol: 0.02, pan: 0.15, grow: 1.8, open: 2, notes: '-:2 B3+D4+F#4:8 A3+D4+F#4:8 G3+B3+E4:4 F#3+A#3+C#4:4 G3+B3+D4:2 F#3+A#3+C#4:2 B3+D4+F#4:4' },

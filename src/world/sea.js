@@ -31,6 +31,9 @@ in vec2 vSh; in vec4 vDs;
 uniform vec3 uPit; // the pit's centre (x, z) and the level of the floor around it
 void main() {
   vec3 p = vWp;
+  // seen from above the water, the floor under more than 256 m of water is gone: applyMedium multiplies it by
+  // exp(-SIG * 1.3 * path) < 0.0015 even in blue, so only the water's own light is left. Skip the floor's shading
+  // there (from the boat or the sky most of the sea's pixels are that far)
   if (uCam.y > 0. && p.y < -1.) { float dw = length(p - uCam) * -p.y / (uCam.y - p.y); if (dw > 256.) { fragColor = fin(applyMedium(vec3(0.), p)); return; } }
   TerrainOut t = terrainDS(p.xz, vSh, vDs);
   vec3 n0 = normalize(vec3(-t.g.x, 1., -t.g.y));

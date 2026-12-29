@@ -3,6 +3,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { pickQuality, createGL } from './core/gl.js';
+import { browserName, measureRefresh, snapRefresh, recheckRefresh } from './core/quality.js';
 import { G, lightUniforms } from './core/shaderlib.js';
 import { createInput } from './core/input.js';
 import { createAudio } from './core/audio.js';
@@ -44,6 +45,7 @@ const store = (o) => { try { if (saves.mine()) sset(SAVE, JSON.stringify(o)); } 
 
 async function boot() {
   const Q = pickQuality();
+  let hz = await measureRefresh(); // (the screen's refresh interval, in ms: what a frame is judged against)
   Q.keep('load', 1); addEventListener('pagehide', () => Q.keep('load', ''));
   await say('Waking the duck', 0.1);
   const gl = createGL(canvas, Q);
@@ -356,7 +358,7 @@ async function boot() {
       cardAt.copy(P.pos).project(camera);
       try {
         st.pix = max(pix, 1.4e6); gl.resize(); gl.fx.flash = 0; gl.frame(scene, camera);
-        c.width = st.W; c.height = st.H; c.getContext('2d').drawImage(renderer.domElement, 0, 0);
+        c.width = renderer.domElement.width; c.height = renderer.domElement.height; c.getContext('2d').drawImage(renderer.domElement, 0, 0);
         cardBeasts = album(c);
       } finally { st.pix = pix; gl.resize(); gl.fx.flash = flashWas; gl.frame(scene, camera); }
       return { canvas: c, x: clamp(cardAt.x * 0.5 + 0.5, 0, 1), y: clamp(0.5 - cardAt.y * 0.5, 0, 1) };
@@ -676,7 +678,32 @@ async function boot() {
   // the "load" mark is cleared here and not only on pagehide: in a frame without storage, what is written while the page
   // is being left is lost, and the next load took the reload for a crash and lowered the quality
   const reload = () => { Q.keep('load', ''); location.reload(); };
-  [$('qHigh'), $('qMed'), $('qLow')].forEach((b, i) => { if (i === Q.tier) b.className = 'on'; else b.onclick = () => { Q.keep('q', i); reload(); }; });
+  // Graphics: nothing to choose before playing. Auto by default; the levels stay under Options for special cases, with
+  // a report a player can copy and paste to us. The choice is kept on this device; a change restarts the game.
+  {
+    const cur = Q.auto ? 3 : Q.tier;
+    // a browser drawing without the graphics card (acceleration off, or a driver it refuses): the exact steps for this
+    // browser, on the first screen until "Got it", and always under Options > Graphics
+    if (Q.soft) {
+      const u = navigator.userAgent, how = /Edg\//.test(u) ? 'In Edge: Settings, System and performance, turn on "Use graphics acceleration when available", then Restart.'
+        : /Firefox\//.test(u) ? 'In Firefox: Settings, General, Performance: untick "Use recommended performance settings", tick "Use hardware acceleration when available", then restart Firefox.'
+        : /Chrome\//.test(u) ? 'In Chrome: Settings, System, turn on "Use graphics acceleration when available", then Relaunch.'
+        : 'Turn on hardware (graphics) acceleration in the browser\'s settings, then restart it.';
+      const how2 = how + ' If it is already on, the graphics driver may be too old for the browser: update it.';
+      $('soft').querySelector('.how').textContent = how;
+      $('gfxSoft').textContent = 'Your browser is drawing without the graphics card, so the game is slow. ' + how2; $('gfxSoft').style.display = '';
+      if (!sget('duckventure.softOk')) $('soft').style.display = '';
+      $('softOk').onclick = () => { sset('duckventure.softOk', 1); $('soft').style.display = 'none'; };
+    }
+    [$('qHigh'), $('qMed'), $('qLow'), $('qAuto')].forEach((b, i) => { if (i === cur) b.className = 'on'; else b.onclick = () => { Q.keep('gfx', i === 3 ? 'auto' : i); reload(); }; });
+    $('gfxSay').textContent = Q.auto ? 'Auto: the game keeps itself smooth.' : ['High', 'Medium', 'Low'][Q.tier] + ', chosen on this device. Auto suits almost everyone.';
+    $('perfCopy').onclick = async () => {
+      const t = perfReport(), box = $('perfText'), say = $('perfSay');
+      box.value = t; box.style.display = '';
+      try { await navigator.clipboard.writeText(t); say.textContent = 'Copied. Paste it in a message to us.'; }
+      catch (e) { box.focus(); box.select(); say.textContent = 'Select the text below and copy it.'; }
+    };
+  }
   const stamp = (iso) => { const bt = new Date(iso); return bt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ' + bt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); };
   try { $('ver').textContent = 'Build of ' + stamp(BUILD_TIME); $('verHud').textContent = 'build ' + stamp(BUILD_TIME); } catch (e) { /* no stamp */ }
   let newer = '';
@@ -708,7 +735,8 @@ async function boot() {
 
   let inRoom = false, room = null;
   const lookStore = { get() { try { return JSON.parse(sget('duckventure.look.v1') || 'null'); } catch { return null; } } };
-  const roomCtx = { THREE, renderer, canvas, createDuck, lookStore, lightUniforms, audio: { context: () => audio.context(), get out() { return audio.out; } }, quality: { tier: Q.tier }, ui: $('ui'), requestExit: () => exitRoom() };
+  const roomCtx = { THREE, renderer, canvas, createDuck, lookStore, lightUniforms, audio: { context: () => audio.context(), get out() { return audio.out; } }, quality: { tier: Q.roomTier }, ui: $('ui'), requestExit: () => exitRoom() };
+  const roomSize = () => { const s = gl.st, k = Math.min(1, Math.sqrt((Q.soft ? Math.max(s.W * s.H, 3e5) : Q.cls >= 5 ? 1280 * 720 : Q.mob ? 1600 * 900 : 2560 * 1440) / (s.DW * s.DH))); const w = Math.max(2, Math.round(s.DW * k)), h = Math.max(2, Math.round(s.DH * k)); renderer.setSize(w, h, false); return [w, h]; };
   const worldId = () => (space.world ? 'space' : P.mode === 'walk' && P.pos.y > 0 ? 'land' : P.pos.y > 2500 ? 'space' : P.pos.y > 0 ? 'sky' : P.can.swim ? 'swim' : 'sea');
   function enterRoom() {
     if (inRoom || menu) return;
@@ -717,14 +745,14 @@ async function boot() {
       room ||= createPettingRoom(roomCtx);
       inRoom = true; body.className = 'r' + (body.classList.contains('t') ? ' t' : '');
       gl.st.fixed = true; G.uWorldFx.value = 0;
-      room.enter({ world: worldId() }); room.resize(gl.st.W, gl.st.H, 1);
+      room.enter({ world: worldId() }); room.resize(...roomSize(), 1);
       $('fade').classList.remove('on');
     }, 300);
   }
   function exitRoom() {
     if (!inRoom) return;
     audio.door(); $('fade').classList.add('on');
-    setTimeout(() => { room.exit(); inRoom = false; gl.st.fixed = false; G.uWorldFx.value = 1; body.className = 'g' + (body.classList.contains('t') ? ' t' : ''); redress(); snap(); $('fade').classList.remove('on'); }, 300);
+    setTimeout(() => { room.exit(); inRoom = false; gl.st.fixed = false; renderer.setSize(gl.st.AW, gl.st.AH, false); G.uWorldFx.value = 1; body.className = 'g' + (body.classList.contains('t') ? ' t' : ''); redress(); snap(); $('fade').classList.remove('on'); }, 300);
   }
   $('nest').onclick = enterRoom;
   // The room built and its shaders handed to the GPU behind the menu, when the page is idle (never in play): its first
@@ -759,7 +787,7 @@ async function boot() {
   function resize() {
     gl.resize();
     camera.aspect = gl.st.W / gl.st.H; camera.updateProjectionMatrix();
-    if (inRoom && room) room.resize(gl.st.W, gl.st.H, 1);
+    if (inRoom && room) room.resize(...roomSize(), 1);
   }
   addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 200));
   resize();
@@ -768,7 +796,7 @@ async function boot() {
   const camVel = new THREE.Vector3(), lastCam = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
   const auto = { on: false, x: 0, y: 0, go: 0, boost: 0 };
   const perf = { n: 0, sum: 0, max: 0, list: new Float32Array(4096) };
-  let last = 0, time = 0, hudT = 0, expo = 0.62, stepPhase = 0;
+  let last = 0, time = 0, hudT = 0, expo = 0.62, stepPhase = 0, igpuTold = false, hzN = 0; const hzGaps = new Float32Array(90);
   const arrow = $('arrow'), arrowD = $('arrowD'), goal = $('goal'), spd = $('spd'), stick = $('stick'), fpsEl = $('fps');
   let goalText = '', gearText = '', rush = 0; const gearTip = $('gearTip');
 
@@ -776,13 +804,29 @@ async function boot() {
   const FPS = params.has('fps') ? +params.get('fps') : 60, CAP = !params.has('fps') || FPS > 0;
   let prevNow = 0, prevCb = 0, menuSince = -1, lowRate = false, since = 0, gi = 0, every = 1, iv = 1000 / 60;
   const gaps = new Float32Array(8), gs = new Float32Array(8);
+  // the performance report (Options > Graphics > Change): nothing personal, nothing sent; the player copies it
+  function perfReport() {
+    const q = gl.quality(), f = q.frames(60000), rate = Math.round(1000 / hz), dpr = +(devicePixelRatio || 1).toFixed(2), drawn = Math.round(1000 / (Math.max(1, Math.floor(1000 / FPS / hz + 0.2)) * hz));
+    const ms = (v) => v.toFixed(1) + ' ms', moves = q.moves;
+    return ['Duckventure performance report',
+      $('ver').textContent || '',
+      'Graphics chip: ' + (Q.gpu || 'not given by the browser'),
+      'Graphics acceleration: ' + (Q.soft ? 'OFF (the browser draws on the processor)' : 'on'),
+      'Browser: ' + browserName(),
+      `Screen: ${screen.width} x ${screen.height}, window ${innerWidth} x ${innerHeight} at ${dpr}x, ${rate} Hz; the game aims at ${drawn} frames a second`,
+      `Graphics: ${q.level}${q.auto ? `, rung ${q.rung} of ${q.rungs - 1} (0 is the best)` : ''}: ${q.W} x ${q.H} pixels, MSAA ${q.aa ? q.aa + 'x' : 'off'}, light rays ${q.rays}, draw distance ${Math.round(q.det * 100)} %; scenery ${['High', 'Medium', 'Low'][q.tier]}`,
+      `Last minute of play${f.n < 600 ? ' (play a minute first for a useful report)' : ''}: ${f.n} frames, median ${ms(f.p50)}, p99 ${ms(f.p99)}, ${f.slow} slow (a refresh missed), hitches over 50 ms: ${f.h50}, over 100 ms: ${f.h100} (worst ${Math.round(f.worst)} ms)`,
+      q.gpuMs > 0 ? 'GPU time a frame: ' + ms(q.gpuMs) : 'GPU time a frame: not measured by this browser',
+      q.auto ? `Auto this visit: ${moves.down} down, ${moves.up} up, ${moves.back} tries taken back${q.cpuBound ? `, ${q.cpuBound} slow seconds not caused by the picture` : ''}; place: ${q.place || 'menu'}` : '',
+    ].filter(Boolean).join('\n');
+  }
   function loop(now) {
     requestAnimationFrame(loop);
     if (paused) return;
     if (CAP) {
       if (prevCb) {
         gaps[gi++ & 7] = now - prevCb;
-        if (gi >= 8) { gs.set(gaps); gs.sort(); iv = (gs[3] + gs[4]) / 2; every = Math.max(1, Math.floor(1000 / FPS / iv + 0.2)); }
+        if (gi >= 8) { gs.set(gaps); gs.sort(); iv = (gs[3] + gs[4]) / 2; every = Math.max(1, Math.floor(1000 / FPS / iv + 0.2)); if (iv < hz * 0.85) hz = snapRefresh(iv); } // (a faster screen than at boot: the window moved)
       }
       prevCb = now;
       if (menu && !inRoom) { if (menuSince < 0) menuSince = now; } else menuSince = -1;
@@ -802,7 +846,9 @@ async function boot() {
     const tDt = window.__fixedDt || 0; if (tDt) dt = tDt;
 
     if (inRoom) { aState.mode = 'room'; room.update(dt, time); room.render(); return; } // (the game's sound steps back in the room, and its tune stops)
-    if (!lowRate) gl.adapt(dtr, menu, CAP && FPS > 0 && every > 1 && !menu ? every * iv : 0); // (20 frames a second behind the menu are a choice, not a slow GPU; a capped frame is judged by the cap's step)
+    if (!menu && !lowRate && dtr > 0 && dtr < 250) { hzGaps[hzN++ % 90] = dtr; if (hzN % 90 === 0) hz = recheckRefresh(hzGaps, hz); }
+    gl.st.hz = hz; if (!lowRate) gl.adapt(dtr, menu, CAP && FPS > 0 ? Math.max(1, Math.floor(1000 / FPS / hz + 0.2)) * hz : hz); // (20 frames a second behind the menu are a choice, not a slow GPU. A frame is judged by the interval it was meant for: the cap's step on the screen's refresh measured at boot, at 60 Hz too, where a missed refresh is the judder the eye sees; never by the gaps between callbacks, which grow with the load)
+    if (!menu) gl.place(worldId() + (!space.world && storm.pos.distanceTo(P.pos) < 700 ? ' storm' : '')); // (each place keeps its own quality rung: the storm's never dims the fair sky)
     if (gl.st.W !== lastW || gl.st.H !== lastH) { lastW = gl.st.W; lastH = gl.st.H; camera.aspect = lastW / lastH; camera.updateProjectionMatrix(); }
 
     if (menu && played && !auto.on && !tDt && !goWait) { time -= dt; G.uTime.value = time; aState.speed = 0; aState.boost = 0; gl.frame(scene, camera); return; }
@@ -949,6 +995,10 @@ async function boot() {
     hudT += dt;
     if (hudT > 0.1) {
       hudT = 0;
+      // the built-in graphics of a Windows laptop, and Auto had to go well down: say once how to use the gaming card
+      if (Q.igpu && Q.auto && !menu && !igpuTold && gl.st.rung >= 6 && time > 20 && /Windows/.test(navigator.userAgent)) {
+        igpuTold = true; if (!sget('duckventure.igpu')) { sset('duckventure.igpu', 1); toastLater('Running on the built-in graphics', 'Has this computer a gaming graphics card? Windows Settings, Display, Graphics: set this browser to High performance', 9000); }
+      }
       const g = qs.goal;
       const tip = g && g.far && P.mode === 'walk' && P.can.fly && !away ? (touchUI() ? (P.size > 1.5 ? ' · JUMP twice to take off' : ' · JUMP to take off') + ', then hold BOOST and climb' : (P.size > 1.5 ? ' · Space twice to take off' : ' · Space to take off') + ', then hold Shift and climb')
         : g && g.far && P.mode !== 'jet' && P.mode !== 'drive' && P.mode !== 'walk' && P.pos.y < 12000 && !away ? (touchUI() ? ' · hold BOOST and climb' : ' · hold Shift and climb')
@@ -963,7 +1013,7 @@ async function boot() {
       const gt = inPit ? `Depth <b>${round(-P.pos.y)} m</b> · pressure <b>${((101325 + 1025 * 9.81 * -P.pos.y) / 1e6).toFixed(2)} MPa</b>` : onRail ? (save.gems.time ? '' : `Lap <b>${max(lap.pct, 0)} %</b> · ${touchUI() ? 'hold BOOST' : 'hold Shift'}: faster and faster`) : !gearOk ? (!menu && performance.now() < shiftTip.until ? shiftTip.t : gemSeen && time < gemSeen.until && !menu ? `The <b>${gemSeen.name}</b> gem is near: follow its beam` : '') : P.gear < P.gearMax ? `Gear <b>${P.gear}</b> of ${P.gearMax} · ${touchUI() ? 'tap BOOST again' : 'tap Shift again'}: <b>3 times faster</b>` : `Gear <b>${P.gear}</b> of ${P.gearMax} · top gear`;
       if (gt !== gearText) { gearText = gt; if (gt) gearTip.innerHTML = gt; gearTip.classList.toggle('on', !!gt); }
       spd.innerHTML = (P.speed > 2778 ? `<b>${(P.speed / 1000).toFixed(P.speed < 99500 ? 1 : 0)}</b> km/s` : `<b>${round(P.speed * 3.6)}</b> km/h`) + (P.gear > 1 ? ` &nbsp;gear <b>${P.gear}</b>` : P.lg > 1 && P.boostHeld && !gearOk ? ` &nbsp;gear <b>${P.lg}</b>` : '') + (rings.total ? ` &nbsp;<b>${rings.total}</b> ring${rings.total > 1 ? 's' : ''}` : '') + (featherN ? ` &nbsp;<b>${featherN}</b> feather${featherN > 1 ? 's' : ''}` : '');
-      if (hudStats) fpsEl.textContent = `${(1000 / (perf.sum / max(perf.n, 1))).toFixed(0)} fps  worst ${perf.max.toFixed(0)} ms\n${gl.st.W}x${gl.st.H} det ${gl.st.det.toFixed(2)}  ${renderer.info.render.calls} calls ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris\n${P.mode} ${P.pos.x.toFixed(0)},${P.pos.y.toFixed(0)},${P.pos.z.toFixed(0)}`;
+      if (hudStats) fpsEl.textContent = `${(1000 / (perf.sum / max(perf.n, 1))).toFixed(0)} fps  worst ${perf.max.toFixed(0)} ms\n${gl.st.W}x${gl.st.H} ${Q.auto ? 'auto' : 'fixed'} r${gl.st.rung} aa${gl.st.aa} det ${gl.st.det.toFixed(2)}  ${renderer.info.render.calls} calls ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris\n${P.mode} ${P.pos.x.toFixed(0)},${P.pos.y.toFixed(0)},${P.pos.z.toFixed(0)}`;
       if (hudStats && perf.n > 600) { perf.n = 0; perf.sum = 0; perf.max = 0; }
     }
     if (qs.goal && !menu) {

@@ -3,7 +3,6 @@
 <head>
 <meta charset="utf-8">
 <title>Duckventure</title>
-<meta name="claude:search" content="Duckventure is a 3D exploration game that runs in the browser: you pilot a small robot duck through an endless procedural sea. Steer with one thumb, the keyboard or a gamepad, hold boost to go very fast, and find new body parts (webbed feet, wings, a jetpack) that open the sea, the sky and space. Bright underwater scene with kelp forests, light rays and caustics, with a room to pet and paint the duck. Also called the Microduck game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#03131c">
 <style>
@@ -65,6 +64,16 @@ body.t .pills button { min-height: 44px; padding: .6em 1.25em; font-size: .85em;
 .panel h3 { margin: 1.5em 0 .6em; font-size: .95em; font-weight: 800; }
 .panel p { margin: .7em 0; font-size: .85em; color: #cfeef5; text-wrap: pretty; }
 .panel a { color: #9ff6ff; }
+.panel details { margin: .2em 0; font-size: .85em; color: #cfeef5; }
+.panel summary { cursor: pointer; display: inline-block; padding: .3em .6em; color: #9ff6ff; text-decoration: underline; text-underline-offset: .2em; }
+.panel details[open] summary { margin-bottom: .5em; }
+.panel details p { font-size: 1em; }
+.panel .lnk { background: none; color: #9ff6ff; text-decoration: underline; text-underline-offset: .2em; font-size: 1em; padding: .3em; }
+#perfText { width: 100%; box-sizing: border-box; font: .8em/1.35 ui-monospace, Menlo, monospace; color: #e8fbff; background: #021018; border: 1px solid #ffffff33; border-radius: .5em; padding: .6em; }
+#soft { max-width: 30em; margin: .2em auto .9em; padding: .6em .9em; border-radius: .7em; background: #ff9d1e26; box-shadow: inset 0 0 0 1.5px #ff9d1e88; color: #ffe2b8; font-size: .8em; line-height: 1.4; }
+#soft p { margin: 0 0 .5em; } #soft b { color: #fff3dd; }
+#soft button { padding: .45em 1.2em; border-radius: 999px; font-size: .9em; background: #ffd9a0; color: #2a1600; }
+#gfxSoft { padding: .5em .7em; border-radius: .6em; background: #ff9d1e22; color: #ffe2b8; }
 .panel .close { margin-top: 1.7em; padding: .8em 1.9em; border-radius: 999px; font-size: .85em; background: #9ff6ff; }
 #more { margin-top: 1.5em; }
 .game { display: flex; align-items: center; gap: .8em; padding: .55em .7em .55em .55em; border-radius: 1em; background: #03131c99; box-shadow: inset 0 0 0 1.5px #ffffff26; text-align: left; }
@@ -289,6 +298,7 @@ body.t #jump { display: grid; }
   <p id="sub">Pilot a Microduck. Find its missing parts.</p>
   <div id="bar"><i id="barI"></i></div>
   <p id="status">Loading</p>
+  <div id="soft" style="display:none"><p><b>Your browser is drawing without the graphics card</b>, so the game will be slow. <span class="how"></span></p><button id="softOk">Got it</button></div>
   <button id="go">Dive in</button>
   <div id="row" class="pills"><button id="saveBtn" style="display:none">Save</button><button id="newBtn">New game</button><button id="tricksBtn">Tricks</button><button id="creaturesBtn" style="display:none">Creatures</button><button id="optBtn">Options</button></div>
   <div id="saved"><p id="slotsSay" aria-live="polite"></p><div id="slots"></div></div>
@@ -302,9 +312,15 @@ body.t #jump { display: grid; }
   </div></div>
   <div id="opts" class="panel"><div>
     <h2>Options</h2>
-    <h3>Picture quality</h3>
-    <div class="pills"><button id="qLow">Low</button><button id="qMed">Medium</button><button id="qHigh">High</button></div>
-    <p>Lower it if the game stutters or the device gets hot. The game restarts.</p>
+    <h3>Graphics</h3>
+    <p id="gfxSay">Auto: the game keeps itself smooth.</p>
+    <p id="gfxSoft" style="display:none"></p>
+    <details id="gfxMore"><summary>Change</summary>
+      <div class="pills"><button id="qAuto">Auto</button><button id="qLow">Low</button><button id="qMed">Medium</button><button id="qHigh">High</button></div>
+      <p>Auto is best for almost everyone. Low for a device that gets hot, High for the sharpest picture on a strong computer. The game restarts.</p>
+      <p><button id="perfCopy" class="lnk">Copy a performance report</button> <span id="perfSay" aria-live="polite"></span></p>
+      <textarea id="perfText" readonly rows="9" style="display:none"></textarea>
+    </details>
     <h3>Up and down</h3>
     <div class="pills"><button id="invNo">Normal</button><button id="invYes">Reversed</button></div>
     <h3>Music</h3>

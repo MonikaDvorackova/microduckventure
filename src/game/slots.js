@@ -19,7 +19,7 @@ export function createPortrait({ gl, scene, camera, camU, duck, P, G, floor }) {
     camU.uCR.value.set(e[0], e[1], e[2]).multiplyScalar(th * c.aspect); camU.uCU.value.set(e[4], e[5], e[6]).multiplyScalar(th); camU.uCF.value.set(-e[8], -e[9], -e[10]);
   };
   return function portrait() {
-    const S = P.size, fx = gl.fx, was = [fx.blur, fx.flash, fx.vignette], side = Math.min(gl.st.W, gl.st.H);
+    const S = P.size, fx = gl.fx, was = [fx.blur, fx.flash, fx.vignette], cw = gl.renderer.domElement.width, ch = gl.renderer.domElement.height, side = Math.min(cw, ch); // (the canvas: the picture at its full size)
     uCam.copy(G.uCam.value);
     try {
       duck.root.updateMatrixWorld(true);
@@ -28,12 +28,12 @@ export function createPortrait({ gl, scene, camera, camU, duck, P, G, floor }) {
       dir.set(sin(a), 0.22, -cos(a)).normalize();
       cam.position.copy(at).addScaledVector(dir, 2.35 * S); cam.position.y = max(cam.position.y, floor(cam.position.x, cam.position.z) + 0.35 * S);
       if (at.y < 0 && cam.position.y > -0.3) cam.position.y = -0.3;   // a duck under water is seen from under water
-      cam.fov = 2 * Math.atan(Math.tan(17 * PI / 180) * gl.st.H / side) * 180 / PI; cam.aspect = gl.st.W / gl.st.H; cam.near = 0.1 * S; cam.far = camera.far;
+      cam.fov = 2 * Math.atan(Math.tan(17 * PI / 180) * ch / side) * 180 / PI; cam.aspect = cw / ch; cam.near = 0.1 * S; cam.far = camera.far;
       cam.lookAt(at); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
       G.uCam.value.copy(cam.position); see(cam); fx.blur = 0; fx.flash = 0; fx.vignette = 0;
       gl.frame(scene, cam);
       c2.imageSmoothingQuality = 'high';
-      c2.drawImage(gl.renderer.domElement, (gl.st.W - side) / 2, (gl.st.H - side) / 2, side, side, 0, 0, PIC, PIC);
+      c2.drawImage(gl.renderer.domElement, (cw - side) / 2, (ch - side) / 2, side, side, 0, 0, PIC, PIC);
     } finally {
       G.uCam.value.copy(uCam); see(camera); [fx.blur, fx.flash, fx.vignette] = was;
       gl.frame(scene, camera);
