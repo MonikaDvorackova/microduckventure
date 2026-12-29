@@ -95,6 +95,7 @@ const AHEAD = 0.35;  // notes are placed this far ahead, so a hitch of the page 
 const IN = 1, OUT = 1.5, STOP = 0.5; // fades in s: a theme coming in, going out for another, going out for silence
 const LEVEL = 0.8;   // the music as a whole
 const HOLD = 0.8;    // a new place must last this long: skimming the waves does not flip the music
+const HUSH = 0.3;    // the theme under a jingle (-10.5 dB)
 
 // createMusic(ac, { out, wet, noise }): out = dry destination, wet = reverb input, noise = a looping white noise buffer
 export function createMusic(ac, { out, wet, noise }) {
@@ -175,6 +176,16 @@ export function createMusic(ac, { out, wet, noise }) {
     for (const d of decks) if (d.id) { run(d, now); if (d.going && now >= d.quietAt) { d.id = null; for (const v of 'LBAT') { d.V[v].g.gain.cancelScheduledValues(0); d.V[v].g.gain.setValueAtTime(0, now); } } }
   };
   // an effect that matters (a ring, a pickup): the music steps back 4.4 dB at once and returns after `secs`
-  const duck = (secs) => { const t = ac.currentTime; for (const { gain } of [bus, send]) { gain.cancelScheduledValues(t); gain.setTargetAtTime(0.6 * LEVEL, t, 0.02); gain.setTargetAtTime(LEVEL, t + secs, 0.2); } };
-  return { update, duck, get id() { return cur ? cur.id : null; }, get name() { return cur ? cur.th.name : null; } };
+  // (while a jingle sings the music is already further down: a ring then leaves it there)
+  const duck = (secs) => { const t = ac.currentTime; if (t < jingleEnd) return; for (const { gain } of [bus, send]) { gain.cancelScheduledValues(t); gain.setTargetAtTime(0.6 * LEVEL, t, 0.02); gain.setTargetAtTime(LEVEL, t + secs, 0.2); } };
+  // the jingle of leaving the Earth (LEAVE_EARTH, below): one at a time, a call while one sings is ignored and returns 0;
+  // otherwise it returns the seconds until its melody ends. The theme steps back HUSH while it sings, then comes back.
+  let jingleEnd = 0;
+  const jingle = (id = 'a') => {
+    const now = ac.currentTime; if (now < jingleEnd || !LEAVE_EARTH[id]) return 0;
+    const j = playJingle(ac, { out, wet }, id, now + 0.03); jingleEnd = j.sung;
+    for (const { gain } of [bus, send]) { gain.cancelScheduledValues(now); gain.setTargetAtTime(HUSH * LEVEL, now, 0.08); gain.setTargetAtTime(LEVEL, j.sung, 0.5); }
+    return j.sung - now;
+  };
+  return { update, duck, jingle, get jingling() { return ac.currentTime < jingleEnd; }, get id() { return cur ? cur.id : null; }, get name() { return cur ? cur.th.name : null; } };
 }
