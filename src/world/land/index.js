@@ -545,7 +545,14 @@ export function createLand({ Q, scene }) {
   }
 
   // ---- per frame
-  let pending = true, camX = 0, camZ = 0;
+  let first = true, camX = 0, camZ = 0;
+  // The slots in order of distance from the camera's cell, nearest first: (dx, dz) offsets of -n/2 .. n/2 - 1 a side.
+  // After a jump (a teleport, up from the sea floor, down from space) every slot is stale at once; they are refilled
+  // over the next frames, the near ones first, within GROW_MS a frame. (Before, the budget of 260 slots ran out and
+  // set the "first fill" flag again, so the next frame refilled everything at once: 21 to 29 ms in one frame on a fast
+  // computer at High after a jump, several times that on a phone.)
+  const order = (n) => { const h = n >> 1, a = []; for (let z = -h; z < h; z++) for (let x = -h; x < h; x++) a.push([x * x + z * z, x, z]); a.sort((p, q) => p[0] - q[0]); const o = new Int16Array(a.length * 2); a.forEach((p, i) => { o[i * 2] = p[1]; o[i * 2 + 1] = p[2]; }); return o; };
+  const TORD = order(NS), VORD = order(NV), GROW_MS = 2;
   function goRound(dx, dz) {
     const cs = round(dx / S), cs2 = round(dz / S), cv = round(dx / CV), cv2 = round(dz / CV);
     for (let i = 0; i < NSLOT; i++) { if (tCell[i * 2] === 1 << 30) continue; tCell[i * 2] += cs; tCell[i * 2 + 1] += cs2; tPos[i * 2] += dx; tPos[i * 2 + 1] += dz; for (let k = 0, n = tN[i]; k < n; k++) { const o = (i * PER + k) * 8; tData[o] += dx; tData[o + 2] += dz; } }
@@ -562,22 +569,24 @@ export function createLand({ Q, scene }) {
     const cx = camera.position.x, cz = camera.position.z;
     if (abs(cx - camX) > W / 2 || abs(cz - camZ) > W / 2) goRound(round((cx - camX) / W) * W, round((cz - camZ) / W) * W);
     camX = cx; camZ = cz;
-    // slots that wrapped get new contents (a budget per frame keeps fast flight smooth)
-    let budget = pending ? 1e9 : 260; pending = false;
-    const tcx = floor(cx / S), tcz = floor(cz / S), hs = NS >> 1;
-    for (let i = 0; i < NSLOT; i++) {
-      // the world cell of this slot nearest the camera: same residue modulo NS
-      const ix = i % NS, iz = (i - ix) / NS, kx = tcx + ((ix - tcx + hs) & (NS - 1)) - hs, kz = tcz + ((iz - tcz + hs) & (NS - 1)) - hs;
+    // slots that wrapped get new contents, nearest first, within GROW_MS a frame (all at once only on the first fill,
+    // behind the loading screen); the slot of world cell k is k modulo the grid's side, as before
+    const end = first ? Infinity : performance.now() + GROW_MS; first = false;
+    const tcx = floor(cx / S), tcz = floor(cz / S);
+    for (let j = 0, k = 0; j < NSLOT; j++) {
+      const kx = tcx + TORD[j * 2], kz = tcz + TORD[j * 2 + 1], i = (kz & (NS - 1)) * NS + (kx & (NS - 1));
       if (kx !== tCell[i * 2] || kz !== tCell[i * 2 + 1]) {
-        if (budget-- <= 0) { pending = true; break; }
+        if ((++k & 7) === 0 && performance.now() > end) break;
         tCell[i * 2] = kx; tCell[i * 2 + 1] = kz; const was = tN[i]; growTrees(i, kx, kz); if (was || tN[i]) dirtyT = true;
       }
     }
-    for (let i = 0; i < NCELL; i++) {
-      const ix = i % NV, iz = floor(i / NV), ccx = floor(cx / CV), ccz = floor(cz / CV);
-      // the cell of this slot nearest the camera: same residue modulo NV
-      const kx = ccx + ((((ix - ccx) % NV) + NV + (NV >> 1)) % NV) - (NV >> 1), kz = ccz + ((((iz - ccz) % NV) + NV + (NV >> 1)) % NV) - (NV >> 1);
-      if (kx !== vCell[i * 2] || kz !== vCell[i * 2 + 1]) { vCell[i * 2] = kx; vCell[i * 2 + 1] = kz; const was = vN[i]; growVillage(i, kx, kz); if (was || vN[i]) dirtyV = true; }
+    const ccx = floor(cx / CV), ccz = floor(cz / CV);
+    for (let j = 0, k = 0; j < NCELL; j++) {
+      const kx = ccx + VORD[j * 2], kz = ccz + VORD[j * 2 + 1], i = (kz & (NV - 1)) * NV + (kx & (NV - 1));
+      if (kx !== vCell[i * 2] || kz !== vCell[i * 2 + 1]) {
+        if (k++ && performance.now() > end) break; // (one village a frame at least, so they never wait behind the trees)
+        vCell[i * 2] = kx; vCell[i * 2 + 1] = kz; const was = vN[i]; growVillage(i, kx, kz); if (was || vN[i]) dirtyV = true;
+      }
     }
     const mv = hypot(cx - lastX, cz - lastZ);
     if (dirtyT && (mv > 1 || L[K_FAR].n === 0 || true) || mv > 40) rebuildTrees(cx, cz);
