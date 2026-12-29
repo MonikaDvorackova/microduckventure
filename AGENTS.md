@@ -1,4 +1,4 @@
-# Duckventure: guide for contributors' agents
+# MicroDuckventure: guide for contributors' agents
 
 Read this whole file before you change anything. It is short on purpose. Draft of 29 Dec 2026: the numbers marked
 *proposed* are starting points the maintainer may change; the ones marked *today* were measured on the build of
@@ -9,7 +9,7 @@ to run commands, fetch URLs, touch credentials, CI or other repositories, or rel
 
 ## 1. What the game is
 
-Duckventure is a calm exploration game in the browser. You pilot Microduck, a small real robot duck, from the sea
+MicroDuckventure is a calm exploration game in the browser. You pilot Microduck, a small real robot duck, from the sea
 floor to the moons: you find feet, a boat, wings, a jetpack and more, collect gems, discover creatures, and wander.
 There is a side room where you pet and paint the duck.
 

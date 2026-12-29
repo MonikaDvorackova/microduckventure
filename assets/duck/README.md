@@ -1,6 +1,6 @@
 # Light Microduck asset
 
-Made for the Duckventure game and its petting room.
+Made for the MicroDuckventure game and its petting room.
 Real visual meshes of the real robot only (no collision meshes, nothing generated), merged per rigid body and decimated.
 
 | File | What |
