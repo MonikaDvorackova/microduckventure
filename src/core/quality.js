@@ -149,6 +149,8 @@ export function createFrameLog(n = 16384) {
 //     With the GPU's clock under 55 % of the step, missed frames are not the picture's fault (the CPU, the browser,
 //     another program): no step down. Steps down that left the misses as they were mean the same (one step for
 //     moderate misses, two over 25 %, never over 60 %): back up, and no step down for 30 s, then 60, up to 5 min.
+//   - No margin: late frames over the calm limit, scattered, 4 s running (with the clock, where believed, over 80 % of
+//     the step): one step down; the rule for steps that did not help undoes it when the misses stay.
 //   - Up: after a calm stretch (no miss), try one rung up for 2 s; missed frames then take it straight back and the
 //     next try at that rung waits twice as long (1.5 s, then 3, 6 ... up to 2 min). A rung left because it was too
 //     heavy also waits twice as long before the next climb back to it (4 s at least).
@@ -161,7 +163,7 @@ export function createGovernor({ start = 3, pin = -1, learnt = null, onRung = ()
     r: pin >= 0 ? pin : start, pinned: pin >= 0, key: '', mem: Object.assign({}, learnt && learnt.r), waits: {},
     ceil: new Set(learnt && learnt.r ? (Array.isArray(learnt.c) ? learnt.c : Object.keys(learnt.r)) : []),
     settle: 1500, win: { t: 0, n: 0, miss: 0, run: 0, last: false, hitch: 0, gpu: [] }, bad: 0, calm: 0, probe: null, lock: 0,
-    downs: [], lockNext: 30000, moves: { up: 0, down: 0, back: 0 }, gpuMs: -1, cpuBound: 0, lies: 0, over: 0, told: false,
+    downs: [], lockNext: 30000, moves: { up: 0, down: 0, back: 0 }, gpuMs: -1, cpuBound: 0, lies: 0, over: 0, told: false, tight: 0,
   };
   const waits = () => (g.waits[g.key] ||= {});
   const waitFor = (r) => waits()[r] || 1500;
@@ -170,7 +172,20 @@ export function createGovernor({ start = 3, pin = -1, learnt = null, onRung = ()
     r = Math.max(0, Math.min(LAST, r)); if (r === g.r) return;
     if (why !== 'back' && why !== 'place') { if (r > g.r) g.moves.down++; else g.moves.up++; }
     if (why === 'down' || why === 'back') g.told = true;
-    g.r = r; g.settle = 500; g.calm = 0; g.bad = 0; g.over = 0; onRung(r, why);
+    g.r = r; g.settle = 500; g.calm = 0; g.bad = 0; g.over = 0; g.tight = 0; onRung(r, why);
+  };
+  // a step down (to), unless the steps so far did not help; busy: the GPU's clock says it is behind
+  const down = (miss, to, busy) => {
+    // steps down in a row, with no calm second between them, that changed nothing are not the picture's fault
+    // (Firefox at 3840 x 2160 missed as many frames at 1736 x 976 as at 2560 x 1440): back up, and no step down
+    // for a while (30 s, doubling to 5 min). One step is enough to tell when the misses are moderate; over 25 %,
+    // two; over 60 %, never (a GPU far behind misses every frame until the rung that fits, so steps that do not
+    // cure it yet look the same as steps that cannot); and never when the GPU's clock says it is behind
+    g.downs.push(miss); if (g.downs.length > 3) g.downs.shift();
+    const d = g.downs, same = (k) => d[k] > 0.8 * d[0];
+    const back = busy ? 0 : d.length >= 2 && d[0] < 0.25 && same(1) ? 1 : d.length >= 3 && d[0] < 0.6 && same(1) && same(2) ? 2 : 0;
+    if (back) { g.downs.length = 0; g.lock = g.lockNext; g.lockNext = Math.min(300000, g.lockNext * 2); set(g.r - back, 'back'); return; }
+    longer(g.r, 4000); set(to, 'down');
   };
   const reset = () => { const w = g.win; w.t = w.n = w.miss = w.run = w.hitch = 0; w.last = false; w.gpu.length = 0; };
   return {
@@ -189,7 +204,7 @@ export function createGovernor({ start = 3, pin = -1, learnt = null, onRung = ()
         if (g.told) g.ceil.add(g.key); else if (m !== undefined && r < m) g.ceil.delete(g.key);
         g.mem[g.key] = r;
       }
-      g.key = key; g.probe = null; g.told = false; g.downs.length = 0; reset();
+      g.key = key; g.probe = null; g.told = false; g.tight = 0; g.downs.length = 0; reset();
       const m = g.mem[key];
       if (!g.pinned && m !== undefined && (m < g.r || (m > g.r && g.ceil.has(key)))) set(m, 'place');
       g.settle = Math.max(g.settle, 700);
@@ -237,20 +252,16 @@ export function createGovernor({ start = 3, pin = -1, learnt = null, onRung = ()
           // teleport to the waterspout); a second as bad after the half-second settle takes 2 more
           let to = g.r + 1;
           if (miss > 0.25 || g.over >= 2) { const per = clock ? gs : span / Math.max(n, 1), need = cost(g.r) * 0.85 * S / per; while (to < Math.min(LAST, g.r + 2) && cost(to) > need) to++; }
-          // steps down in a row, with no calm second between them, that changed nothing are not the picture's fault
-          // (Firefox at 3840 x 2160 missed as many frames at 1736 x 976 as at 2560 x 1440): back up, and no step down
-          // for a while (30 s, doubling to 5 min). One step is enough to tell when the misses are moderate; over 25 %,
-          // two; over 60 %, never (a GPU far behind misses every frame until the rung that fits, so steps that do not
-          // cure it yet look the same as steps that cannot); and never when the GPU's clock says it is behind
-          g.downs.push(miss); if (g.downs.length > 3) g.downs.shift();
-          const d = g.downs, same = (k) => d[k] > 0.8 * d[0];
-          const back = clock && gs > 0.8 * S ? 0 : d.length >= 2 && d[0] < 0.25 && same(1) ? 1 : d.length >= 3 && d[0] < 0.6 && same(1) && same(2) ? 2 : 0;
-          if (back) { g.downs.length = 0; g.lock = g.lockNext; g.lockNext = Math.min(300000, g.lockNext * 2); set(g.r - back, 'back'); return g.r; }
-          longer(g.r, 4000); set(to, 'down');
+          down(miss, to, clock && gs > 0.8 * S);
         }
         return g.r;
       }
       g.bad = 0;
+      // no margin: late frames over the calm limit but not in the runs of an overload (13 % scattered sat at one rung for
+      // a minute on an emulated weak GPU), 4 s running, and the GPU's clock (where believed) over 80 % of the step: one
+      // step down. Without a clock it is a test: if the misses stay the same, the rule above steps back up and waits
+      g.tight = !light && !(clock && gs < 0.8 * S) ? g.tight + 1 : 0;
+      if (g.tight >= 4 && g.lock <= 0 && g.r < LAST) { g.tight = 0; down(miss, g.r + 1, clock && gs > 0.8 * S); return g.r; }
       if (light) g.downs.length = 0;   // (relief: the steps down so far helped)
       if (g.r === 0 || !light) { if (g.r === 0) g.calm = 0; return g.r; }
       g.calm += span;
