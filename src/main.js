@@ -773,9 +773,25 @@ async function boot() {
   const atMenu = () => menu && !inRoom && body.classList.contains('m'); // (the menu itself, not the loading screen)
   // (only once the menu has stood still for 2 s: its veil is in and it draws at 20 frames a second, so the build's
   // one long frame lands on a still, blurred picture; at the first pause it came while the veil was still easing in)
-  let menuFor = 0;
+  // everything in the scene drawn once by f(), the hidden things (flippers, wings, rings, spray, the sky from under the
+  // sea...) and the things with nothing to draw yet included: three.js skips a draw of 0 instances or 0 vertices, so the
+  // first real draw of trees, shoals, space rocks or the creatures' shadows came in mid-game, where Metal and Direct3D
+  // build its pipeline
+  function warmDraw(f) {
+    const hid = [], cull = [], zero = [];
+    scene.traverse((o) => { if (!o.visible) { hid.push(o); o.visible = true; } if (o.frustumCulled) { cull.push(o); o.frustumCulled = false; }
+      const g = o.geometry; if (g && g.isInstancedBufferGeometry && g.instanceCount === 0) { zero.push([g, 'instanceCount']); g.instanceCount = 1; }
+      if (g && g.drawRange && g.drawRange.count === 0) { zero.push([g.drawRange, 'count']); g.drawRange.count = Infinity; }
+      if (o.isInstancedMesh && o.count === 0) { zero.push([o, 'count']); o.count = 1; } });
+    try { f(); } catch (e) { console.warn('prewarm', e); }
+    for (const o of hid) o.visible = false; for (const o of cull) o.frustumCulled = true; for (const [t, k] of zero) t[k] = 0;
+  }
+  let menuFor = 0, samplesDone = false;
+  // behind the still menu, on idle moments: first the MSAA levels not built at load (one long frame on a first visit),
+  // then the room
   const roomWarm = () => { if (room || inRoom) return; menuFor = atMenu() ? menuFor + 1 : 0; if (menuFor < 4) { setTimeout(roomWarm, 500); return; }
     (window.requestIdleCallback || ((f) => setTimeout(f, 1)))(() => { if (room || inRoom) return; if (!atMenu()) { menuFor = 0; setTimeout(roomWarm, 500); return; }
+      if (!samplesDone) { samplesDone = true; warmDraw(() => gl.warmSamples(scene, camera, true)); menuFor = 2; setTimeout(roomWarm, 500); return; }
       try { room = createPettingRoom(roomCtx); room.prewarm(); } catch (e) { console.warn('room warm-up', e); } }, { timeout: 1500 }); };
   setTimeout(roomWarm, 500);
   let featherN = 0; // (shown beside the rings, bottom left)
@@ -1258,18 +1274,9 @@ async function boot() {
   await say('Letting the light in', 0.95);
   // draw the first frames behind the menu so shaders are compiled before the reveal
   frame(performance.now());
-  { // and draw once everything that is not shown yet (flippers, wings, rings, spray, the sky from under the sea...),
-    // through the real pipeline, so that no shader is first built in mid-game (50 to 130 ms each in Safari's engine)
-    const hid = [], cull = [], zero = [];
-    scene.traverse((o) => { if (!o.visible) { hid.push(o); o.visible = true; } if (o.frustumCulled) { cull.push(o); o.frustumCulled = false; }
-      // (and what has nothing to draw yet: three.js skips a draw of 0 instances or 0 vertices, so the first real draw of
-      // trees, shoals, space rocks or the creatures' shadows came in mid-game, where Metal and Direct3D build its pipeline)
-      const g = o.geometry; if (g && g.isInstancedBufferGeometry && g.instanceCount === 0) { zero.push([g, 'instanceCount']); g.instanceCount = 1; }
-      if (g && g.drawRange && g.drawRange.count === 0) { zero.push([g.drawRange, 'count']); g.drawRange.count = Infinity; }
-      if (o.isInstancedMesh && o.count === 0) { zero.push([o, 'count']); o.count = 1; } });
-    try { gl.frame(scene, camera); gl.warmSamples(scene, camera); } catch (e) { console.warn('prewarm', e); }
-    for (const o of hid) o.visible = false; for (const o of cull) o.frustumCulled = true; for (const [t, k] of zero) t[k] = 0;
-  }
+  // and draw once everything that is not shown yet (flippers, wings, rings, spray, the sky from under the sea...),
+  // through the real pipeline, so that no shader is first built in mid-game (50 to 130 ms each in Safari's engine)
+  warmDraw(() => { gl.frame(scene, camera); gl.warmSamples(scene, camera, false); });
   frame(performance.now()); requestAnimationFrame(loop);
   // the frame times start here: the draws above, behind the loading screen, took a second and showed up as one
   // frozen frame "at the start of play" in every tester's numbers

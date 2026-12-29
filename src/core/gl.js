@@ -244,6 +244,7 @@ export function createGL(canvas, Q) {
   const PIXMIN = Q.soft ? 15e4 : Q.mob ? 22e4 : 4e5;
   const st = { W: 0, H: 0, AW: 0, AH: 0, DW: 0, DH: 0, top: PIXTOP, pix: PIXTOP, px: 1, det: 1, fixed: false, rung: 0, aa: Q.AA, rays: Q.RAYN, nb: 5, water: 2, hz: 60, step: 1000 / 60 };
   let sceneRT = null, raysRT = null, bloom = [], veilRT = null, dynFast = null;
+  const samplesWarm = new Set(); // (the MSAA levels whose pipelines are built: warmSamples below)
   const NB = Q.tier > 1 ? 4 : 5;
   const mRays = mat(F_RAYS(Q.RAYN), { ...G, tDepth: { value: null }, uCR: { value: new THREE.Vector3() }, uCU: { value: new THREE.Vector3() }, uCF: { value: new THREE.Vector3() }, uNF: { value: new THREE.Vector2(0.2, 500) }, uRays: { value: 0.54 }, uN: { value: Q.RAYN }, uDS: { value: new THREE.Vector4(1, 1, 1, 1) } });
   const mDown0 = mat(F_DOWN0, { t: { value: null }, e: { value: new THREE.Vector2() }, s: { value: new THREE.Vector4(1, 1, 1, 1) } });
@@ -259,6 +260,7 @@ export function createGL(canvas, Q) {
     const depthTexture = new THREE.DepthTexture(AW, AH); depthTexture.type = THREE.UnsignedIntType;
     depthTexture.minFilter = depthTexture.magFilter = THREE.NearestFilter;
     sceneRT = rt(AW, AH, { depthBuffer: true, depthTexture, samples: aa });
+    samplesWarm.add(aa); // (drawn at from now on: its pipelines get built)
   }
   function resize() {
     const dpr = min(devicePixelRatio || 1, 3);
@@ -411,12 +413,14 @@ export function createGL(canvas, Q) {
   function toScreen() { renderer.setRenderTarget(null); }
 
   resize();
-  function warmSamples(scene, camera) {
+  function warmSamples(scene, camera, all) {
     if (look) return; // (a level chosen under Options keeps its MSAA)
-    const near = new Set();
-    for (let i = max(0, st.rung - 2); i <= min(RUNGS.length - 1, st.rung + 2); i++) near.add(min(Q.AA, RUNGS[i].aa));
-    for (const aa of near) {
-      if (aa === st.aa) continue;
+    samplesWarm.add(st.aa);
+    const want = new Set(all ? [min(Q.AA, 4), min(Q.AA, 2), 0] : []);
+    if (!all) for (let i = max(0, st.rung - 2); i <= min(RUNGS.length - 1, st.rung + 2); i++) want.add(min(Q.AA, RUNGS[i].aa));
+    for (const aa of want) {
+      if (samplesWarm.has(aa)) continue;
+      samplesWarm.add(aa);
       const d = new THREE.DepthTexture(64, 64); d.type = THREE.UnsignedIntType; d.minFilter = d.magFilter = THREE.NearestFilter;
       const t = rt(64, 64, { depthBuffer: true, depthTexture: d, samples: aa });
       renderer.setRenderTarget(t); renderer.setClearColor(0x000000, 1); renderer.clear(true, true, false); renderer.render(scene, camera);
