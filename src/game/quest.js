@@ -143,7 +143,8 @@ export function createQuest({ scene, duck, makeIcon, extra = {} }) {
     if (it.mag && !it.pulled && d < it.mag * reach) { it.pulled = true; it.pullT = 0; }
     if (it.pulled) { it.pullT += dt; it.pos.lerp(P.pos, 1 - Math.exp(-dt * (2 + 9 * it.pullT))); d = it.pos.distanceTo(P.pos); dn = min(dn, d); }
     state.goal = it; state.dist = d;
-    const ok = it.id === 'home' ? !api.away && P.size > 1.5 && P.mode === 'walk' && P.pos.y + 0.55 * P.size > 0 && hypot(P.pos.x - it.pos.x, P.pos.z - it.pos.z) < it.r : dn < (it.r || 3.2) * reach;
+    const chain = it.id === 'boat' && P.pos.y < 4 && P.pos.y > it.pos.y - 6 && min(hypot(P.pos.x - it.pos.x, P.pos.z - it.pos.z), hypot(near.x - it.pos.x, near.z - it.pos.z)) < it.r;
+    const ok = it.id === 'home' ? !api.away && P.size > 1.5 && P.mode === 'walk' && P.pos.y + 0.55 * P.size > 0 && hypot(P.pos.x - it.pos.x, P.pos.z - it.pos.z) < it.r : chain || dn < (it.r || 3.2) * reach;
     if (ok) { it.got = true; it.group.visible = false; current = items.findIndex((i) => !i.got); onGot(it); }
     return state;
   }
