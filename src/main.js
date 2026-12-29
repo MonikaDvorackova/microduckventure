@@ -138,7 +138,7 @@ async function boot() {
     for (const id of HUD_IDS) {
       const e = $(id); if (!e || !e.offsetParent) continue;
       const b = e.getBoundingClientRect(); if (b.width < 2 || b.height < 2 || +getComputedStyle(e).opacity < 0.1) continue;
-      hudBox.r.push([b.left - 6, b.top - 6, b.right + 6, b.bottom + 6]);
+      hudBox.r.push([b.left - 6, b.top - 6, b.right + 6, b.bottom + 6, id]);
     }
     return hudBox.r;
   };
@@ -950,6 +950,9 @@ async function boot() {
         const W = innerWidth, H = innerHeight, tx = (ex * 0.5 + 0.5) * W; let ty = (-ey * 0.5 + 0.5) * H;
         if (!on && tx < 210 && ty < 132) ty = 132; // (not behind the buttons and the vehicle chip, top left)
         if (!on && narrow && ty < 0.25 * H) ty = 0.25 * H; // (nor over the top bar of an upright phone)
+        // nor on the goal line, the gems or any button (a phone held sideways: it sat on the goal line's words), the
+        // toast aside (under it, it only dims)
+        if (!on) for (let k = 0; k < 3; k++) { const b = hudRects().find((r) => r[4] !== 'toast' && tx + 22 > r[0] && tx - 22 < r[2] && ty + 22 > r[1] && ty - 22 < r[3]); if (!b) break; ty = ty < H / 2 ? b[3] + 24 : b[1] - 24; }
         // on the screen's edge the arrow glides to its place (when the goal is behind, the shorter turn can change
         // side: the arrow then slides across instead of leaping); on the goal itself it sticks to it
         const ak = goalAim.has ? 1 - Math.exp(-dt * (on ? 60 : 12)) : 1; goalAim.x = (goalAim.x || 0) + (tx - (goalAim.x || 0)) * ak; goalAim.y = (goalAim.y || 0) + (ty - (goalAim.y || 0)) * ak; goalAim.has = true;

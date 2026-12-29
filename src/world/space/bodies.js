@@ -297,6 +297,7 @@ void main() {
     }
   }
   vec4 o = vec4(col, 1.) * al;
+  float sky = 1.;   // the depth written where the ground is not hit: the far plane, so the stars still show through the air's glow
   if (!inside && b < 0.) {
     // its air, glowing past the edge on the sunlit side
     if (uAir.w > 0.) {
@@ -306,15 +307,19 @@ void main() {
     // too far to be a disc: a steady point of its colour (the stars twinkle, a world does not)
     float wd = 1. - ss(2.5, 7., pr);
     if (wd > 0.) {
+      sky = .9999999;   // a far world's point of light hides the stars behind it
       float rho = dp / (dc * pix), core = exp(-rho * rho / 7.), halo = .2 * exp(-rho * rho / 90.);
       vec3 hue = mix(uTint.rgb / max(max(uTint.r, uTint.g), max(uTint.b, .05)), uGlow.rgb, .7 * step(.01, uGlow.w));
       vec3 dcol = hue * (.5 + .9 * (.5 + .5 * dot(oc / dc, uSun)) + uGlow.w);
       o = mix(o, vec4(dcol, 1.) * o.a, wd * .8);
       o += (1. - o.a) * vec4(dcol, 1.) * wd * min(core + halo, 1.);
     }
+  } else if (!inside && uAir.w > 0.) {
+    float ha = uAir.w * .5 * exp(-max(dc - r, 0.) / (.045 * r)) * exp(-14. * b / dc) * ss(-.5, .4, dot(oc / dc, uSun));
+    o += (1. - o.a) * vec4(uAir.rgb * 1.6, 1.) * ha;
   }
   if (o.a < .002) discard;
-  gl_FragDepth = al > .5 ? depthAt(rd * squeeze(t)) : .9999999;
+  gl_FragDepth = al > .5 ? depthAt(rd * squeeze(t)) : sky;
   fragColor = vec4(min(throughAir(o.rgb / o.a, rd), vec3(40.)), 1.) * o.a;
 }`;
 
@@ -429,9 +434,9 @@ void main() {
   vec3 E = SUNC * 2.4 * moonShade(wp);
   vec3 alb = mix(vec3(.46, .40, .34), vec3(.70, .76, .86), ss(.35, .7, rl.g)) * (.6 + .5 * g2.b);
   vec3 c = alb * (E * (.14 + .34 * abs(dot(uRingN, uSun)) + .5 * pow(max(dot(rd, uSun), 0.), 8.)) + SHINE * .22 + vec3(.012));
-  // far rocks catch the sun: fine sparks that the distance blurs away
-  vec4 s1 = texture(uMap, M2 * g * 1.7 + .11), s2 = texture(uMap, M1 * g * 4.3);
-  c += E * pow(s1.a * s2.b * 2.2, 7.) * 1.2 * ss(4., 16., tc);
+  float far = ss(34., 14., tc);
+  if (far > 0.) { vec4 s1 = texture(uMap, M2 * g * 1.7 + .11), s2 = texture(uMap, M1 * g * 4.3);
+    c += E * pow(s1.a * s2.b * 2.2, 7.) * 1.2 * ss(4., 16., tc) * far; }
   fragColor = vec4(min(throughAir(c, rd), vec3(40.)), 1.) * a;
   // behind whatever solid stands nearer than where the ray enters the ring (the wall of a hollow the camera is down in:
   // the test against the moon's ball above knows nothing of the hollows)
