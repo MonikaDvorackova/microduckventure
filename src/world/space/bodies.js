@@ -359,7 +359,11 @@ void main() {
         em += (E * (1.3 * sh * ss(0., .15, ndl)) + vec3(.55, .75, 1.) * .9) * glint;
       }
     }
-    col = alb * (E * ndl * sh + ownShine(alb) * (1.5 * uShineK * uShineK * dn * sqrt(dn)) + vec3(.016, .019, .028) + NIGHT * ((1. - uShineK * uShineK) * snowN * nightLift(alb)) + uGlow.rgb * (uGlow.w * .05) + lit) * under;
+    // (the sun's part is softened, sunSoft: in full sun a bright ground was far past white. Snow keeps all of it:
+    // it is tuned above.)
+    vec3 sunC = alb * E * (ndl * sh);
+    sunC = mix(sunSoft(sunC), sunC, uTint2.w);
+    col = (sunC + alb * (ownShine(alb) * (1.5 * uShineK * uShineK * dn * sqrt(dn)) + vec3(.016, .019, .028) + NIGHT * ((1. - uShineK * uShineK) * snowN * nightLift(alb)) + uGlow.rgb * (uGlow.w * .05) + lit)) * under;
     col += E * gloss * sh * pow(max(dot(N, normalize(sunU - rdu)), 0.), 48.) + em;
     col += uAir.rgb * (uAir.w * .8 * pow(sat(1. - dot(n, -rdu)), 3.) * ss(-.2, .5, dot(n0, sunU)));
     if (uLamp.w > 0.) {   // a pool of light on the ground ahead of a vehicle

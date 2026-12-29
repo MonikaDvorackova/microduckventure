@@ -45,7 +45,9 @@ void main() {
   alb = mix(alb, uStone.rgb * (.5 + B.b) * (.7 + .6 * A.a), vM.w);   // a stone on a world's ground is made of that world
   float ao = .55 + .6 * A.b;
   float sh = moonShade(vWp) * nearShade(vWp) * ss(-.25, .2, dot(n, uSun));
-  vec3 c = alb * groundLight(alb, N, sh) * ao;
+  // (a stone on a world's ground takes the sun as that ground does, sunSoft: or it would be brighter than what it lies on)
+  vec3 sun = alb * (SUNC * 2.4 * max(dot(N, uSun), 0.) * sh);
+  vec3 c = (alb * groundLight(alb, N, sh) + (sunSoft(sun) - sun) * (vM.w * (1. - uStone.w))) * ao;
   vec3 Hh = normalize(uSun - rd);
   c += SUNC * 2.4 * sh * gloss * pow(max(dot(N, Hh), 0.), shin) * max(dot(N, uSun), 0.) * 1.5;
   if (kind == 1) c += SHINE * .25 * pow(sat(1. - dot(N, -rd)), 3.);   // ice takes the planet's blue at its edges

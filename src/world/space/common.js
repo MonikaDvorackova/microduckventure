@@ -156,7 +156,7 @@ export function makeUniforms(L) {
     uFine: { value: new THREE.Vector3() },  // the camera from the nearest point of a 512 m grid in the universe: fine ground grain is read from there
     uBall: { value: new THREE.Vector4(600, 0, 0, 0) },  // the ball under the camera: its radius and the camera's height above it (km)
     uNear: { value: new THREE.Vector4(0, -1e9, 0, 1) }, // the world nearest the camera: its centre from the camera, its radius
-    uStone: { value: new THREE.Vector4(0.4, 0.4, 0.4, 0) }, // the colour of the stones on that world's ground
+    uStone: { value: new THREE.Vector4(0.4, 0.4, 0.4, 0) }, // the colour of the stones on that world's ground; w = how much of it is snow
     uLamp: { value: new THREE.Vector4() },  // the headlamps of the vehicle nearest the camera: where (the game's coordinates), how strong (0 = none)
     uLampDir: { value: new THREE.Vector3(0, 0, -1) },   // and which way they shine
     uNight: { value: 0 },                   // how much of the night light the things on the nearest world's ground get (index.js)
@@ -198,6 +198,10 @@ vec3 groundLight(vec3 alb, vec3 n, float sh) {
   float dn = max(.5 + .5 * dot(n, uEarth.xyz), 0.);
   return SUNC * 2.4 * max(dot(n, uSun), 0.) * sh + ownShine(alb) * (1.5 * uEarth.w * uEarth.w * dn * sqrt(dn)) + vec3(.016, .019, .028) + NIGHT * (uNight * nightLift(alb));
 }
+// In full sun a bright ground was far past white: an ice cap was a blank sheet, a cream band white, a yellow ground
+// pale. s = the sun's light on a ground, times the ground's own colour: brought down by its own brightest channel,
+// so its colour and its relief stay.
+vec3 sunSoft(vec3 s) { return s / (1. + .45 * max(s.r, max(s.g, s.b))); }
 // the big moon's shadow at p, a place counted from the camera (1 = in the sun)
 float moonShade(vec3 p) {
   vec3 pc = uMoon.xyz - p; float a = dot(pc, uSun);
