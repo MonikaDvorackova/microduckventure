@@ -1,11 +1,12 @@
 {
   "name": "microduckventure",
   "private": true,
-  "description": "Microduck exploration game (working title Duckventure). Private prototype.",
+  "description": "A calm exploration game in the browser: pilot a small robot duck from the sea floor to the moons.",
   "type": "module",
   "scripts": {
-    "build": "node tools/build.mjs",
-    "dev": "node tools/build.mjs --dev"
+    "build": "node tools/build.mjs --room",
+    "dev": "node tools/build.mjs --dev --room",
+    "check": "node tools/check/check.mjs"
   },
   "dependencies": {
     "three": "0.188.0"

@@ -1,0 +1,21 @@
+name: An idea
+description: Something you would like to see in the game, or in a version of your own
+labels: [idea]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Any language is fine. Describe what a player would see and do. You don't need to know how the code works.
+        Ideas can become player versions: separate copies of the game with their own link, credited to you, that
+        never change the main game. (The agent that builds them is not switched on yet: your idea waits here.)
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: What happens, where, and why it is fun. A sketch or a picture helps.
+    validations:
+      required: true
+  - type: input
+    id: name
+    attributes:
+      label: A name for your version (optional)
