@@ -120,7 +120,7 @@ export function createSights(U, F, L) {
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation }));
   mesh.frustumCulled = false; mesh.renderOrder = 5; mesh.visible = false;
   const v = new V3(), w = new V3(), UP = new V3(0, 1, 0);
-  const st = { shown: 0, made: 0 };
+  const st = { shown: 0, made: 0, out: 0 };   // out: how much the duck is out on the way to the hole (0..1)
   // dt; camU, pU: the camera and the duck in the universe; speed: the duck's (m/s)
   function update(dt, camU, pU, speed) {
     const s = pU.dot(h), lat = v.copy(pU).addScaledVector(h, -s).length();
@@ -148,7 +148,7 @@ export function createSights(U, F, L) {
       F.dirToGame(v); a[o] = v.x; a[o + 1] = v.y; a[o + 2] = v.z; a[o + 3] = it.formed;
       a[o + 7] = it.kind + it.seed * 0.98; a[o + 12] = it.col[0]; a[o + 13] = it.col[1]; a[o + 14] = it.col[2]; a[o + 15] = it.col[3];
     }
-    mesh.visible = any > 0; st.shown = any; st.made = made;
+    mesh.visible = any > 0; st.shown = any; st.made = made; st.out = out;
     if (any) buf.needsUpdate = true;
   }
   return { mesh, update, st, items, tris: N * 2 };

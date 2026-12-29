@@ -1017,7 +1017,10 @@ async function boot() {
     const sf = onRailFx ? railFx * railFx : P.mode === 'drive' ? sstep(8, 45, P.speed) : sstep(0.25, 1, P.speed / P.top); // (at a wheel: the real speed, as in player.js)
     gl.fx.exposure = expo; gl.fx.blur = (0.018 * sf + 0.034 * P.boost * sf) * (P.mode === 'walk' ? 0 : 1);
     const rushT = menu || P.mode === 'walk' ? 0 : sf * P.boost * (P.mode === 'drive' ? 0.45 : 0.55) + 0.3 * max(0, P.gear - 1) * sf + (onRailFx ? 0.75 * railFx * railFx : 0);
-    rush = damp(rush, rushT, rushT > rush ? 5 : 2.5, dt); gl.fx.rush = rush; gl.fx.blur += 0.012 * max(0, P.gear - 1) * sf;
+    // on the way to the black hole the sights beside it are the thing to see: the lines and the smear of top gear drew
+    // them out into streaks, so there they are held to a third of the speed lines and half the smear
+    const trip = space.sights ? space.sights.out || 0 : 0;
+    const rT = rushT * (1 - 0.65 * trip); rush = damp(rush, rT, rT > rush ? 5 : 2.5, dt); gl.fx.rush = rush; gl.fx.blur = (gl.fx.blur + 0.012 * max(0, P.gear - 1) * sf) * (1 - 0.5 * trip);
     v3.copy(P.pos).addScaledVector(P.fwd, 60).project(camera);
     gl.fx.blurX = clamp(v3.x * 0.5 + 0.5, 0.25, 0.75); gl.fx.blurY = clamp(v3.y * 0.5 + 0.5, 0.25, 0.75);
     flash.v = damp(flash.v, 0, 6, dt); gl.fx.flash = flash.v * flash.v * 0.6;
