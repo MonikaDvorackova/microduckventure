@@ -53,8 +53,8 @@ export function createTricks({ P, save, store, on = {} }) {
         air.t += dt;
         if (y - FLOAT - wave >= 10) hit('bigair');
         if (air.t >= 3) hit('airtime');
-        if (P.hops >= 2) hit('hop2');
-        if (P.hops >= 3) hit('hop3');
+        if (P.hops >= 2 && P.hops < 9) hit('hop2');
+        if (P.hops >= 3 && P.hops < 9) hit('hop3');
       }
       // (a real ride: P.surf counts the seconds the wave has held the boat as it steers along the face. Any time on a
       // wave used to count, and a boat at rest earned it)

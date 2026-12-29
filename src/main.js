@@ -436,7 +436,7 @@ async function boot() {
       const v = (space.vehicles || []).find((c) => c.id === id), w = (space.places || []).find((p) => p.id === id && p.id !== 'home' && p.id !== 'hole');
       if (GO[id]) name = GO[id]();
       else if (v) name = overWorld(v.world, () => { goWait = { n: 0, f: () => (beside(v), true) }; }) ? v.name : '';
-      else if (w) name = overWorld(id) ? w.name : '';
+      else if (w) name = overWorld(id, () => { const wd = space.worlds.find((x) => x.id === id); space.toLocal(tw.copy(wd.c)); overSpot(P.pos.clone().sub(tw).normalize().multiplyScalar(wd.r).add(tw), id, 300); }) ? w.name : '';
     } catch (e) { console.warn('goto', id, e); }
     if (!name) { toast('Not there yet', id, 1600); return false; }
     panel('tests', false); panel('opts', false); if (menu) $('go').click(); toast(name, 'Test shortcut', 1800); return true;
@@ -948,10 +948,16 @@ async function boot() {
       if (on && qs.dist < (under || P.mode === 'swim' || P.mode === 'climb' || (P.pos.y < 0 && !away) ? 14 : 140)) { arrow.style.opacity = 0; goalAim.has = false; }
       else {
         const m = max(Math.abs(nx) / 0.82, Math.abs(ny) / 0.76, 1e-3), ex = on ? nx : nx / m, ey = on ? ny : ny / m;
-        const W = innerWidth, H = innerHeight, tx = (ex * 0.5 + 0.5) * W; let ty = (-ey * 0.5 + 0.5) * H;
+        const W = innerWidth, H = innerHeight; let tx = (ex * 0.5 + 0.5) * W, ty = (-ey * 0.5 + 0.5) * H;
         if (!on && tx < 210 && ty < 132) ty = 132; // (not behind the buttons and the vehicle chip, top left)
         if (!on && narrow && ty < 0.25 * H) ty = 0.25 * H;
-        if (!on) for (let k = 0; k < 6; k++) { const b = hudRects().find((r) => r[4] !== 'toast' && tx + 22 > r[0] && tx - 22 < r[2] && ty + 22 > r[1] && ty - 22 < r[3]); if (!b) break; ty = ty < H / 2 ? b[3] + 24 : b[1] - 24; }
+        if (!on) {
+          // (the box is the arrow and its distance, written about 34 px towards the middle of the screen)
+          const hitB = () => hudRects().find((r) => r[4] !== 'toast' && tx + (tx < W / 2 ? 70 : 22) > r[0] && tx - (tx > W / 2 ? 70 : 22) < r[2] && ty + 22 > r[1] && ty - 22 < r[3]);
+          const y0 = ty;
+          for (let k = 0; k < 6; k++) { const b = hitB(); if (!b) break; ty = ty < H / 2 ? b[3] + 24 : b[1] - 24; }
+          if (ty < 30 || ty > H - 30 || hitB()) { ty = y0; for (let j = 0; j < 4; j++) { const b = hitB(); if (!b) break; tx = tx > W / 2 ? b[0] - 26 : b[2] + 26; } }
+        }
         // on the screen's edge the arrow glides to its place (when the goal is behind, the shorter turn can change
         // side: the arrow then slides across instead of leaping); on the goal itself it sticks to it
         const ak = goalAim.has ? 1 - Math.exp(-dt * (on ? 60 : 12)) : 1; goalAim.x = (goalAim.x || 0) + (tx - (goalAim.x || 0)) * ak; goalAim.y = (goalAim.y || 0) + (ty - (goalAim.y || 0)) * ak; goalAim.has = true;
