@@ -1,5 +1,5 @@
 {
-  "name": "duckventure",
+  "name": "microduckventure",
   "private": true,
   "description": "Microduck exploration game (working title Duckventure). Private prototype.",
   "type": "module",

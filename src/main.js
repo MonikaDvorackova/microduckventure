@@ -841,7 +841,7 @@ async function boot() {
   function perfReport() {
     const q = gl.quality(), f = q.frames(60000), rate = Math.round(1000 / hz), dpr = +(devicePixelRatio || 1).toFixed(2), drawn = Math.round(1000 / (Math.max(1, Math.floor(1000 / FPS / hz + 0.2)) * hz));
     const ms = (v) => v.toFixed(1) + ' ms', moves = q.moves;
-    return ['Microduck Venture performance report',
+    return ['MicroDuckventure performance report',
       $('ver').textContent || '',
       'Graphics chip: ' + (Q.gpu || 'not given by the browser'),
       'Graphics acceleration: ' + (Q.soft ? 'OFF (the browser draws on the processor)' : 'on'),

@@ -3,6 +3,14 @@
 // without it the quality buttons, which reload the page, changed nothing there and the game began again.
 let ok = false, mem = {};
 try { localStorage.setItem('duckventure.t', '1'); localStorage.removeItem('duckventure.t'); ok = true; } catch {}
+if (ok && location.hash.startsWith('#carry=') && /^https:\/\/remifabre-duckventure\.static\.hf\.space/.test(document.referrer || '') || ok && location.hash.startsWith('#carry=') && location.protocol !== 'https:' && /[?&]carrytest\b/.test(location.search)) {
+  try {
+    const b = atob(location.hash.slice(7).replace(/-/g, '+').replace(/_/g, '/')), u8 = Uint8Array.from(b, (c) => c.charCodeAt(0));
+    const all = JSON.parse(new TextDecoder().decode(u8));
+    for (const k in all) if (/^duckventure\./.test(k) && typeof all[k] === 'string' && localStorage.getItem(k) === null) localStorage.setItem(k, all[k]);
+  } catch {}
+  try { history.replaceState(null, '', location.pathname + location.search); } catch {}
+}
 if (!ok) { try { const o = JSON.parse(window.name || '{}'); if (o && o.dv && typeof o.dv === 'object') mem = o.dv; } catch {} }
 export const hasStorage = ok;
 export function sget(k) {
