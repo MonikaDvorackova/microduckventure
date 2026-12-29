@@ -235,6 +235,9 @@ body.t #jump { display: grid; }
 #nest svg { width: 1.85em; height: 1.85em; flex: none; }
 #nest span { font-size: max(11px, .7em); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; text-align: left; line-height: 1.2; }
 #nest .s { display: none; }
+#nest[data-fit="short"] .l, #nest[data-fit="icon"] span { display: none; }
+#nest[data-fit="short"] .s { display: inline; white-space: normal; width: 7.4em; }
+#nest[data-fit="icon"] { padding: 0; width: 3.3em; justify-content: center; }
 #sizeBtn { right: max(.8em, env(safe-area-inset-right)); top: calc(max(.7em, env(safe-area-inset-top)) + 3.9em); width: 3.3em; height: 3.3em; }
 #snd { left: max(.8em, env(safe-area-inset-left)); top: max(.7em, env(safe-area-inset-top)); width: 3.3em; height: 3.3em; }
 #menuBtn { left: calc(max(.8em, env(safe-area-inset-left)) + 3.9em); top: max(.7em, env(safe-area-inset-top)); width: 3.3em; height: 3.3em; }

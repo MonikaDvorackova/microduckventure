@@ -838,6 +838,22 @@ async function boot() {
     if (inRoom && room) room.resize(...roomSize(), 1);
   }
   addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 200));
+  // In a window half a screen wide the goal line, centred, ran under the Customize button and lost its distance. The
+  // button then says less: two short lines, then only its icon. Its left edge at each of the three is measured once per
+  // window size (the phone's own layout aside); the goal line is read at most twice a second, when its words change.
+  const NEST_FIT = ['', 'short', 'icon'], nestFit = { left: null, lvl: 0, t: -1 };
+  addEventListener('resize', () => { nestFit.left = null; nestFit.t = -1; clearTimeout(nestFit.later); nestFit.later = setTimeout(fitNest, 250); });
+  function fitNest() {
+    const n = $('nest'); if (!n) return;
+    if (innerWidth <= 760) { if (nestFit.lvl) { nestFit.lvl = 0; n.dataset.fit = ''; } return; }
+    if (!nestFit.left) {
+      const L = NEST_FIT.map((f) => { n.dataset.fit = f; const r = n.getBoundingClientRect(); return r.width > 2 ? r.left : null; });
+      n.dataset.fit = NEST_FIT[nestFit.lvl]; if (L.includes(null)) return; nestFit.left = L;
+    }
+    const a = goal.getBoundingClientRect(); if (a.width < 2) return;
+    let lvl = 0; while (lvl < 2 && a.right + 10 > nestFit.left[lvl]) lvl++;
+    if (lvl !== nestFit.lvl) { nestFit.lvl = lvl; n.dataset.fit = NEST_FIT[lvl]; }
+  }
   resize();
 
   // ---- frame
@@ -1063,7 +1079,7 @@ async function boot() {
         : g && g.id === 'home' && P.size < 1.5 ? (touchUI() ? ' · as a giant: the size button' : ' · as a giant: key G')
         : g && g.id === 'home' && P.mode === 'walk' && qs.dist > 400 ? (touchUI() ? ' · hold BOOST to run' : ' · hold Shift to run') : '';
       const t = g ? `${g.hint}${tip} · <b>${qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000).toLocaleString('en-US') + ' km'}</b>` : gems.count() < gems.total ? leftLine() : P.size > 1.5 ? 'You found everything · <b>giant</b>' : 'You found everything · <b>tiny</b>';
-      if (t !== goalText) { goalText = t; goal.innerHTML = t; }
+      if (t !== goalText) { goalText = t; goal.innerHTML = t; if (time - nestFit.t > 0.5 || time < nestFit.t || !nestFit.left) { nestFit.t = time; fitNest(); } }
       body.classList.toggle('scene', !!space.scene && !menu);
       // and the words held during it wait 5 s more, so that the gem's card comes alone (a trick met in the tunnel came out
       // with it)
