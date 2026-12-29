@@ -75,7 +75,8 @@ async function boot() {
   let soundOn = true;
 
   const toast = (t, sub, ms = 3600) => {
-    const e = $('toast'); e.innerHTML = t + (sub ? `<small>${sub}</small>` : ''); e.dataset.low = ''; e.dataset.duck = ''; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => { e.classList.remove('on'); toast.box = null; }, ms);
+    // (toast.poke: the ducklings are counted on the next frame, so their line joins the words at once)
+    const e = $('toast'); e.innerHTML = t + (sub ? `<small>${sub}</small>` : ''); e.dataset.low = ''; e.dataset.duck = ''; toast.poke = true; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => { e.classList.remove('on'); toast.box = null; }, ms);
     // where it is on the screen, so that the goal's arrow steps back when it would sit on the words
     toast.box = null; requestAnimationFrame(() => { if (e.classList.contains('on')) { const r = e.getBoundingClientRect(); toast.box = [r.left - 24, r.top - 30, r.right + 24, r.bottom + 14]; } });
   };
@@ -270,7 +271,7 @@ async function boot() {
   const nestSay = { t: 0, told: false, owed: false, last: -1e9 };
   nest.setCount(nestCount());
   function nestTick(dt) { // once a second: recount, and the words
-    if (!nest.world || (nestSay.t += dt) < 1) return; nestSay.t = 0; // (no world for them yet: no flock, no words)
+    if (!nest.world || ((nestSay.t += dt) < 1 && !toast.poke)) return; nestSay.t = 0; toast.poke = false;
     const n = nestCount(); if (n > nest.count) { nestSay.owed = true; nestSay.add = (nestSay.add || 0) + n - nest.count; } else if (n < nest.count) { nestSay.owed = false; nestSay.add = 0; } nest.setCount(n);
     if (nest.here) {
       nestSay.owed = false; nestSay.add = 0; // (they are in front of the player)
