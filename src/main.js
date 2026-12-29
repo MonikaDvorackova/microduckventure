@@ -664,6 +664,22 @@ async function boot() {
   const toggleSound = () => { soundOn = !soundOn; if (soundOn) audio.start(); audio.setMuted(!soundOn); $('sndOn').style.display = soundOn ? '' : 'none'; };
   $('snd').onclick = toggleSound;
 
+  // The letter keys are read by where they sit (e.code): on a French keyboard (AZERTY) the same four are Z Q S D, and a
+  // player who pressed the printed W and A walked nowhere or changed vehicle. The words name the keys the player sees:
+  // a guess from the browser's language, set right by the keyboard's own map where the browser gives it (Chromium) or
+  // by the first of those letter keys pressed (its place against its letter).
+  let azerty = /^fr(?![-_](ca|ch))/i.test(navigator.language || '');
+  const wasd = () => (azerty ? 'ZQSD' : 'WASD');
+  const keysLearnt = (v) => { if (v !== azerty) { azerty = v; setHow(); } };
+  const learnKeys = (e) => {
+    const c = e.code, k = (e.key || '').toLowerCase();
+    if (!/^Key[AQWZ]$/.test(c) || k.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
+    removeEventListener('keydown', learnKeys, true);
+    keysLearnt((c === 'KeyQ' && k === 'a') || (c === 'KeyW' && k === 'z') || (c === 'KeyA' && k === 'q') || (c === 'KeyZ' && k === 'w'));
+  };
+  addEventListener('keydown', learnKeys, true);
+  try { navigator.keyboard?.getLayoutMap?.().then((m) => { const w = m.get('KeyW'); if (w) keysLearnt(w === 'z'); }).catch(() => {}); } catch {}
+
   // ---- menu
   let dropTop = 0; // the highest point of the boat's current fall
   let menu = true, hudStats = params.has('stats'), played = false; // played: the first Dive in is behind us (the menu is then a pause)
@@ -672,7 +688,7 @@ async function boot() {
   $('go').onclick = () => {
     if (soundOn) audio.start(); ui(false); $('go').textContent = 'Resume'; if (!save.seen) { save.seen = 1; store(save); }
     // until the first step: say how to move (one line, then it never comes back)
-    if (!firstMove && !save.got.palms && !DV.pilot) toast(touchUI() ? 'Hold a thumb down to walk' : 'Arrows or WASD to walk', touchUI() ? 'Slide it left or right to turn · follow the arrow' : 'Left and right turn · Shift runs · Space jumps', 9000);
+    if (!firstMove && !save.got.palms && !DV.pilot) toast(touchUI() ? 'Hold a thumb down to walk' : `Arrows or ${wasd()} to walk`, touchUI() ? 'Slide it left or right to turn · follow the arrow' : 'Left and right turn · Shift runs · Space jumps', 9000);
   };
   $('menuBtn').onclick = () => ui(true);
   // up and down reversed, for hands used to a plane's stick (push forward to dive): in the options, or I
@@ -686,7 +702,8 @@ async function boot() {
   // Shift is the boost: a Shift + click must stay a click on the game, never the browser's "open in a new window"
   // or "extend the selection"
   for (const n of ['click', 'auxclick', 'mousedown', 'selectstart', 'dragstart']) addEventListener(n, (e) => { if (!menu && !inRoom && (e.shiftKey || n === 'selectstart' || n === 'dragstart' || e.button === 1)) e.preventDefault(); }, true);
-  $('how').textContent = body.classList.contains('t') ? 'One thumb anywhere moves the duck: slide left and right to turn, up and down to climb and dive. Hold BOOST to go fast; let go and tap it again for a faster gear (3 in all). The small button jumps on the ground and stops the duck in water and air; held close over the land, it lands a flier. The arrows beside the vehicle name change vehicle. Once you have the star, the Giant button above JUMP makes you giant or tiny.' : 'Arrows or WASD steer and move, the same everywhere: left and right turn, up and down climb and dive. Hold Shift to go fast; let go and press it again for a faster gear (3 in all). Space jumps on the ground and stops the duck in water and air; held close over the land, it lands a flier. The keys 1 to 5 change vehicle; G makes you giant or tiny once you have the star. Mouse: drag to steer, right button to go fast.';
+  function setHow() { $('how').textContent = body.classList.contains('t') ? 'One thumb anywhere moves the duck: slide left and right to turn, up and down to climb and dive. Hold BOOST to go fast; let go and tap it again for a faster gear (3 in all). The small button jumps on the ground and stops the duck in water and air; held close over the land, it lands a flier. The arrows beside the vehicle name change vehicle. Once you have the star, the Giant button above JUMP makes you giant or tiny.' : `Arrows or ${wasd()} steer and move,` + ' the same everywhere: left and right turn, up and down climb and dive. Hold Shift to go fast; let go and press it again for a faster gear (3 in all). Space jumps on the ground and stops the duck in water and air; held close over the land, it lands a flier. The keys 1 to 5 change vehicle; G makes you giant or tiny once you have the star. Mouse: drag to steer, right button to go fast.'; }
+  setHow();
   // the "load" mark is cleared here and not only on pagehide: in a frame without storage, what is written while the page
   // is being left is lost, and the next load took the reload for a crash and lowered the quality
   const reload = () => { Q.keep('load', ''); location.reload(); };
