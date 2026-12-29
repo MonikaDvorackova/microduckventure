@@ -207,6 +207,10 @@ export function buildUI(root, api) {
   acts.append(save, share, press(h('button', 'btn ghost', 'Close'), () => cardv.classList.remove('on')));
   cbox.append(cimg, acts); cardv.append(cbox); press(cardv, (e) => { if (e.target === cardv) cardv.classList.remove('on'); });
   el.append(top, keptB, hint, sayEl, dock, cardv); root.appendChild(el);
+  // Escape, on a keyboard: closes the card when one is open, else leaves like the back arrow. Only while the room shows
+  // (the host hides el when the room is left and keeps it for the next visit).
+  const onKey = (e) => { if (e.code !== 'Escape' || e.repeat || !el.isConnected || el.style.display === 'none') return; if (cardv.classList.contains('on')) cardv.classList.remove('on'); else api.exit(); };
+  addEventListener('keydown', onKey);
   for (const r of Object.values(rows)) r.addEventListener('pointerdown', (e) => e.stopPropagation());
 
   let mode = 'pet';
@@ -245,6 +249,6 @@ export function buildUI(root, api) {
     },
     setSound(on) { soundB.setAttribute('aria-pressed', String(on)); soundB.innerHTML = svg(on ? 'sound' : 'mute'); },
     showCard(url) { cimg.src = url; save.href = url; share.style.display = navigator.canShare ? '' : 'none'; cardv.classList.add('on'); },
-    dispose() { el.remove(); },
+    dispose() { removeEventListener('keydown', onKey); el.remove(); },
   };
 }

@@ -239,6 +239,7 @@ export function createPettingRoom(ctx) {
     const closeShot = (m) => (m === 'dress' ? 'full' : m === 'pet' ? 'hug' : 'pet');      // pet: nothing over the duck, so it is framed whole and large
     const setLook = (l, quiet) => { l.mine = true; const c = lookStore.set(l); dress.setLook(c); if (!quiet) ui.sync(); };      // changed here: the player's own duck
 
+    let exitAt = -1e9;
     const ui = buildUI(ctx.ui || document.body, {
       look: () => JSON.parse(JSON.stringify(lookStore.get())),
       locked: (kind, id) => lookStore.locked(kind, id), rewards: () => lookStore.rewards(), fresh: () => lookStore.fresh(), nope() { buzz(6); },
@@ -246,7 +247,7 @@ export function createPettingRoom(ctx) {
       setMode(m) { pet.mode = m === 'coat' ? 'pet' : m; stage.setShot(closeShot(m)); ui.hint(m === 'paint' ? 'Paint with your finger' : 'Stroke the duck', false); },
       undo() { if (paint.undo()) { saveIn = 0.3; sound.pop(); } },
       clear() { paint.snapshot(); paint.clear(); const l = lookStore.get(); for (const z in l.colors) l.colors[z] = null; l.coat.color = '#f2c230'; l.coat.pattern = 'none'; setLook(l); saveIn = 0.3; fur.ruffle(1); },
-      exit() { flushSave(); (ctx.requestExit || (() => {}))(); },
+      exit() { const now = performance.now(); if (now - exitAt < 600) return; exitAt = now; flushSave(); (ctx.requestExit || (() => {}))(); },
       toggleView() { stage.setShot(stage.shot === 'full' ? (ui.mode === 'pet' ? 'hug' : 'pet') : 'full'); },
       card() { ui.showCard(makeCard()); },
       // the dice: another random duck. The player's own duck, if this one is, is kept aside and can come back.
