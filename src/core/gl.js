@@ -304,7 +304,7 @@ export function createGL(canvas, Q) {
       const m = Object.assign({}, gov.mem); if (gov.key) m[gov.key] = gov.rung;
       const v = Object.values(m), mean = v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0;
       const t = Q.tier < 2 && v.length >= 2 && mean >= 8 ? Q.tier + 1 : Q.learnt && Q.learnt.t >= 0 ? Q.learnt.t : Q.tier;
-      Q.keep('auto.v1', JSON.stringify({ g: Q.gpu, t, r: m }));
+      Q.keep('auto.v1', JSON.stringify({ g: Q.gpu, t, r: m, c: gov.ceil }));
     }, 1500);
   };
   const gov = createGovernor({ start: Q.start, pin: Q.pin, learnt: Q.auto ? Q.learnt : null, onRung: (r) => { apply(r); remember(); } });
@@ -344,7 +344,7 @@ export function createGL(canvas, Q) {
   // for the report and the stats line
   function quality() {
     return { auto: Q.auto, level: Q.auto ? 'Auto' : ['High', 'Medium', 'Low'][TI], rung: st.rung, rungs: RUNGS.length, tier: TI, W: st.W, H: st.H, DW: st.DW, DH: st.DH, aa: st.aa, rays: st.rays, nb: st.nb, det: st.det,
-      gpuMs: tq.ext ? tq.ms : -1, place: gov.key, moves: gov.moves, pinned: gov.pinned, cpuBound: gov.cpuBound, step: st.step, frames: (ms) => log.stats(playT, ms, st.step) };
+      gpuMs: tq.ext ? tq.ms : -1, clock: gov.clockTrusted, place: gov.key, moves: gov.moves, pinned: gov.pinned, cpuBound: gov.cpuBound, step: st.step, frames: (ms) => log.stats(playT, ms, st.step) };
   }
 
   const fx = { veil: 0, water: true, exposure: 0.62, rays: 1, raysAmt: 0.54, blur: 0, blurX: 0.5, blurY: 0.5, rush: 0, flash: 0, bloom: 1, vignette: 0.55, tint: mPost.uniforms.uTint.value, lift: mPost.uniforms.uLift, sat: mPost.uniforms.uSat };

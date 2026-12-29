@@ -833,7 +833,7 @@ async function boot() {
       `Screen: ${screen.width} x ${screen.height}, window ${innerWidth} x ${innerHeight} at ${dpr}x, ${rate} Hz; the game aims at ${drawn} frames a second`,
       `Graphics: ${q.level}${q.auto ? `, rung ${q.rung} of ${q.rungs - 1} (0 is the best)` : ''}: ${q.W} x ${q.H} pixels, MSAA ${q.aa ? q.aa + 'x' : 'off'}, light rays ${q.rays}, draw distance ${Math.round(q.det * 100)} %; scenery ${['High', 'Medium', 'Low'][q.tier]}`,
       `Last minute of play${f.n < 600 ? ' (play a minute first for a useful report)' : ''}: ${f.n} frames, median ${ms(f.p50)}, p99 ${ms(f.p99)}, ${f.slow} slow (a refresh missed), hitches over 50 ms: ${f.h50}, over 100 ms: ${f.h100} (worst ${Math.round(f.worst)} ms)`,
-      q.gpuMs > 0 ? 'GPU time a frame: ' + ms(q.gpuMs) : 'GPU time a frame: not measured by this browser',
+      q.gpuMs > 0 ? 'GPU time a frame: ' + ms(q.gpuMs) + (q.clock ? '' : ' (not used: it reads high on this system)') : 'GPU time a frame: not measured by this browser',
       q.auto ? `Auto this visit: ${moves.down} down, ${moves.up} up, ${moves.back} tries taken back${q.cpuBound ? `, ${q.cpuBound} slow seconds not caused by the picture` : ''}; place: ${q.place || 'menu'}` : '',
     ].filter(Boolean).join('\n');
   }

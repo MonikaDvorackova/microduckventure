@@ -41,6 +41,19 @@ const VERT = BODY_VERT;
 
 const SURFACE = /* glsl */`
 vec3 hh3(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
+// plates of crust on a lava lake, one to a cell: xy = the plate's own two numbers (0 to 1), z = how far the point
+// is from the plate's edge, as a share of a cell (0 where two plates meet)
+vec3 plates(vec2 q) {
+  vec2 ip = floor(q - .5), f = q - ip, id = vec2(0.); float d1 = 8., d2 = 8.;
+  for (int k = 0; k < 4; k++) {
+    vec2 g = vec2(float(k & 1), float(k >> 1));
+    vec3 p3 = fract((ip + g).xyx * vec3(.1031, .1030, .0973)); p3 += dot(p3, p3.yzx + 33.33);
+    vec2 h = fract((p3.xx + p3.yz) * p3.zy);
+    vec2 d = g + .25 + .5 * h - f; float dd = dot(d, d);
+    if (dd < d1) { d2 = d1; d1 = dd; id = h; } else if (dd < d2) d2 = dd;
+  }
+  return vec3(id, (sqrt(d2) - sqrt(d1)) * .5);
+}
 // craters in the 8 cells around p: a bowl, a raised lip, bright dust thrown out of the young ones.
 // xyz = the slope they give the ground, w = how they change its brightness
 vec4 craters(vec3 p) {
@@ -247,10 +260,25 @@ void main() {
           } else if (lava > .5) {
             vec2 fl = p2 * (1. / 520.) + vec2(uTime * .0035, 0.);
             float cr1 = texture(uMap, fl).b * .65 + texture(uMap, p2 * (1. / 110.) + .3).g * .35;
-            float crust = max(ss(.33, .47, cr1), ss(46., 24., ra));              // a dry island in the middle
+            float isle = ss(46., 24., ra);                                        // a dry island in the middle
+            float crust = max(ss(.33, .47, cr1), isle);
             float hot = .55 + .6 * texture(uMap, p2 * (1. / 37.) + vec2(0., uTime * .01)).a;
-            alb = vec3(.07, .055, .05) * (.45 + .8 * crust) * (.7 + .6 * dt.b);
-            em = uGlow.rgb * (1.9 * (1. - crust) * hot + .10 * crust * (1. - ss(46., 24., ra)));
+            float fp = max(t * pix, .02) * 1.5 / max(dot(n, -rdu), .12), kp = 1. - ss(1.2, 4., fp);
+            float solid = crust, tone = 1., glowK = 1., edge = 0.;
+            if (kp > 0.) {
+              float open = 1. - max(ss(.27, .50, cr1), isle);
+              vec2 qd = p2 + vec2(uTime * .4, 0.);                               // they drift, slowly
+              qd += (texture(uMap, qd * (1. / 97.)).ra - .5) * 11.;              // and their edges bend: no grid of tiles
+              vec3 pa = plates(qd * (1. / 16.));
+              float ea = pa.z * 16., ga = .25 + 6.2 * open * open, ma = ss(ga - fp, ga + fp, ea), kb = 1. - ss(.25, .8, fp);
+              if (kb > 0.) { vec3 pb = plates(mat2(.8776, -.4794, .4794, .8776) * qd * .25 + 7.3); ma *= mix(1., ss(.07 + .3 * open - fp, .07 + .3 * open + fp, pb.z * 4.), kb); tone = mix(1., .82 + .36 * pb.x, kb); }
+              solid = mix(crust, ma, kp); tone = mix(1., tone * (.72 + .56 * pa.x), kp);
+              glowK = mix(1., (.3 + .7 * ss(0., .3, open)) * (1. - isle), kp);   // a hairline in a closed crust is duller; none on the island
+              edge = kp * ma * ss(ga + 2.2, ga, ea) * (1. - isle);               // the plate's rim, heated from the gap
+              N = normalize(N + (uVolE * (pa.x - .5) + cross(uVolM, uVolE) * (pa.y - .5)) * (.1 * kp * ma));   // each plate tilts a little
+            }
+            alb = vec3(.07, .055, .05) * (.45 + .8 * solid) * (.7 + .6 * dt.b) * tone;
+            em = uGlow.rgb * (1.9 * (1. - solid) * hot * glowK + .10 * solid * (1. - isle) + .3 * edge * hot);
             lit = uGlow.rgb * .25;
           } else {
             float wg = ss(380., 0., length(uPh + (uPl + rdu * t)) - r - uVol.z);   // near the lake

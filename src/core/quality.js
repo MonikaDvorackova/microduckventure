@@ -159,8 +159,9 @@ export function createFrameLog(n = 16384) {
 export function createGovernor({ start = 3, pin = -1, learnt = null, onRung = () => {} } = {}) {
   const g = {
     r: pin >= 0 ? pin : start, pinned: pin >= 0, key: '', mem: Object.assign({}, learnt && learnt.r), waits: {},
+    ceil: new Set(learnt && learnt.r ? (Array.isArray(learnt.c) ? learnt.c : Object.keys(learnt.r)) : []),
     settle: 1500, win: { t: 0, n: 0, miss: 0, run: 0, last: false, hitch: 0, gpu: [] }, bad: 0, calm: 0, probe: null, lock: 0,
-    downs: [], lockNext: 30000, moves: { up: 0, down: 0, back: 0 }, gpuMs: -1, cpuBound: 0, lies: 0, over: 0,
+    downs: [], lockNext: 30000, moves: { up: 0, down: 0, back: 0 }, gpuMs: -1, cpuBound: 0, lies: 0, over: 0, told: false,
   };
   const waits = () => (g.waits[g.key] ||= {});
   const waitFor = (r) => waits()[r] || 1500;
@@ -168,19 +169,29 @@ export function createGovernor({ start = 3, pin = -1, learnt = null, onRung = ()
   const set = (r, why) => {
     r = Math.max(0, Math.min(LAST, r)); if (r === g.r) return;
     if (why !== 'back' && why !== 'place') { if (r > g.r) g.moves.down++; else g.moves.up++; }
+    if (why === 'down' || why === 'back') g.told = true;
     g.r = r; g.settle = 500; g.calm = 0; g.bad = 0; g.over = 0; onRung(r, why);
   };
   const reset = () => { const w = g.win; w.t = w.n = w.miss = w.run = w.hitch = 0; w.last = false; w.gpu.length = 0; };
   return {
     get rung() { return g.r; }, get key() { return g.key; }, get moves() { return g.moves; }, get gpuMs() { return g.gpuMs; },
-    get mem() { return g.mem; }, get pinned() { return g.pinned; }, get cpuBound() { return g.cpuBound; }, get clockTrusted() { return g.lies < 2; },
+    get mem() { return g.mem; }, get ceil() { const c = new Set(g.ceil); if (g.told && g.key) c.add(g.key); return [...c]; }, get pinned() { return g.pinned; }, get cpuBound() { return g.cpuBound; }, get clockTrusted() { return g.lies < 2; },
     // a new phase (the menu, play): the next 1.5 s do not count
     phase() { reset(); g.settle = 1500; g.probe = null; g.bad = 0; },
-    // a new place: its own rung (or the current one) and its own waits
+    // a new place: its own rung and its own waits. A place remembers the rung it was left at. Coming back, the picture
+    // goes up to it at once (it held there), but down to it only if the place had to step down or fail a try there
+    // (its ceiling). A place left halfway up a climb begun elsewhere says nothing about rungs above: following it down
+    // on every return, then climbing back, cost two MSAA changes (a new scene target, new GPU pipelines) a trip
     place(key) {
-      if (key === g.key) return; if (g.key) g.mem[g.key] = g.probe ? g.probe.from : g.r;
-      g.key = key; g.probe = null; g.downs.length = 0; reset();
-      if (!g.pinned && g.mem[key] !== undefined && g.mem[key] !== g.r) set(g.mem[key], 'place');
+      if (key === g.key) return;
+      if (g.key) {
+        const r = g.probe ? g.probe.from : g.r, m = g.mem[g.key];
+        if (g.told) g.ceil.add(g.key); else if (m !== undefined && r < m) g.ceil.delete(g.key);
+        g.mem[g.key] = r;
+      }
+      g.key = key; g.probe = null; g.told = false; g.downs.length = 0; reset();
+      const m = g.mem[key];
+      if (!g.pinned && m !== undefined && (m < g.r || (m > g.r && g.ceil.has(key)))) set(m, 'place');
       g.settle = Math.max(g.settle, 700);
     },
     frame(dtr, step, gpu = -1, built = false) {
@@ -210,9 +221,10 @@ export function createGovernor({ start = 3, pin = -1, learnt = null, onRung = ()
       const light = miss <= 0.02 || (miss <= 0.05 && runs <= 0.25);
       if (miss > 0.05 && gpuLight) g.cpuBound++;
       if (g.probe) {
-        // a try one rung up lasts 2 s: missed frames, or the GPU's clock over 90 % of the step, take it straight back,
-        // and the next try at that rung waits twice as long
-        if (heavy || (clock && gs > 0.9 * S)) { const p = g.probe; g.probe = null; longer(p.to, 3000); g.moves.back++; set(p.from, 'back'); return g.r; }
+        // a try one rung up lasts 2 s: missed frames, or the GPU's clock over 90 % of the step with frames late, take it
+        // straight back, and the next try at that rung waits twice as long (the clock alone, with every frame on time,
+        // is a reading, not a fault: one of 23.7 ms took back a try at 60 fps)
+        if (heavy || (clock && gs > 0.9 * S && miss > 0.02)) { const p = g.probe; g.probe = null; longer(p.to, 3000); g.moves.back++; set(p.from, 'back'); return g.r; }
         if ((g.probe.age += span) >= 2000) g.probe = null;   // kept
         return g.r;
       }
