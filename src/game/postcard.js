@@ -4,12 +4,12 @@
 // The panel and its styles are made here, on the first card.
 
 // The one public address of the game: on the card and in the shared text.
-export const GAME_LINK = 'https://remifabre-duckventure.static.hf.space/';
+export const GAME_LINK = 'https://remifabre-microduck-venture.static.hf.space/';
 const LINK_ON_CARD = false;
 
 const W = 1200, H = 900, EDGE = 18;                       // the card, and its striped edge
 const PH = { x: 42, y: 42, w: 1116, h: 586 };             // the picture on it
-const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', FILE = 'duckventure-postcard.jpg';
+const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', FILE = 'microduck-venture-postcard.jpg';
 const INK = '#0b3a4d', PAPER = '#fff8e8', ORANGE = '#f0820f', TEAL = '#14a9c4', MAX_BYTES = 400e3;
 const CSS = `
 #postcard { position: fixed; inset: 0; z-index: 20; display: none; place-content: center; justify-items: center; gap: 1em; padding: 1em; box-sizing: border-box; background: #03131cc4; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); outline: none; }
@@ -75,7 +75,7 @@ function compose(pic, facts, link) {
   g.restore();
   // the words
   const L = PH.x + 6, R = W - L;
-  g.textAlign = 'right'; g.fillStyle = ORANGE; const tw = line(g, 'DUCKVENTURE', R, 692, 46, 400, 900);
+  g.textAlign = 'right'; g.fillStyle = ORANGE; const tw = line(g, 'MICRODUCK VENTURE', R, 692, 46, 400, 900);
   g.textAlign = 'left'; g.fillStyle = '#5c7f8b'; line(g, 'Greetings from', L, 672, 30, 500, 600);
   g.fillStyle = INK; line(g, facts.place, L, 734, 62, R - L - tw - 40, 900);
   g.fillStyle = '#28566a'; line(g, facts.lines.join('  ·  '), L, 788, 36, R - L, 700);
@@ -129,7 +129,7 @@ export function createPostcard({ getPicture, getFacts, touch, link = GAME_LINK }
     try { const pic = getPicture(); facts = getFacts(); file = fileOf(compose(pic, facts, link)); } catch (e) { console.warn('no postcard', e); return; } // (the picture first: the facts name what is in it)
     try {
       if (touch() && navigator.canShare && navigator.canShare({ files: [file] })) {
-        const text = `Greetings from ${facts.place}! Come and play Duckventure:`, all = { files: [file], text, url: link };
+        const text = `Greetings from ${facts.place}! Come and play Microduck Venture:`, all = { files: [file], text, url: link };
         await navigator.share(navigator.canShare(all) ? all : { files: [file], text: `${text} ${link}` });
         return;
       }
