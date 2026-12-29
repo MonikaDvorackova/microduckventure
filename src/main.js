@@ -98,6 +98,13 @@ async function boot() {
   const player = createPlayer({ duck, camera, solids: () => (space.world || player.P.pos.y > 5000 ? space.bodies : player.P.pos.y < 0 && player.P.size < 1.5 ? life.solidsNear(player.P.pos.x, player.P.pos.y, player.P.pos.z, 4, solidList, nFixed) : solidList), events: {
     onBoost() { audio.boostKick(); buzz(12); },
     onGear(g) { audio.boostKick(); audio.chirp(); buzz([10, 30, 20]); gl.fx.flash = 0.5; toast('Gear ' + g, g >= player.P.gearMax ? 'Top gear' : '', 1100); },
+    // the boost gears below space (player.js, GEARS): a shift up is named for a moment on the gear line; the very first
+    // boost tells how to shift, once
+    onShift(g, up) {
+      const again = touchUI() ? 'BOOST again: <b>faster</b>' : 'Shift again: <b>faster</b>';
+      if (up) { audio.chirp(); buzz([8, 20, 8]); shiftTip.t = `Boost gear <b>${g}</b> of 3 · ` + (g < 3 ? again : '<b>full speed</b>'); shiftTip.until = performance.now() + 1500; if (!save.toldGear) { save.toldGear = 1; store(save); } }
+      else if (!save.toldGear) { save.toldGear = 1; store(save); shiftTip.t = 'Boost gear <b>1</b> of 3 · ' + again; shiftTip.until = performance.now() + 4500; }
+    },
     onSplash(s, up) { life.burst(player.P.pos.x, -0.6, player.P.pos.z, 26, 1.6, 0.16); audio.splash(s); flash.v = max(flash.v, 0.2 + 0.35 * s); if (up && player.P.can.fly) audio.quack(1.1, 1); },
     onStep(s, landing) { audio.step(s); if (landing && player.P.size > 1.5) stomp(player.P.pos.x, player.P.pos.z, player.P.pow.stomp ? 36 : 14); }, // (the Mass gem: a wider stomp)
     onDash() { audio.boostKick(); },
@@ -114,7 +121,7 @@ async function boot() {
   player.place(0, 0); P.yaw = 0; P.cam.yaw = 0;
   let resumeAt = Array.isArray(save.at) && save.at.length === 5 && save.at.every((v, i) => (i === 4 ? typeof v === 'string' : Number.isFinite(v))) ? save.at : null;
   const quest = createQuest({ scene, duck, makeIcon: makePartIcon, extra: { giant: space.goal, reactor: (space.spots && space.spots.reactor) || space.goal } });
-  let homeSet = false, wraps = 0, gearTold = false, blockT = 0, wasAway = null;
+  let homeSet = false, wraps = 0, gearTold = false, blockT = 0, wasAway = null; const shiftTip = { t: '', until: 0 };
   const WARP = (q, t) => { player.warp(q, t); G.uSun.value.applyQuaternion(q).normalize(); quest.warped(q, t); rings.warped(q, t); gems.warped(q, t); ducklings.warped(q, t); nest.warped(q, t); lastCam.applyQuaternion(q).add(t); space.warped(q, t); warps++; };
   let warps = 0;
   if (space.setFound) space.setFound(save.places || []);
@@ -243,7 +250,7 @@ async function boot() {
       if (n >= GEMS.length && !save.allGems) setTimeout(allGems, 7000);
     },
     seen(d) { if (time > 25) gemSeen = { name: d.name, until: time + 6 }; },
-    refused(d, need) { toast(`The ${d.name} gem`, need === 'slow' ? 'Faster! Hold the boost from far and take the ramp flat out' : need === 'boat' ? 'Only a boat is free enough: take the ramp flat out' : 'Not this way', 2800); },
+    refused(d, need) { toast(`The ${d.name} gem`, need === 'slow' ? (touchUI() ? 'Faster! Boost in gear 3 (BOOST, then tap it twice more) from far, and take the ramp flat out' : 'Faster! Boost in gear 3 (Shift, then tap it twice more) from far, and take the ramp flat out') : need === 'boat' ? 'Only a boat is free enough: take the ramp flat out' : 'Not this way', 2800); },
   } });
   gems.load(save.gems); gemPow(); showGems();
   space.driven = new Set(save.drove || []); // (the vehicles already driven: no column of light on them)
@@ -953,9 +960,9 @@ async function boot() {
       const gearOk = !menu && P.mode === 'jet' && P.pos.y > 12000;
       const onRail = !menu && P.mode === 'drive' && P.veh && P.veh.rail;
       const inPit = !menu && !away && PIT && P.pos.y < PIT.top - 5 && hypot(deltaW(P.pos.x - PIT.x), deltaW(P.pos.z - PIT.z)) < PIT.r2; // (1,025 kg/m3 of sea water, 9.81 m/s2, plus the air above)
-      const gt = inPit ? `Depth <b>${round(-P.pos.y)} m</b> · pressure <b>${((101325 + 1025 * 9.81 * -P.pos.y) / 1e6).toFixed(2)} MPa</b>` : onRail ? (save.gems.time ? '' : `Lap <b>${max(lap.pct, 0)} %</b> · ${touchUI() ? 'hold BOOST' : 'hold Shift'}: faster and faster`) : !gearOk ? (gemSeen && time < gemSeen.until && !menu ? `The <b>${gemSeen.name}</b> gem is near: follow its beam` : '') : P.gear < P.gearMax ? `Gear <b>${P.gear}</b> of ${P.gearMax} · ${touchUI() ? 'tap BOOST again' : 'tap Shift again'}: <b>3 times faster</b>` : `Gear <b>${P.gear}</b> of ${P.gearMax} · top gear`;
+      const gt = inPit ? `Depth <b>${round(-P.pos.y)} m</b> · pressure <b>${((101325 + 1025 * 9.81 * -P.pos.y) / 1e6).toFixed(2)} MPa</b>` : onRail ? (save.gems.time ? '' : `Lap <b>${max(lap.pct, 0)} %</b> · ${touchUI() ? 'hold BOOST' : 'hold Shift'}: faster and faster`) : !gearOk ? (!menu && performance.now() < shiftTip.until ? shiftTip.t : gemSeen && time < gemSeen.until && !menu ? `The <b>${gemSeen.name}</b> gem is near: follow its beam` : '') : P.gear < P.gearMax ? `Gear <b>${P.gear}</b> of ${P.gearMax} · ${touchUI() ? 'tap BOOST again' : 'tap Shift again'}: <b>3 times faster</b>` : `Gear <b>${P.gear}</b> of ${P.gearMax} · top gear`;
       if (gt !== gearText) { gearText = gt; if (gt) gearTip.innerHTML = gt; gearTip.classList.toggle('on', !!gt); }
-      spd.innerHTML = (P.speed > 2778 ? `<b>${(P.speed / 1000).toFixed(P.speed < 99500 ? 1 : 0)}</b> km/s` : `<b>${round(P.speed * 3.6)}</b> km/h`) + (P.gear > 1 ? ` &nbsp;gear <b>${P.gear}</b>` : '') + (rings.total ? ` &nbsp;<b>${rings.total}</b> ring${rings.total > 1 ? 's' : ''}` : '') + (featherN ? ` &nbsp;<b>${featherN}</b> feather${featherN > 1 ? 's' : ''}` : '');
+      spd.innerHTML = (P.speed > 2778 ? `<b>${(P.speed / 1000).toFixed(P.speed < 99500 ? 1 : 0)}</b> km/s` : `<b>${round(P.speed * 3.6)}</b> km/h`) + (P.gear > 1 ? ` &nbsp;gear <b>${P.gear}</b>` : P.lg > 1 && P.boostHeld && !gearOk ? ` &nbsp;gear <b>${P.lg}</b>` : '') + (rings.total ? ` &nbsp;<b>${rings.total}</b> ring${rings.total > 1 ? 's' : ''}` : '') + (featherN ? ` &nbsp;<b>${featherN}</b> feather${featherN > 1 ? 's' : ''}` : '');
       if (hudStats) fpsEl.textContent = `${(1000 / (perf.sum / max(perf.n, 1))).toFixed(0)} fps  worst ${perf.max.toFixed(0)} ms\n${gl.st.W}x${gl.st.H} det ${gl.st.det.toFixed(2)}  ${renderer.info.render.calls} calls ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris\n${P.mode} ${P.pos.x.toFixed(0)},${P.pos.y.toFixed(0)},${P.pos.z.toFixed(0)}`;
       if (hudStats && perf.n > 600) { perf.n = 0; perf.sum = 0; perf.max = 0; }
     }
@@ -1099,7 +1106,7 @@ async function boot() {
   const v5 = new THREE.Vector3();
   let stallT = 0, dodgeT = 0;
   function pilot(dt) {
-    const g = quest.state.goal; auto.on = true; auto.go = 1; auto.jump = 0; auto.brake = 0;
+    const g = quest.state.goal; auto.on = true; auto.go = 1; auto.jump = 0; auto.brake = 0; auto.gear = 3; // (the pilot boosts in the top gear, as before the gears: the stories' times stay comparable)
     if (!g) { // the story is over: come down at home and stroll round the village (a giant strolls through it)
       const h = quest.spots.home; v5.set(deltaW(h.x - P.pos.x), 0, deltaW(h.z - P.pos.z));
       const hd = hypot(v5.x, v5.z), yawTo = atan2(v5.x, -v5.z) + (hd < 70 * P.size ** 0.3 ? 1.3 : 0);

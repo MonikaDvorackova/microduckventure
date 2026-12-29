@@ -16,6 +16,7 @@ const R = 0.7;                               // collision radius while swimming 
 export const SPEED = { walk: [6.2, 16], swim: [15, 46], boat: [24, 62], fly: [48, 165], jet: [150, 600] };
 export const FLOAT = 0.705;                  // the trunk's height above the water when the duck stands in its boat (deck 0.12 above the water)
 export const jetGain = (alt) => min(1 + max(alt, 0) / 2500, 40);
+export const GEARS = [0.4, 0.7, 1];
 
 export function createPlayer({ duck, camera, events = {}, solids = () => null }) {
   const pos = new THREE.Vector3(0, 0, 0), vel = new THREE.Vector3();
@@ -29,6 +30,7 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     dry: false, grav: 1, // on another world (the game sets them): no sea at y = 0, and its gravity next to the Earth's
     pow: { swim: 1, run: 1, hops: 2, magnet: 1, surge: 1, dash: 0, stomp: 0 }, dashT: 0, dashOn: false, // what the gems give (main.js)
     gear: 1, gearMax: 3, gearT: 9, gearOn: false, vmax: Infinity, // gears in space (see the jet's speed below); vmax: the game's cap on them near a world
+    lg: 1, lgT: 9, lgOn: false, gk: GEARS[0], gfx: GEARS[0], // the boost gears everywhere else (GEARS): which one, the time since the boost was let go, its part of the boost, the speed effects' share
     speed: 0, top: 11, surge: 0, hover: false, boost: 0, moving: 0, turn: 0, climb: 0, prone: 0, restT: 0, skimT: 0, boostHeld: false, runT: 0,
     size: 1, sizeT: 1, under: true,
     // fx: for films (the trailer): dist multiplies the distance, fov adds degrees, yaw and pitch orbit the duck, up lifts the camera (in duck sizes)
@@ -173,6 +175,19 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     P.revJ = I.boost && P.mode === 'jet' ? min(1, (P.revJ || 0) + dt * P.pow.surge / 5) : max(0, (P.revJ || 0) - dt / 0.8);
     const revJK = P.revJ * P.revJ * (3 - 2 * P.revJ);
     const C = P.cam;
+    {
+      const rail = P.mode === 'drive' && P.veh && P.veh.rail, geared = P.mode !== 'climb' && !rail, inSpace = P.mode === 'jet' && pos.y > 12000;
+      const brk = ((P.mode === 'swim' || P.mode === 'fly' || P.mode === 'jet' || rail) && I.brake) || ((P.mode === 'boat' || P.mode === 'drive') && !I.boost && I.y < -0.45);
+      if (I.boost && !brk) {
+        if (!P.lgOn) { P.lgOn = true; if (geared && !inSpace && !I.gear) { const up = P.lgT < 0.6 && P.lg < 3; if (up) P.lg++; events.onShift?.(P.lg, up); } }
+        P.lgT = 0;
+      } else { P.lgOn = false; P.lgT += dt; if (P.lgT > 1.5 || brk) P.lg = 1; }
+      if (inSpace) P.lg = 3; // (coming down from space with the boost held, the full boost holds)
+      if (I.gear) P.lg = I.gear;
+      P.gk = geared ? GEARS[P.lg - 1] : 1;
+      P.gfx = damp(P.gfx, P.gk, 4, dt);
+    }
+    const gk = P.gk;
 
     // The player chooses the vehicle (the game sets P.can from it): a mode that is no longer allowed ends here.
     // Out of the boat with wings is a take-off; else into the water. No wings any more is a fall; no flippers is feet.
@@ -189,7 +204,7 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       const back = I.y < -0.6 && !I.boost, mag = I.go ? 1 : 0; P.hover = false;
       P.yawRate = damp(P.yawRate, I.x * 2.2 / pow(S, 0.15), 9, dt); P.yaw += P.yawRate * dt;
       P.turn = damp(P.turn, clamp(I.x, -1, 1), 8, dt);
-      const sp = SPEED.walk[I.boost ? 1 : 0] * mag * Sw * (back ? -0.5 : 1) * (I.boost ? P.pow.run : 1);
+      const sp = (I.boost ? SPEED.walk[0] + (SPEED.walk[1] - SPEED.walk[0]) * gk : SPEED.walk[0]) * mag * Sw * (back ? -0.5 : 1) * (I.boost ? P.pow.run : 1);
       want.set(sin(P.yaw) * sp, 0, -cos(P.yaw) * sp);
       vel.x = damp(vel.x, want.x, 12 / slow, dt); vel.z = damp(vel.z, want.z, 12 / slow, dt);
       ground(pos.x + vel.x * dt, pos.z + vel.z * dt);
@@ -233,7 +248,7 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       if (q.t >= 1) { P.path = null; setMode('boat'); pos.copy(q.c); events.onBoard?.(); }
     } else if (P.mode === 'drive' && P.veh) {
       const car = P.veh, top = car.top || 20, g = 24 * (0.35 + 0.5 * P.grav), back = I.y < -0.6 && !I.boost;
-      const wantV = !I.go ? 0 : back ? -0.3 * top : I.boost ? top : 0.5 * top;
+      const wantV = !I.go ? 0 : back ? -0.3 * top : I.boost ? top * (car.rail ? 1 : 0.5 + 0.5 * gk) : 0.5 * top;
       P.surge = max(0, P.surge - dt / (1.7 * P.pow.surge)); P.hover = false; P.top = top; P.prone = damp(P.prone, 0, 10, dt); P.moving = 0; P.climb = 0;
       prev.copy(pos);
       if (car.rail) {
@@ -309,7 +324,7 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       P.surge = max(0, P.surge - dt / (1.7 * P.pow.surge));
       const pull = -I.y, back = !I.boost && pull > 0.45 && pull > abs(I.x) * 0.8, fv0 = vel.x * P.fwd.x + vel.z * P.fwd.z;
       P.bow = damp(P.bow, back && onWater ? min(1, max(0, fv0) / 14) : 0, back ? 7 : 4, dt);
-      const target = (back ? (fv0 < 2.5 ? -4.5 : 0) : I.boost ? sp[0] + (sp[1] - sp[0]) * revK : I.go ? sp[0] : 0) * (1 + 0.38 * min(P.surge, 1.5)), k = back ? 2.6 : I.boost ? 2.3 : I.go ? 1.8 : 0.8;
+      const target = (back ? (fv0 < 2.5 ? -4.5 : 0) : I.boost ? sp[0] + (sp[1] - sp[0]) * gk * revK : I.go ? sp[0] : 0) * (1 + 0.38 * min(P.surge, 1.5)), k = back ? 2.6 : I.boost ? 2.3 : I.go ? 1.8 : 0.8;
       if (onWater) {
         // along its keel the boat answers the sail; sideways it slides, and slides more in a fast, hard turn
         const fv = vel.x * P.fwd.x + vel.z * P.fwd.z, lx = vel.x - P.fwd.x * fv, lz = vel.z - P.fwd.z * fv;
@@ -371,7 +386,10 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       const gearK = P.gear > 1 ? max(1, min(pow(3, P.gear - 1), P.vmax / (sp[1] * gain))) : 1;
       const pw = P.mode === 'swim' ? P.pow.swim : 1; // (the Pressure gem)
       const jk = P.mode === 'jet' && !high ? 0.3 + 0.7 * revJK : 1;
-      const target = (boost ? (P.mode === 'swim' ? sp[0] + (sp[1] - sp[0]) * revK : sp[1] * gearK * jk) : go ? sp[0] : flying && !P.hover ? sp[0] * 0.5 : 0) * gain * pw * (1 + 0.38 * min(P.surge, 1.5));
+      // (below space a gear's boost: its part of the way from the cruise to the full boost; the jetpack's build-up reaches
+      // the lower gears' tops sooner)
+      const gTop = high ? sp[1] * gearK : sp[0] + (sp[1] - sp[0]) * gk;
+      const target = (boost ? (P.mode === 'swim' ? sp[0] + (sp[1] - sp[0]) * gk * revK : high ? sp[1] * gearK * jk : min(gTop, sp[1] * jk)) : go ? sp[0] : flying && !P.hover ? sp[0] * 0.5 : 0) * gain * pw * (1 + 0.38 * min(P.surge, 1.5));
       P.top = sp[1] * gain * gearK * pw;
       const capped = P.mode === 'jet' && (P.dry || high) && target > max(P.vmax, 120 * Sf);
       if (free) {
@@ -391,7 +409,8 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
           vel.normalize().multiplyScalar(sN);
         } else { vel.x = damp(vel.x, want.x, k, dt); vel.y = damp(vel.y, want.y, k, dt); vel.z = damp(vel.z, want.z, k, dt); }
         // the kick: a boost answers at once, and the camera is left behind for a moment
-        if (boostStart && !brake) { const soft = P.mode === 'swim'; vel.addScaledVector(P.fwd, sp[1] * gain * (soft ? 0.04 : P.mode === 'jet' && !high ? 0.08 : 0.3)); events.onBoost?.(); C.shake = soft ? 0.35 : 1; C.lag += soft ? 0.4 : 1.5; }
+        // (in gears 1 and 2, never past the gear's own top: a lower gear is not thrown past its speed; gear 3 kicks as before)
+        if (boostStart && !brake) { const soft = P.mode === 'swim', kick = sp[1] * gain * (soft ? 0.04 : P.mode === 'jet' && !high ? 0.08 : 0.3); vel.addScaledVector(P.fwd, high || gk >= 1 ? kick : min(kick, max(0, target - hypot(vel.x, vel.y, vel.z)))); events.onBoost?.(); C.shake = soft ? 0.35 : 1; C.lag += soft ? 0.4 : 1.5; }
       }
       const y0 = pos.y; prev.copy(pos);
       pos.addScaledVector(vel, dt);
@@ -476,8 +495,9 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     C.dist = damp(C.dist, baseDist * (walk ? 1 : 1 - 0.3 * sf), 3, dt);
     C.lag = damp(min(C.lag, 2.4), 0, 2.4, dt);
     const baseFov = portrait ? 68 : 56;
-    C.fov = damp(C.fov, baseFov + 13 * sf * sf + 7 * P.boost + 6 * min(P.surge, 1), 3.5, dt);
-    C.shake = damp(C.shake, P.boost * 0.35, 5, dt);
+    // (the boost's own widening and shake grow with the gear: gear 3 gives all of it, as before the gears)
+    C.fov = damp(C.fov, baseFov + 13 * sf * sf + 7 * P.boost * P.gfx + 6 * min(P.surge, 1), 3.5, dt);
+    C.shake = damp(C.shake, P.boost * 0.35 * P.gfx, 5, dt);
     const X = C.fx, cyw = C.yaw + X.yaw, cpt = clamp(C.pitch + X.pitch, -1.5, 1.5), ccp = cos(cpt);
     v.set(sin(cyw) * ccp, sin(cpt), -cos(cyw) * ccp); // where the camera looks
     C.look.copy(pos); C.look.y += (walk ? 0.55 : drive ? 1.3 : 0.25) * S;
