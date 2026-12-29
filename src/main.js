@@ -667,7 +667,7 @@ async function boot() {
   // ---- menu
   let dropTop = 0; // the highest point of the boat's current fall
   let menu = true, hudStats = params.has('stats'), played = false; // played: the first Dive in is behind us (the menu is then a pause)
-  const ui = (m) => { if (inRoom) return; if (m && !menu) { snap(); remember(); saves.touch(); slots.render(); showTricks(); } menu = m; if (!m) played = true; body.className = (m ? 'm' : 'g') + (body.classList.contains('t') ? ' t' : ''); };
+  const ui = (m) => { if (inRoom) return; if (m && !menu) { snapSoon(); remember(); saves.touch(); slots.render(); showTricks(); } menu = m; if (!m) played = true; body.className = (m ? 'm' : 'g') + (body.classList.contains('t') ? ' t' : ''); };
   let firstMove = false;
   $('go').onclick = () => {
     if (soundOn) audio.start(); ui(false); $('go').textContent = 'Resume'; if (!save.seen) { save.seen = 1; store(save); }
@@ -1250,6 +1250,13 @@ async function boot() {
   // (the cards, the Save button and the little picture of the duck: src/game/slots.js)
   const portrait = createPortrait({ gl, scene, camera, camU: sea.camU, duck, P, G, floor: (x, z) => (space.world ? -1e9 : terrain(x, z)) });
   const snap = () => { if (inRoom || !saves.mine()) return; try { saves.setPic(portrait()); } catch (e) { console.warn('no picture', e); } };
+  // at a pause, the save's picture is taken once the menu stands still (its veil in, the game frozen behind it: the
+  // same picture). Taken at the instant of the pause, its two draws and its read back of the picture made one 60 to
+  // 67 ms frame in Firefox, at the first frame of the veil's ease. A pause shorter than that keeps the last picture.
+  // A game without a picture yet still gets it at once: the saves count on it (on a full storage, a replace makes its
+  // room from the picture of the game in play, tools/saves_test.mjs)
+  let snapT = 0;
+  const snapSoon = () => { clearTimeout(snapT); if (!saves.hasPic()) { snap(); return; } snapT = setTimeout(() => (window.requestIdleCallback || ((f) => setTimeout(f, 1)))(() => { if (menu && !inRoom) { snap(); slots.render(); } }, { timeout: 500 }), 900); };
   const slots = createSlots({ $, saves, parts: PARTS, act: { snap, reload, go: () => $('go').click(), started: () => !!save.seen,
     save(asked) { if (asked) save.kept = 1; remember(); store(save); saves.touch(); return saves.mine() && sget(SAVE) === JSON.stringify(save); } } });
   slots.render();
