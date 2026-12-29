@@ -145,10 +145,17 @@ uniform vec3 uTint;
 uniform vec4 uSS, uSR, uSB; // the drawn corners of the scene, the shafts and the bloom (as s in the bloom)
 uniform float uLift;  // the deep sea's warm blacks (0 above the water and in space)
 uniform float uSat;   // FROM LAB: how much colour is kept (0.93; less in the storm)
+// the menu's veil (it was a CSS filter on the canvas, which the browser's compositor re-blurred at every frame of its
+// 0.8 s transition): x its amount 0..1, y a gain, zw the tent's reach in tV (uv); tV one bloom level, uSV its drawn corner
+uniform sampler2D tV;
+uniform vec4 uVeil, uSV;
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
 vec3 tmap(vec3 x) { return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
+vec3 veilAt(vec2 p) { return texture(tV, clamp(p, uSV.xy - uSV.zw, uSV.zw)).rgb; } // (within tV's drawn corner: half a texel to the last centre)
 void main() {
+  float vl = uVeil.x;
   vec2 uv = vUv;
+  if (vl > 0.) uv = (uv - .5) / (1. + .06 * vl) + .5; // the veil's 6 % zoom, from the middle
   vec3 c;
   if (uFx.z > .002) {
     // speed: smear along the lines that run out from where we are heading
@@ -163,6 +170,12 @@ void main() {
   // a NaN or Inf pixel left by a scene shader shows as a black or white dot: the bloom (made finite) stands in for it
   if (any(equal(floatBitsToUint(c) & uvec3(0x7f800000u), uvec3(0x7f800000u)))) c = bl;
   c = mix(c, bl, .06 * uFx2.z) + bl * .03 * uFx2.z;
+  if (vl > 0.) { // the veil's blur (the old CSS blur of .9vmax): a bloom level picked for the picture's size, and a tent
+    vec2 p = uv * uSV.xy, e = uVeil.zw;
+    vec3 v = veilAt(p) * .25 + (veilAt(p + vec2(e.x, 0.)) + veilAt(p - vec2(e.x, 0.)) + veilAt(p + vec2(0., e.y)) + veilAt(p - vec2(0., e.y))) * .125
+           + (veilAt(p + e) + veilAt(p - e) + veilAt(p + vec2(e.x, -e.y)) + veilAt(p + vec2(-e.x, e.y))) * .0625;
+    c = mix(c, v * uVeil.y + bl * .03 * uFx2.z, vl);
+  }
   c = c * uFx.x * uTint + uFx.w;
   if (uRush.x > .01) {
     // speed lines: thin bright strokes that run out from where we are heading, more of them, longer and nearer the
@@ -191,6 +204,7 @@ void main() {
   c = mix(c, vec3(l), smoothstep(.55, 1., l) * .1);
   c = mix(vec3(l), c, uSat) + vec3(.008, .002, 0.) * uLift;
   c = pow(max(c, vec3(0.)), vec3(1. / 2.2));
+  c *= 1. - .45 * vl; // the veil's darkening (the old CSS brightness(.55))
   float n = ign(gl_FragCoord.xy) + ign(gl_FragCoord.xy + 37.) - 1.;
   fragColor = vec4(c + n / 255., 1.);
 }`;
@@ -229,14 +243,15 @@ export function createGL(canvas, Q) {
   const PIXTOP = Q.mob ? (Q.auto ? 1600 * 900 : [1600 * 900, 1600 * 900, 960 * 540][TI]) : (Q.auto ? 2560 * 1440 : [2560 * 1440, 1920 * 1080, 1280 * 720][TI]);
   const PIXMIN = Q.soft ? 15e4 : Q.mob ? 22e4 : 4e5;
   const st = { W: 0, H: 0, AW: 0, AH: 0, DW: 0, DH: 0, top: PIXTOP, pix: PIXTOP, px: 1, det: 1, fixed: false, rung: 0, aa: Q.AA, rays: Q.RAYN, nb: 5, water: 2, hz: 60, step: 1000 / 60 };
-  let sceneRT = null, raysRT = null, bloom = [], dynFast = null;
+  let sceneRT = null, raysRT = null, bloom = [], veilRT = null, dynFast = null;
   const NB = Q.tier > 1 ? 4 : 5;
   const mRays = mat(F_RAYS(Q.RAYN), { ...G, tDepth: { value: null }, uCR: { value: new THREE.Vector3() }, uCU: { value: new THREE.Vector3() }, uCF: { value: new THREE.Vector3() }, uNF: { value: new THREE.Vector2(0.2, 500) }, uRays: { value: 0.54 }, uN: { value: Q.RAYN }, uDS: { value: new THREE.Vector4(1, 1, 1, 1) } });
   const mDown0 = mat(F_DOWN0, { t: { value: null }, e: { value: new THREE.Vector2() }, s: { value: new THREE.Vector4(1, 1, 1, 1) } });
   const mDown = mat(F_DOWN, { t: { value: null }, e: { value: new THREE.Vector2() }, s: { value: new THREE.Vector4(1, 1, 1, 1) } });
   const mUp = mat(F_DOWN, { t: { value: null }, e: { value: new THREE.Vector2() }, s: { value: new THREE.Vector4(1, 1, 1, 1) } }, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, transparent: true });
-  const mPost = mat(F_POST, { tS: { value: null }, tR: { value: null }, tB: { value: null }, uSS: { value: new THREE.Vector4(1, 1, 1, 1) }, uSR: { value: new THREE.Vector4(1, 1, 1, 1) }, uSB: { value: new THREE.Vector4(1, 1, 1, 1) }, uFx: { value: new THREE.Vector4(0.62, 1, 0, 0) }, uFx2: { value: new THREE.Vector4(0.5, 0.5, 1, 0.55) }, uRush: { value: new THREE.Vector3(0, 0, 1) }, uLift: { value: 1 }, uSat: { value: 0.93 }, uTint: { value: new THREE.Vector3(1, 1, 1) } });
+  const mPost = mat(F_POST, { tS: { value: null }, tR: { value: null }, tB: { value: null }, uSS: { value: new THREE.Vector4(1, 1, 1, 1) }, uSR: { value: new THREE.Vector4(1, 1, 1, 1) }, uSB: { value: new THREE.Vector4(1, 1, 1, 1) }, uFx: { value: new THREE.Vector4(0.62, 1, 0, 0) }, uFx2: { value: new THREE.Vector4(0.5, 0.5, 1, 0.55) }, uRush: { value: new THREE.Vector3(0, 0, 1) }, uLift: { value: 1 }, uSat: { value: 0.93 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, tV: { value: null }, uVeil: { value: new THREE.Vector4() }, uSV: { value: new THREE.Vector4(1, 1, 1, 1) } });
   // a target's drawn corner, for the shaders: its size in uv, and the last texel centre that may be read
+  const VEILGAIN = 1.2; // (the first downsample weighs bright pixels less: without it the veil came out 3 to 13 % darker than the CSS one)
   const corner = (t, v) => { const w = t.viewport.z, h = t.viewport.w; return v.set(w / t.width, h / t.height, (w - 0.5) / t.width, (h - 0.5) / t.height); };
   const dropTargets = (list) => { for (const t of list) if (t) { t.depthTexture?.dispose(); t.dispose(); } };
   function makeScene(AW, AH, aa) {
@@ -255,9 +270,10 @@ export function createGL(canvas, Q) {
     const AW = max(w, tw), AH = max(h, th), newSize = AW !== st.AW || AH !== st.AH;
     if (!newSize && sceneRT && sceneRT.samples === st.aa && w === st.W && h === st.H) return false;
     if (newSize) {
-      dropTargets([raysRT, ...bloom]);
+      dropTargets([raysRT, ...bloom, veilRT]);
       raysRT = rt(AW >> 1, AH >> 1); bloom = [];
       for (let i = 0; i < NB; i++) bloom.push(rt(max(1, AW >> (i + 1)), max(1, AH >> (i + 1))));
+      veilRT = rt(max(1, AW >> 3), max(1, AH >> 3)); // (the menu's veil: one bloom level of its own, bloom[2]'s size at most)
       st.AW = AW; st.AH = AH;
     }
     if (newSize || !sceneRT || sceneRT.samples !== st.aa) makeScene(AW, AH, st.aa);
@@ -330,7 +346,7 @@ export function createGL(canvas, Q) {
       gpuMs: tq.ext ? tq.ms : -1, place: gov.key, moves: gov.moves, pinned: gov.pinned, cpuBound: gov.cpuBound, step: st.step, frames: (ms) => log.stats(playT, ms, st.step) };
   }
 
-  const fx = { water: true, exposure: 0.62, rays: 1, raysAmt: 0.54, blur: 0, blurX: 0.5, blurY: 0.5, rush: 0, flash: 0, bloom: 1, vignette: 0.55, tint: mPost.uniforms.uTint.value, lift: mPost.uniforms.uLift, sat: mPost.uniforms.uSat };
+  const fx = { veil: 0, water: true, exposure: 0.62, rays: 1, raysAmt: 0.54, blur: 0, blurX: 0.5, blurY: 0.5, rush: 0, flash: 0, bloom: 1, vignette: 0.55, tint: mPost.uniforms.uTint.value, lift: mPost.uniforms.uLift, sat: mPost.uniforms.uSat };
   const v3 = new THREE.Vector3();
 
   // one frame: water texture, the scene into the HDR target, then the post chain to the canvas
@@ -367,6 +383,17 @@ export function createGL(canvas, Q) {
       m.uniforms.t.value = src.texture; m.uniforms.e.value.set(0.5 / bloom[i].width, 0.5 / bloom[i].height); corner(src, m.uniforms.s.value);
       pass(m, bloom[i]);
     }
+    // the veil's level, taken before the up passes add the coarser ones into it: k picked so that the blur matches
+    // CSS's blur(.9vmax) at the old scale(1.06) (a standard deviation of 0.95 % of the picture's longer side), the rest
+    // made up by the tent in F_POST
+    let vk = 0, vr = 0;
+    if (fx.veil > 0) {
+      const sg = 0.0095 * max(st.W, st.H); vk = min(max(Math.floor(Math.log2(sg)) - 1, 2), nb - 1);
+      const tx = 2 ** (vk + 1), sk = 1.27 * 2 ** vk; vr = sqrt(max(sg * sg - sk * sk, 0)) / (0.71 * tx); // (a 3 x 3 tent of reach r: a standard deviation of 0.71 r)
+      const b = bloom[vk]; veilRT.viewport.set(0, 0, b.viewport.z, b.viewport.w);
+      mDown.uniforms.t.value = bloom[vk - 1].texture; mDown.uniforms.e.value.set(0.5 / b.width, 0.5 / b.height); corner(bloom[vk - 1], mDown.uniforms.s.value);
+      pass(mDown, veilRT);
+    }
     for (let i = nb - 1; i > 0; i--) {
       mUp.uniforms.t.value = bloom[i].texture; mUp.uniforms.e.value.set(0.75 / bloom[i].width, 0.75 / bloom[i].height); corner(bloom[i], mUp.uniforms.s.value);
       pass(mUp, bloom[i - 1]);
@@ -376,6 +403,7 @@ export function createGL(canvas, Q) {
     p.uFx.value.set(fx.exposure, under ? 1 : 0, fx.blur, fx.flash);
     p.uFx2.value.set(fx.blurX, fx.blurY, fx.bloom, fx.vignette);
     p.uRush.value.set(fx.rush, (performance.now() * 0.001) % 600, st.W / max(st.H, 1));
+    p.tV.value = veilRT.texture; corner(veilRT, p.uSV.value); p.uVeil.value.set(fx.veil, VEILGAIN, vr / veilRT.width, vr / veilRT.height);
     pass(mPost, null);
   }
   // a plain pass-through frame for a scene that draws straight to the canvas (the petting room)

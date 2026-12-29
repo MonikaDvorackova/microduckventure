@@ -354,13 +354,13 @@ async function boot() {
   const postcard = createPostcard({ touch: touchUI,
     // one more frame, sharp (the game may be running at fewer pixels) and without a flash, then the player's own again
     getPicture() {
-      const st = gl.st, pix = st.pix, flashWas = gl.fx.flash, c = document.createElement('canvas');
+      const st = gl.st, pix = st.pix, flashWas = gl.fx.flash, veilWas = gl.fx.veil, c = document.createElement('canvas');
       cardAt.copy(P.pos).project(camera);
       try {
-        st.pix = max(pix, 1.4e6); gl.resize(); gl.fx.flash = 0; gl.frame(scene, camera);
+        st.pix = max(pix, 1.4e6); gl.resize(); gl.fx.flash = 0; gl.fx.veil = 0; gl.frame(scene, camera);
         c.width = renderer.domElement.width; c.height = renderer.domElement.height; c.getContext('2d').drawImage(renderer.domElement, 0, 0);
         cardBeasts = album(c);
-      } finally { st.pix = pix; gl.resize(); gl.fx.flash = flashWas; gl.frame(scene, camera); }
+      } finally { st.pix = pix; gl.resize(); gl.fx.flash = flashWas; gl.fx.veil = veilWas; gl.frame(scene, camera); }
       return { canvas: c, x: clamp(cardAt.x * 0.5 + 0.5, 0, 1), y: clamp(0.5 - cardAt.y * 0.5, 0, 1) };
     },
     getFacts() {
@@ -803,7 +803,9 @@ async function boot() {
   const arrow = $('arrow'), arrowD = $('arrowD'), goal = $('goal'), spd = $('spd'), stick = $('stick'), fpsEl = $('fps');
   let goalText = '', gearText = '', rush = 0; const gearTip = $('gearTip');
 
-  let paused = false;
+  let paused = false, veilT = 1;
+  // CSS's "ease", cubic-bezier(.25, .1, .25, 1): x(t) solved by a few Newton steps, then y(t)
+  const ease = (x) => { if (x <= 0 || x >= 1) return x; let t = x; for (let i = 0; i < 5; i++) t -= (0.75 * t * (1 - t) + t * t * t - x) / (0.75 * (1 - 2 * t) + 3 * t * t); return 0.3 * (1 - t) * (1 - t) * t + 3 * (1 - t) * t * t + t * t * t; };
   const FPS = params.has('fps') ? +params.get('fps') : 60, CAP = !params.has('fps') || FPS > 0;
   let prevNow = 0, prevCb = 0, menuSince = -1, lowRate = false, since = 0, gi = 0, every = 1, iv = 1000 / 60;
   const gaps = new Float32Array(8), gs = new Float32Array(8);
@@ -843,6 +845,10 @@ async function boot() {
   }
   function frame(now) {
     const dtr = now - last; last = now;
+    // the menu's veil (blur, darker, 6 % larger) eased in and out over 0.8 s with CSS's "ease" curve, as the canvas's
+    // CSS filter did, now drawn by the game's last pass: the filter's transition made the compositor re-blur the whole
+    // picture at each frame (Firefox drew half its frames for 0.8 s after Dive in and at each pause)
+    veilT = clamp(veilT + (menu && !inRoom ? 1 : -1) * min(dtr, 100) / 800, 0, 1); gl.fx.veil = ease(veilT);
     let dt = dtr / 1000; if (dt > 0.1) dt = 0.1; if (!(dt > 0)) dt = 1 / 60;
     time += dt; G.uTime.value = time;
     if (perf.n < 4096) perf.list[perf.n] = dtr; perf.n++; perf.sum += dtr; if (dtr > perf.max) perf.max = dtr;

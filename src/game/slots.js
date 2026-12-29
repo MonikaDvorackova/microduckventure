@@ -19,7 +19,7 @@ export function createPortrait({ gl, scene, camera, camU, duck, P, G, floor }) {
     camU.uCR.value.set(e[0], e[1], e[2]).multiplyScalar(th * c.aspect); camU.uCU.value.set(e[4], e[5], e[6]).multiplyScalar(th); camU.uCF.value.set(-e[8], -e[9], -e[10]);
   };
   return function portrait() {
-    const S = P.size, fx = gl.fx, was = [fx.blur, fx.flash, fx.vignette], cw = gl.renderer.domElement.width, ch = gl.renderer.domElement.height, side = Math.min(cw, ch); // (the canvas: the picture at its full size)
+    const S = P.size, fx = gl.fx, was = [fx.blur, fx.flash, fx.vignette, fx.veil], cw = gl.renderer.domElement.width, ch = gl.renderer.domElement.height, side = Math.min(cw, ch); // (the canvas: the picture at its full size)
     uCam.copy(G.uCam.value);
     try {
       duck.root.updateMatrixWorld(true);
@@ -30,12 +30,12 @@ export function createPortrait({ gl, scene, camera, camU, duck, P, G, floor }) {
       if (at.y < 0 && cam.position.y > -0.3) cam.position.y = -0.3;   // a duck under water is seen from under water
       cam.fov = 2 * Math.atan(Math.tan(17 * PI / 180) * ch / side) * 180 / PI; cam.aspect = cw / ch; cam.near = 0.1 * S; cam.far = camera.far;
       cam.lookAt(at); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
-      G.uCam.value.copy(cam.position); see(cam); fx.blur = 0; fx.flash = 0; fx.vignette = 0;
+      G.uCam.value.copy(cam.position); see(cam); fx.blur = 0; fx.flash = 0; fx.vignette = 0; fx.veil = 0; // (the menu's veil is drawn by the game: not on the picture)
       gl.frame(scene, cam);
       c2.imageSmoothingQuality = 'high';
       c2.drawImage(gl.renderer.domElement, (cw - side) / 2, (ch - side) / 2, side, side, 0, 0, PIC, PIC);
     } finally {
-      G.uCam.value.copy(uCam); see(camera); [fx.blur, fx.flash, fx.vignette] = was;
+      G.uCam.value.copy(uCam); see(camera); [fx.blur, fx.flash, fx.vignette, fx.veil] = was;
       gl.frame(scene, camera);
     }
     for (const q of [0.7, 0.55, 0.4, 0.25]) { const url = cv.toDataURL('image/jpeg', q); if (url.length <= PIC_CHARS) return url; }
