@@ -159,21 +159,35 @@ void main() {
       vec3 d0 = (uPh - m * cv.y) + uPl;                                        // the camera from the second ball's centre
       float w0 = (length(d0 + rdu * t) - cv.x) / aq.x;                         // below 0: the ball's own ground is not there
       float wv = inside ? 1. : ss(1.5, 5., aq.x / (max(t, 1.) * pix));         // fades in as it grows on screen
-      if (w0 < 0.) {
+      // how much of this pixel looks in through the mouth (0: none of it, 1: all of it). Seen from outside, the near
+      // lip of a hollow stands in front of its far wall: tested pixel by pixel it drew steps along the lip, the larger
+      // the fewer pixels are drawn. fw is how much w0 changes from one pixel to the next: the pixel's foot on the
+      // ground (long under a low ray), taken along the way w0 grows.
+      float cw = step(w0, 0.);
+      if (!inside) {
+        vec3 u0 = normalize(d0 + rdu * t);
+        float ci = max(-dot(rdu, n0), .02), si = max(sqrt(max(1. - ci * ci, 0.)), .05);
+        float fw = min(pix * max(t, 1.) / (aq.x * si) * length(vec2(dot(u0, rdu + n0 * ci) / ci, dot(u0, cross(n0, rdu)))), .6);
+        cw = sat(.5 - w0 / max(fw, 1e-5));
+      }
+      if (cw > 0.) {
         float bb = dot(d0, rdu), s1 = -bb + sqrt(max(bb * bb - dot(d0, d0) + cv.x * cv.x, 0.));
         vec3 e = d0 + rdu * s1; float below = dot(e, -m) - cv.z;
         if (below > 0.) {
-          if (wv > .5) t = s1;
-          nrm = normalize(mix(n, -e / cv.x, wv * ss(0., mix(.10, .04, ss(.3, .45, aq.y)), below / cv.w))); zf = wv * sat(below / cv.w);
-          rim = max(rim, wv * ss(.3, 0., below / cv.w));                       // the lip's pale dust runs a little way down the wall: no step of brightness at the rim
+          if (wv > .5) t = mix(t, s1, cw);
+          nrm = normalize(mix(n, -e / cv.x, cw * wv * ss(0., mix(.10, .04, ss(.3, .45, aq.y)), below / cv.w))); zf = cw * wv * sat(below / cv.w);
+          rim = max(rim, wv * mix(ss(.28, 0., max(w0, 0.)), ss(.3, 0., below / cv.w), cw));   // the lip's pale dust runs a little way down the wall: no step of brightness at the rim
           // the sun reaches this point if its ray leaves the second ball above the rim
           float ds = dot(-e, sunU);
-          sh = mix(1., ds > 0. ? ss(-.03, .03, (cv.z - dot(e + sunU * (2. * ds), -m)) / cv.x) : 0., wv);
+          sh = mix(1., ds > 0. ? ss(-.03, .03, (cv.z - dot(e + sunU * (2. * ds), -m)) / cv.x) : 0., wv * cw);
           n = normalize(uPh + (uPl + rdu * t));
-        } else if (wv > .5) {
+          break;
+        } else if (w0 < 0.) {
+          if (wv > .5) {
           if (inside || s1 > t + 2. * sqrt(max(b * b - c0, 0.))) al = 0.; else rim = max(rim, wv);
+          }
+          break;
         }
-        break;
       }
       rim = max(rim, wv * ss(.28, 0., w0));
     }
@@ -226,7 +240,32 @@ void main() {
     if (uGlow.w > 0.) {
       // fire in the cracks (where two slow noises cross their middle) and pooled on the floor of the hollows
       float v1 = tri(uMap, n * 1.7 + .61, w).a, v2 = tri(uMap, n * 6.3 + .2, w).g;
-      em = uGlow.rgb * uGlow.w * (1.7 * ss(.035, 0., abs(v1 - .5)) * ss(.3, .6, v2) + .9 * ss(.02, 0., abs(v2 - .5)) * k1 + 1.3 * ss(.76, .9, zf) * fine * fine);
+      float fire = 1.7 * ss(.035, 0., abs(v1 - .5)) * ss(.3, .6, v2) + .9 * ss(.02, 0., abs(v2 - .5)) * k1 + 1.3 * ss(.76, .9, zf) * fine * fine;
+      if (fire > 0.) {
+        // From close the fire is the volcano's lake again: plates of dark crust that drift, fire in the gaps between
+        // them. (A crack is a hairline from space and a plain a kilometre wide for whoever walks on it: it was one
+        // flat orange floor.) Counted in metres along the ground, on the face of a cube round the world that the
+        // point looks out of. Three looks, by how much ground a pixel covers: the plates; then what they come to
+        // when too small to tell apart (dark crust, open fire in patches); then, from far, the old look, unchanged.
+        float fp = max(t * pix, .02) * 1.5 / max(dot(n, -rdu), .12), kq = 1. - ss(6., 25., fp);
+        if (kq > 0.) {
+          vec3 an = abs(n); vec2 q2 = r * (an.x > an.y && an.x > an.z ? n.yz : an.y > an.z ? n.zx : n.xy);
+          float cr1 = texture(uMap, q2 * (1. / 520.) + vec2(uTime * .0035, 0.)).b * .65 + texture(uMap, q2 * (1. / 110.) + .3).g * .35;
+          float open = max(1. - ss(.27, .50, cr1), ss(.9, 1.6, fire)), hot = .55 + .6 * texture(uMap, q2 * (1. / 37.) + vec2(0., uTime * .01)).a;
+          float ga = .25 + 6.2 * open * open, gf = 1. - sat(1. - ga * .2) * sat(1. - ga * .2), gk = hot * 1.9 * (.3 + .7 * ss(0., .3, open));
+          float field = gf * gk + (1. - gf) * .07, kp = 1. - ss(1.2, 4., fp);
+          if (kp > 0.) {
+            vec2 qd = q2 + vec2(uTime * .4, 0.); qd += (texture(uMap, qd * (1. / 97.)).ra - .5) * 11.;
+            vec3 pa = plates(qd * (1. / 16.));
+            float ea = pa.z * 16., ma = ss(ga - fp, ga + fp, ea), tone = .72 + .56 * pa.x, kb = 1. - ss(.25, .8, fp);
+            if (kb > 0.) { vec3 pb = plates(mat2(.8776, -.4794, .4794, .8776) * qd * .25 + 7.3); ma *= mix(1., ss(.07 + .3 * open - fp, .07 + .3 * open + fp, pb.z * 4.), kb); tone *= mix(1., .82 + .36 * pb.x, kb); }
+            field = mix(field, (1. - ma) * gk + ma * (.07 + .22 * hot * ss(ga + 2.2, ga, ea)), kp);
+            alb *= mix(1., tone, kp * ma * sat(fire * 4.));
+          }
+          fire *= mix(1., field, kq);
+        }
+      }
+      em = uGlow.rgb * uGlow.w * fire;
     }
     vec3 lit = vec3(0.);   // the lake's light on the bowl's wall
     if (uVol.y > 0.) {
