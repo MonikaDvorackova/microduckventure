@@ -224,7 +224,8 @@ export function createSpace(ctx) {
     // Lake Wampo: the game sets wampo.open (all the gems are found). Until then its world is wrapped in solid cloud and
     // has no light and no name; the giant sleeps. wampo.awake, wampo.clear (0..1): how far the giant has woken, how far
     // the cloud has opened. spots.wampo: the beach (a walker's place, facing the sleeper), spots.wampoDog: over its back; spots.wampoOver: 22 km over the lake.
-    wampo: { open: false, awake: 0, clear: 0, world: 'wampo' },
+    // wampo.pet: the hand that strokes the sleeper (dogpet.js), null until the lake is made: { near, on, busy, start(), stop(), point(), cam() }
+    wampo: { open: false, awake: 0, clear: 0, world: 'wampo', pet: null },
     nestWorld: 'nest', nestPondR: lakeRadius(L.worlds.find((w) => w.id === 'nest').lat.volc),
     // a vehicle brought to the duck (null: it cannot): onto the world the game is in, or, low over the Earth, onto
     // the Earth, once the game has given its ground: space.earthGround = (x, z) => y, in the game's coordinates
@@ -441,7 +442,8 @@ export function createSpace(ctx) {
     { const sk = EARTH_R / (EARTH_R + Math.max(nw.c.y, 0)); U.uNight.value = nd < 5000 ? (1 - sk * sk) * (nw.look.sky ? 1 + 4 * nw.look.sky[3] : 1) : 0; }   // as bodies.js lights that world's ground (more under a sky of its own)
     { const far = api.wampo.open ? 9e6 : 2.6e6; big.setFar('wampo', far);   // (open: the giant and its world are seen from home; closed: nothing is made or drawn before 2,600 km)
       if (!wampo && camU.distanceToSquared(L.reachy.c) < far * far) { wampo = createWampo(ctx, U, L, F, big, wampoW); group.add(wampo.group); dbg.wampo = wampo; minis = createFauna(U, F, worlds, L, { cast: MINIS }); group.add(minis.group); dbg.minis = minis.api; } }
-    if (wampo) { const s = wampo.update(dt, camera, camU, time, api.wampo); api.wampo.awake = s.awake; api.wampo.clear = s.open; reachyB.pose(wampo.reachy.pose.x, wampo.reachy.pose.y); }
+    if (wampo) { const s = wampo.update(dt, camera, camU, time, api.wampo, pU); api.wampo.awake = s.awake; api.wampo.clear = s.open; reachyB.pose(wampo.reachy.pose.x, wampo.reachy.pose.y); api.wampo.pet = wampo.pet;
+      if (wampo.pet.busy) api.scene = 'pet'; else if (api.scene === 'pet') api.scene = null; }   // (stroking the sleeper: the picture is the hand's, the game's words wait)
     const ang = rocks.update(camera, P, time, camU, nd < 2000 ? nw : null);
     big.ringU.uTurn.value.set(Math.cos(ang), Math.sin(ang));
     // the dive home through the top of the air heats the dust into sparks
@@ -449,7 +451,7 @@ export function createSpace(ctx) {
     const hot = sstep(-900, -4500, v.y) * sstep(90, 60, ak) * sstep(12, 22, ak);
     heat += (hot - heat) * Math.min(1, dt * 3);
     gearK += ((F.turned ? 0 : Math.max(0, (P.gear || 1) - 1)) - gearK) * Math.min(1, dt * 4);
-    dust.update(camU, U.uVel.value.length(), sstep(7, 12, ak) * (1 + 0.55 * gearK) * (1 - (P.calm || 0)), heat, 0.03 * (1 + 0.6 * gearK));   // (none on the black hole's rim, a calm moment: game/discsail.js)
+    dust.update(camU, U.uVel.value.length(), sstep(7, 12, ak) * (1 + 0.55 * gearK), heat, 0.03 * (1 + 0.6 * gearK));
     // the boat that sails among the stars (the game's P.sky) leaves a wake of star dust
     wake.update(dt, P, (P.sky ? 1 : 0) * sstep(7, 12, ak));
     glow.update(time, F, camU, camU.y, beacon, cover, api.labs.comets);

@@ -9,6 +9,7 @@ import { createDragon } from './dragon.js';
 import { createUnder } from './under.js';
 import { createGiants } from './sleepers.js';
 import { createReachy } from './reachy.js';
+import { PET_GLSL, PET_VERT, PET_FRAG, petUniforms, createDogPet } from './dogpet.js';
 
 const sstep = (a, b, x) => { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
 export const DOG_SIZE = 560;      // metres to one unit of dog.js: 2.4 km from nose to tail, 430 m high at the withers; it fills half of its lake's width
@@ -84,6 +85,7 @@ uniform vec3 uAt;        // its place (the water under its middle), from the cam
 uniform vec3 uX, uY, uZ; // its axes (right, up, nose), in the game's
 uniform vec4 uDog;       // its size (m per unit), its breath 0..1, an ear's flick -1..1, how much it bends with the round water (per unit, squared)
 out vec3 vL; out vec3 vWp; out vec3 vN;
+${PET_GLSL}${PET_VERT}
 void main() {
   vec3 p = position, n = normal;
   float a = (p.z - .45) / .85, b = p.x / .7, c = (p.y - .35) / .5;
@@ -92,6 +94,7 @@ void main() {
   float ear = ss(.10, .0, length((p - vec3(.37, .26, 1.72)) * vec3(2.2, 1., 1.3)) - .22) * step(0., p.x);
   p.x += ear * uDog.z * .05 * (.5 - p.y) * 2.; p.y += ear * abs(uDog.z) * .02;
   vL = p;
+  petMove(p, n);   // stroked, it moves (dogpet.js); what is painted on it stays where vL says
   p.y -= (p.x * p.x + p.z * p.z) * uDog.w;   // it lies on round water: 2 km long on a world 48 km in radius, its ends would hang 12 m in the air
   vec3 w = uAt + (uX * p.x + uY * p.y + uZ * p.z) * uDog.x;
   vWp = w; vN = uX * n.x + uY * n.y + uZ * n.z;
@@ -103,6 +106,7 @@ uniform vec3 uX, uY, uZ;
 uniform vec4 uDog;
 uniform vec4 uSkyL;      // the sky's own light on it
 in vec3 vL; in vec3 vWp; in vec3 vN;
+${PET_GLSL}${PET_FRAG}
 float seg(vec3 p, vec3 a, vec3 b) { vec3 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0., 1.)); }
 void main() {
   float d = length(vWp); vec3 rd = vWp / max(d, 1e-3), n = normalize(vN), p = vL;
@@ -114,18 +118,27 @@ void main() {
   vec3 m = p * uDog.x; vec2 st = vec2(m.x + .6 * m.y * sign(p.x), m.y * .35 - m.z);
   float f1 = texture(uMap, st * vec2(.021, .0032)).g, f2 = texture(uMap, st * vec2(.16, .021) + .37).a, f3 = texture(uMap, st * vec2(1.1, .13) + .11).g;
   float near = 1. - ss(60., 500., d), fur = f1 * .22 + f2 * (.45 + .2 * near) + f3 * .35 * near;   // (the widest strands lighter: 2 km long, they read as wood grain)
-  alb *= .80 + .36 * fur;
-  n = normalize(n + (uX * (f2 - .5) + uZ * (f1 - .5) * .5 + uY * (f3 - .5) * near) * .5);
+  float comb = petComb(p); fur = mix(fur, .86 + .3 * (f3 - .5) * near, abs(comb) * .85);   // where the hand has just passed the coat lies flat (dogpet.js)
+  alb *= (.80 + .36 * fur) * (1. + (comb > 0. ? .34 : .30) * comb);
+  n = normalize(n + (uX * (f2 - .5) + uZ * (f1 - .5) * .5 + uY * (f3 - .5) * near) * (.5 - .3 * abs(comb)));
   // the face: a dark nose, closed eyes, the line of the mouth; pads between the toes
   float nose = ss(.085, .06, length((p - vec3(0., .335, 2.455)) * vec3(1., 1.15, 1.2)));
-  float eyes = ss(.014, .006, seg(vec3(abs(p.x), p.y, p.z), vec3(.105, .462, 2.02), vec3(.185, .448, 1.95)) - .004 * sin((abs(p.x) - .1) * 40.));
-  float mouth = ss(.011, .004, seg(vec3(abs(p.x), p.y, p.z), vec3(0., .262, 2.44), vec3(.125, .215, 2.26))) * step(p.y, .3);
+  // (both lines lie ON the skin now: they were written 5 to 7 hundredths under it, where the blobs melt together, and never showed)
+  vec3 pm = vec3(abs(p.x), p.y, p.z);
+  float eyes = ss(.022, .010, seg(pm, vec3(.133, .485, 2.066), vec3(.23, .454, 1.996)) - .004 * sin((pm.x - .13) * 32.));
+  float mouth = ss(.020, .008, seg(pm, vec3(0., .256, 2.447), vec3(.09, .235, 2.432))) * step(p.y, .3);
+  // stroked, it half opens its eyes (a dark eye and its glint), and its tongue shows when it is very happy
+  vec3 eo = pm - vec3(.182, .465, 2.037); float wk = ss(.3, .75, uPet.x), open = wk * ss(.060, .044, length(eo * vec3(1., 1.35, 1.)));
+  eyes = max(eyes * (1. - wk), open);
   alb = mix(alb, vec3(.035, .03, .03), max(nose, max(eyes * .9, mouth * .75)));
+  alb = mix(alb, vec3(.92, .36, .42), ss(.6, .9, uPet2.w) * ss(.085, .06, length((p - vec3(0., .19, 2.42)) * vec3(1., .75, 1.2))));
   // soft light all round it: the sun wraps far round its flanks, the sky fills, the sand and the water light it from under
   float sh = nearShade(vWp) * ss(-.6, .2, dot(n, uSun)), ndl = sat(dot(n, uSun) * .62 + .38);
   vec3 c = alb * (SUNC * 1.5 * ndl * sh + uSkyL.rgb * (uSkyL.w * 1.9 * (.6 + .4 * dot(n, uY))) + vec3(.62, .58, .46) * (.42 * (.5 - .5 * dot(n, uY))) + vec3(.03, .035, .05));
   c += alb * SUNC * (.55 * pow(sat(1. + dot(n, rd)), 2.5) * sh * sat(dot(n, uSun) + .5));       // light caught in the fur at its edge
   c += SUNC * (.5 * nose * sh * pow(max(dot(n, normalize(uSun - rd)), 0.), 40.));                 // a wet nose
+  c += alb * SUNC * (.30 * max(comb, 0.) * sh * pow(max(dot(n, normalize(uSun - rd)), 0.), 8.)) + vec3(1.3) * (open * sh * ss(.017, .007, length(eo - vec3(-.010, .020, .012))));
+  c *= 1. - uPetS.w * ss(.80, .20, length(p - uPetS.xyz));   // the hand's shadow
   c *= mix(.7, 1., ss(-.02, .045, p.y));                                                          // a little darker where it meets the sand
   fragColor = fin(throughAir(c, rd));
 }`;
@@ -296,7 +309,8 @@ export function createWampo({ Q }, U, L, F, big, wd) {
     uu.uIsleC.value.set(c.dot(e), c.dot(e2), 1); }
   const uIsleC = big.uniformsOf('wampo').uIsleC;
   const ud = { ...U, uAt: { value: new V3() }, uX: { value: new V3() }, uY: { value: new V3() }, uZ: { value: new V3() }, uDog: { value: new THREE.Vector4(S, 0, 0, 0) },
-    uSkyL: { value: new THREE.Vector4(...(wd.look.sky || [0.5, 0.6, 0.8, 0.4])) } };
+    uSkyL: { value: new THREE.Vector4(...(wd.look.sky || [0.5, 0.6, 0.8, 0.4])) }, ...petUniforms() };
+  const pet = createDogPet({ U, F, ud, dogO, dx, m, dz, S, bend: S / (2 * V.lake), group });   // the hand that strokes it (dogpet.js)
   let dog = null, mesher = null, nrmAt = 0, built = null;
   function buildDog(budgetMs) {
     const t0 = performance.now();
@@ -361,7 +375,7 @@ export function createWampo({ Q }, U, L, F, big, wd) {
   const v = new V3(), sunG = new V3();
   let open = 0, flick = 0, flickT = 6;
   // each frame once made. st: { open (the game's word: all gems found) }
-  function update(dt, camera, camU, time, st) {
+  function update(dt, camera, camU, time, st, pU) {
     const dW = camU.distanceTo(wd.c), alt = dW - wd.r;
     uSea.value.w = dW - V.lake;
     sunG.copy(G.uSun.value);
@@ -384,6 +398,7 @@ export function createWampo({ Q }, U, L, F, big, wd) {
         ud.uDog.value.set(S, breath(time), flick > 0 ? Math.sin(flick * 19) * flick : 0, S / (2 * V.lake));
       }
     }
+    pet.update(dt, camera, time, pU || camU, !!dog && dog.visible);
     uIsleC.value.z = dog && alt < 60e3 ? sstep(25e3, 55e3, alt) : 1;   // from far the dog is painted on its bar of sand
     giants.update(dt, camU, time, alt);
     fish.visible = alt < 30e3; feathers.visible = alt < SHELL && uSea.value.w > 0;   // (no feathers in the water)
@@ -398,5 +413,5 @@ export function createWampo({ Q }, U, L, F, big, wd) {
   }
   // a good place to stand: on the beach on the side away from the giant, 60 m from the water, looking at the dog
   const shoreU = (() => { const r = lakeRadius(V) + 60, n = m.clone().multiplyScalar(wd.r).addScaledVector(f0, r).normalize(); return n; })();
-  return { group, update, ground, groundO, reachy, dogO, shoreU, RS, fish, feathers, dragon, giants, under: deep, S, dx, dz, m, Rl: lakeRadius(V), floorAt, uSea, get dog() { return dog; } };
+  return { group, update, ground, groundO, reachy, dogO, shoreU, RS, fish, feathers, dragon, giants, under: deep, S, dx, dz, m, Rl: lakeRadius(V), floorAt, uSea, pet, get dog() { return dog; } };
 }
