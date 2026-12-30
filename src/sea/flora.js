@@ -5,13 +5,14 @@
 // The ground-cover carpets, the blade shapes and the leaf shading are after Abyssal Garden (source/src/world.js
 // "ground cover", source/src/shaders.js leaf shading), Copyright (c) 2026 Maksymilian Dendura, MIT licence.
 // Changed for this game: patches live in slots on a square that wraps around the camera (as in sea.js and
-// sealife.js) and are placed from terrain(x, z) when a slot wraps; every instance stays in its buffer and the
-// vertex shader drops those out of view or out of range, so nothing is written while the duck stands still.
+// sealife.js) and are placed from terrain(x, z) when a slot wraps; the living plants are then packed into the
+// instance lists again (nothing is written while the camera stays among the same slots) and the vertex shader
+// drops those out of view or out of range.
 // ============================================================================
 import * as THREE from 'three';
 import { GLSL_COMMON, worldMaterial } from '../core/shaderlib.js';
 import { terrain, O as TO, PIT, pitDist } from '../world/terrain.js';
-import { rnd, rr, rseed, TAU, floor, cos, sin, sqrt, hypot, ihash, sstep, vnoise } from '../core/math.js';
+import { rnd, rr, rseed, TAU, floor, cos, sin, sqrt, max, hypot, ihash, sstep, vnoise } from '../core/math.js';
 
 const OUT = /* glsl */`layout(location = 0) out highp vec4 fragColor;`;
 
@@ -40,7 +41,8 @@ vec2 sway(vec2 p, float t) {
 vec3 part(vec3 p, float v, float len) {
   vec3 dv = p - uDuck.xyz; float dh = length(dv.xz);
   float push = ss(1.5 * uDuck.w, .2 * uDuck.w, dh) * ss(2.2 * uDuck.w, .7 * uDuck.w, abs(dv.y)) * v;
-  return p + vec3(dv.x / max(dh, .05) * push * .6 * uDuck.w, -push * len * .45, dv.z / max(dh, .05) * push * .6 * uDuck.w);
+  float o = push * min(.6 * uDuck.w, len * 1.1); // (a blade bends over: it never stretches past its length)
+  return p + vec3(dv.x / max(dh, .05) * o, -push * len * .5, dv.z / max(dh, .05) * o);
 }
 vec3 floraCol(int k, float s) {
   if (k == 0) return mix(vec3(.14, .42, .08), vec3(.30, .58, .12), s);
@@ -133,6 +135,7 @@ void main() {
   vec3 c = E * (.1 + ca * 1.15) * vCol * (max(ndl, 0.) + tr) * ao + vCol * am;
   // a faint glow, brightest at the tips (the carpets, the feathers)
   c += vCol * vK.y * (.012 + 1.6 * dot(am + E * .25, vec3(.1, .5, .5))) * (.25 + .75 * vUv.y * vUv.y);
+  c += vCol * vK.y * ss(.78, 1., vUv.y) * .09; // luminous tips
   fragColor = fin(applyMedium(c, vWp));
 }`;
 
@@ -153,9 +156,9 @@ export function createFlora(ctx) {
     for (const k in attrs) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(attrs[k][0]), attrs[k][1]));
     g.setIndex(idx);
     const P = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4), Qa = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4);
-    g.setAttribute('iP', P); g.setAttribute('iQ', Qa); g.instanceCount = count;
+    g.setAttribute('iP', P); g.setAttribute('iQ', Qa); g.instanceCount = 0;
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
-    return { g, P, Q: Qa, p: P.array, q: Qa.array, per };
+    return { g, P, Q: Qa, p: new Float32Array(count * 4), q: new Float32Array(count * 4), per };
   };
   rseed(41);
   // a tuft (blades from about one root) or a carpet clump (many short blades rooted over a disc, in metres)
@@ -240,13 +243,17 @@ export function createFlora(ctx) {
     for (let i = 0; i < NC; i++) {
       const kx = floor((cp.x - sxz[i * 2]) / B + 0.5), kz = floor((cp.z - sxz[i * 2 + 1]) / B + 0.5);
       if (kx === cell[i * 2] && kz === cell[i * 2 + 1]) continue;
-      if (!n++) for (const o of lists) { o.P.clearUpdateRanges(); o.Q.clearUpdateRanges(); }
+      n++;
       cell[i * 2] = kx; cell[i * 2 + 1] = kz;
       fillSlot(i, kx, kz);
-      // only the slots that moved are sent again (all of it after a jump)
-      if (n <= 24) for (const o of lists) for (const a of [o.P, o.Q]) { a.addUpdateRange(i * o.per * 4, o.per * 4); a.needsUpdate = true; }
     }
-    if (n > 24) for (const o of lists) for (const a of [o.P, o.Q]) { a.clearUpdateRanges(); a.needsUpdate = true; }
+    // pack the living plants at the front of each list: only they are drawn
+    if (n) for (const o of lists) {
+      const p = o.p, q = o.q, PA = o.P.array, QA = o.Q.array; let m = 0;
+      for (let j = 3; j < p.length; j += 4) if (p[j] > 0) { const a = j - 3, b = m * 4; PA[b] = p[a]; PA[b + 1] = p[a + 1]; PA[b + 2] = p[a + 2]; PA[b + 3] = p[j]; QA[b] = q[a]; QA[b + 1] = q[a + 1]; QA[b + 2] = q[a + 2]; QA[b + 3] = q[j]; m++; }
+      o.g.instanceCount = m;
+      for (const at of [o.P, o.Q]) { at.clearUpdateRanges(); at.addUpdateRange(0, max(m, 1) * 4); at.needsUpdate = true; }
+    }
     wraps += n;
     return true;
   }
