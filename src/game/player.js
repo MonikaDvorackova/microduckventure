@@ -408,7 +408,7 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       // the brake (Space, STOP): held, the duck stops, whatever it rides; it then stays put, hovering if it is in the
       // air, until it is told to go again. Steering still turns it, so a stopped duck can be aimed at something.
       const brake = !!I.brake, go = I.go && !brake, boost = I.boost && !brake;
-      const hoverAir = flying && air && !P.drop && !P.sky && !P.loops && !(P.mode === 'jet' && pos.y > 12000) && !boost && (P.lgT > GEAR_FORGET || brake);
+      const hoverAir = flying && air && !P.drop && !P.sky && !P.loops && pos.y < 12000 && !boost && (P.lgT > GEAR_FORGET || brake);
       const sNow = hypot(vel.x, vel.y, vel.z), slowing = hoverAir && sNow > 6 * Sf * pF && abs(I.y) <= 0.15 && vel.dot(P.fwd) > 0.7 * sNow;   // (slowing down from flight ahead to the hover: it still steers; up or down, it goes straight up or down)
       if (brake || hoverAir) P.hover = true; else if (I.go || I.boost) P.hover = false;
       const gain = (P.mode === 'jet' ? jetGain(pos.y) : 1) * Sf * (P.mode !== 'swim' ? pF : P.lakeSwim ? 1 : pW);   // (pF, pW: a giant's pace, above; Lake Wampo's water has its own speeds already)
