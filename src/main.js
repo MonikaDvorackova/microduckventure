@@ -917,7 +917,7 @@ async function boot() {
   addEventListener('keydown', (e) => { if (e.code === 'Escape') { const p = ['about', 'opts', 'games'].find((id) => $(id).classList.contains('on')); if (p) panel(p, false); } });
 
   let inRoom = false, room = null;
-  const sonar = createSonar({ scene, player: P, audio, button: $('sonarBtn'), soundOn: () => soundOn,
+  const sonar = createSonar({ scene, renderer, camera, player: P, audio, button: $('sonarBtn'), keySelect: $('sonarKey'), soundOn: () => soundOn,
     available: () => !menu && !inRoom && !space.world && !space.scene && !journal.isOpen() && !postcard.isOpen() && !postcard.isBusy() && P.pos.y < -1 && camera.position.y < 0 });
   const lookStore = { get() { try { return JSON.parse(sget('duckventure.look.v1') || 'null'); } catch { return null; } } };
   const roomCtx = { THREE, renderer, canvas, createDuck, lookStore, lightUniforms, audio: { context: () => audio.context(), get out() { return audio.out; } }, quality: { tier: Q.roomTier }, ui: $('ui'), requestExit: () => exitRoom() };
