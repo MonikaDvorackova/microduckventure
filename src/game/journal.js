@@ -56,6 +56,7 @@ const CSS = `
 .jr .disc.hole{background:radial-gradient(circle,#000 38%,#ff9d3c 46%,#ffd86b 54%,rgba(255,216,107,0) 70%)}
 .jr .disc.home{background:radial-gradient(circle at 34% 30%,#b8ffd8,#2fbf6b 60%,#0d4a2a)}
 .jr .cell.no .disc{background:#04090e}
+.jr .cell .pic svg.wd{width:84%;height:84%;stroke:none;fill:none;overflow:visible}
 .jr .gem{width:54%;aspect-ratio:1;transform:rotate(45deg);border-radius:16%;background:linear-gradient(135deg,rgba(255,255,255,.95),var(--c) 45%,var(--c));box-shadow:0 0 18px var(--c)}
 .jr .cell.no .gem{background:linear-gradient(135deg,#5b6672,#27313b);box-shadow:none}
 .jr .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
@@ -86,7 +87,7 @@ const CSS = `
 @media (max-width:430px){.jr .grid{grid-template-columns:repeat(3,1fr);gap:8px}.jr .cards{grid-template-columns:repeat(2,1fr)}}
 `;
 const I = {
-  book: 'M5 4.5h10.5a3 3 0 013 3V20H7.5A2.5 2.5 0 015 17.5zM5 17.5A2.5 2.5 0 017.5 15h11M9 8.5h6',
+  book: 'M8 3.5h9a1.5 1.5 0 011.5 1.5v15.5H8a2 2 0 01-2-2v-13a2 2 0 012-2zM6 18.5a2 2 0 012-2h10.5M11.5 3.5v7l2.25-1.7L16 10.5v-7',      // a small book with a ribbon bookmark (the top bar's button draws the same)
   x: 'M6 6l12 12M18 6L6 18',
   cards: 'M4 8h3.2l1.4-2h6.8l1.4 2H20v11H4zM12 16.8a3.4 3.4 0 100-6.8 3.4 3.4 0 000 6.8z',
   creatures: 'M12 20c-3.2 0-5.4-1.6-5.4-3.9 0-2.6 2.7-5.3 5.4-5.3s5.4 2.7 5.4 5.3c0 2.3-2.2 3.900-5.4 3.900zM5.200 11.600a1.700 2.200 0 100-.01M9.300 7.200a1.700 2.200 0 100-.01M14.700 7.200a1.700 2.200 0 100-.01M18.800 11.600a1.700 2.200 0 100-.01',
@@ -99,7 +100,25 @@ const I = {
 const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const TABS = [['cards', 'Postcards'], ['creatures', 'Creatures'], ['places', 'Places'], ['gems', 'Gems'], ['tricks', 'Tricks']];
-const KIND = { planet: 'a planet', moon: 'a moon', hole: 'a black hole', home: 'where you started', nest: 'a nest among the stars' };
+const KIND = { planet: 'a planet', moon: 'a moon', hole: 'a black hole', home: 'where you started', nest: 'a nest among the stars', giant: 'a giant with rings' };
+
+// ---- the places: each world drawn as itself (its colour and what one remembers of it). A place not found is never drawn.
+const ball = (id, r, c, inner = '', back = '', front = '') => `<svg class="wd" viewBox="0 0 64 64" aria-hidden="true"><defs><radialGradient id="jg-${id}" cx="36%" cy="30%" r="78%"><stop offset="0" stop-color="${c[0]}"/><stop offset=".58" stop-color="${c[1]}"/><stop offset="1" stop-color="${c[2]}"/></radialGradient><clipPath id="jc-${id}"><circle cx="32" cy="32" r="${r}"/></clipPath></defs>${back}<circle cx="32" cy="32" r="${r}" fill="url(#jg-${id})"/><g clip-path="url(#jc-${id})">${inner}</g>${front}</svg>`;
+const ring = (col, w, rx, ry, turn, front) => (front ? `<path d="M${32 - rx} 34a${rx} ${ry} 0 0 0 ${2 * rx} 0" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" transform="rotate(${turn} 32 34)"/>` : `<ellipse cx="32" cy="34" rx="${rx}" ry="${ry}" fill="none" stroke="${col}" stroke-width="${w}" opacity=".5" transform="rotate(${turn} 32 34)"/>`);
+const dots = (list, fill, o = 0.75) => list.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" opacity="${o}"/>`).join('');
+const WORLD = {
+  home: () => ball('home', 24, ['#c9f3ff', '#2f8fe8', '#123a8f'], '<path d="M12 27c5-7 13-6 16-1s-2 9-8 9-10-3-8-8zM37 36c4-3 10-2 12 2s-3 9-8 8-7-6-4-10zM29 11c4-2 10 0 10 3s-5 4-8 3-4-4-2-6z" fill="#3fbf6b"/><path d="M9 42c8-4 18-3 25 1M34 20c6-3 13-2 18 1" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".75" fill="none"/>'),
+  moon: () => ball('moon', 18, ['#f4f4f7', '#a9a8ae', '#55545c'], dots([[25, 27, 4], [38, 36, 5], [30, 42, 2.5], [40, 24, 2]], '#77767e'), ring('#cfd6e6', 3, 29, 8, -18, false), ring('#e9eef8', 3, 29, 8, -18, true)),
+  moon2: () => ball('moon2', 22, ['#ffb694', '#b8492b', '#5a1c10'], dots([[24, 30, 5], [40, 38, 4], [33, 46, 3], [42, 26, 2.5]], '#8a3019') + '<ellipse cx="32" cy="10" rx="15" ry="6.5" fill="#edf2fa" opacity=".92"/>'),
+  pebble: () => ball('pebble', 10, ['#f0dfc2', '#a58a64', '#57452f'], dots([[29, 30, 2], [35, 35, 2.5]], '#6b5638'), '<circle cx="32" cy="32" r="23" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="1.3" stroke-dasharray="1.5 6" stroke-linecap="round"/>'),
+  cheese: () => ball('cheese', 22, ['#fff6bd', '#f0b92e', '#a8690f'], dots([[24, 26, 5], [39, 30, 4], [30, 41, 6], [43, 43, 3], [34, 17, 2.5], [17, 38, 2.5]], '#a86c10', 0.85)),
+  snow: () => ball('snow', 21, ['#ffffff', '#d3e9ff', '#6f9fd8'], '<path d="M8 40c10-5 30-5 48 2M10 24c9-3 20-3 30 0" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".8" fill="none"/>', '', '<path d="M53 12v8M49 16h8M9 47v6M6 50h6" stroke="#eaf6ff" stroke-width="1.8" stroke-linecap="round"/>'),
+  ember: () => ball('ember', 21, ['#4d3b36', '#231a18', '#0b0706'], '<path d="M12 30l9 4 5-8 8 7 6-10 11 6M18 45l8-6 7 7 10-5M22 15l7 7 9-4" stroke="#ff6a1f" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 30l9 4 5-8 8 7 6-10 11 6M18 45l8-6 7 7 10-5M22 15l7 7 9-4" stroke="#ffd98a" stroke-width=".9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>', '<circle cx="32" cy="32" r="27" fill="#ff5a14" opacity=".3"/>'),
+  bonbon: () => ball('bonbon', 22, ['#ffd9e6', '#e8578d', '#8f1f4a'], '<g transform="rotate(-24 32 32)" fill="#fff3e2" opacity=".88"><rect x="0" y="15" width="64" height="5"/><rect x="0" y="27" width="64" height="5"/><rect x="0" y="39" width="64" height="5"/></g><ellipse cx="32" cy="10" rx="13" ry="5.5" fill="#7fdcb8"/><ellipse cx="32" cy="54" rx="13" ry="5.5" fill="#7fdcb8"/>'),
+  nest: () => `<svg class="wd" viewBox="0 0 64 64" aria-hidden="true">${dots([[12, 12, 1.4], [50, 9, 1.8], [56, 24, 1.2], [8, 26, 1.1]], '#ffe9a8', 0.9)}<path d="M9 35c0 12 10 18 23 18s23-6 23-18z" fill="#b07a3a"/><ellipse cx="32" cy="35" rx="23" ry="6.5" fill="#7a4f1f"/>${dots([[24, 32, 5.5], [33, 30.5, 6], [41, 32.5, 5]], '#fff6e0', 1)}<path d="M11 40c9 4 32 4 42 0M14 46c8 4 28 4 36 0" stroke="#7a4f1f" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M8 36l-3-4M56 36l4-3M20 52l-2 4M45 52l3 3" stroke="#b07a3a" stroke-width="2" stroke-linecap="round"/></svg>`,
+  giant: () => ball('giant', 17, ['#fff0cf', '#d99a4e', '#7a4a1c'], '<rect x="0" y="23" width="64" height="4" fill="#b8742f" opacity=".65"/><rect x="0" y="31" width="64" height="3" fill="#f6dcae" opacity=".8"/><rect x="0" y="37" width="64" height="5" fill="#a8622a" opacity=".6"/>', ring('#e8c98f', 5, 30, 9, -14, false), ring('#f6e2b8', 5, 30, 9, -14, true)),
+  hole: () => `<svg class="wd" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="#ff9d3c" opacity=".16"/>${ring('#ff9d3c', 6, 28, 9, -12, false)}<circle cx="32" cy="32" r="14" fill="#000" stroke="#ffd86b" stroke-width="1.6"/>${ring('#ffd86b', 4, 28, 9, -12, true)}</svg>`,
+};
 
 // ---- the postcards, kept per game in the browser's database (in memory where there is none: gone at the next load)
 const DB = 'duckventure-journal', STORE = 'cards', KEEP = 36;
@@ -168,7 +187,7 @@ export function createJournal({ root = document.body, save, tricks, creatures, g
     places() {
       const list = spots(), got = (p) => !!p.found || (Array.isArray(save.places) && save.places.includes(p.id));
       body.innerHTML = head(counts().places, 'places found', 'Fly close to a world to find it.') + `<div class="grid">${list.map((p, i) => (got(p)
-        ? `<button class="cell glass" data-i="${i}" aria-label="${esc(p.name)}"><span class="pic"><span class="disc ${esc(p.kind || '')}"></span></span><strong>${esc(p.name)}</strong></button>`
+        ? `<button class="cell glass" data-i="${i}" aria-label="${esc(p.name)}"><span class="pic">${WORLD[p.id] ? WORLD[p.id]() : `<span class="disc ${esc(p.kind || '')}"></span>`}</span><strong>${esc(p.name)}</strong></button>`
         : `<button class="cell glass no" data-i="${i}" aria-label="A place not found yet"><span class="pic"><span class="disc"></span><span class="q">?</span></span><strong>?</strong></button>`)).join('')}</div><p class="note"></p>`;
       pick(body.querySelector('.grid'), (i) => { const p = list[i]; note(got(p) ? `${esc(p.name)}<small>${esc(KIND[p.kind] || p.kind || '')}</small>` : 'Not found yet<small>Its name shows once you have been there.</small>'); });
     },

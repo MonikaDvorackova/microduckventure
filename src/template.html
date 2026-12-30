@@ -270,7 +270,7 @@ body.t #jump { display: grid; }
 }
 #nest svg { width: 1.85em; height: 1.85em; flex: none; }
 #nest span { font-size: max(11px, .7em); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; text-align: left; line-height: 1.2; }
-#nest .s { display: none; }
+#nest .s, #nest .xs { display: none; }
 #nest[data-fit="short"] .l, #nest[data-fit="icon"] span { display: none; }
 #nest[data-fit="short"] .s { display: inline; white-space: normal; width: 7.4em; }
 #nest[data-fit="icon"] { padding: 0; width: 3.3em; justify-content: center; }
@@ -372,12 +372,17 @@ body.t #stickRest { display: block; }
   #top > #toast { top: 44%; }
   #top > #gemPanel { top: calc(max(.7 * var(--b), env(safe-area-inset-top)) + 3.75 * var(--b) + 3.9em); max-height: calc(100dvh - max(.7 * var(--b), env(safe-area-inset-top)) - 3.75 * var(--b) - 6em); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
 }
-/* the narrowest phones (320 px): the top row a little tighter */
-@media (max-width: 350px) {
+/* phones under 400 px wide: the top row a little tighter, so that the journal's book stands clear of the Pet &
+   customize pill (at 360 px the book sat under the pill, and a tap on it opened the room) */
+@media (max-width: 400px) {
   #menuBtn { left: calc(max(.8em, env(safe-area-inset-left)) + 3.7em); width: 5.6em; }
   #shot { left: calc(max(.8em, env(safe-area-inset-left)) + 9.7em); }
   #jrn { left: calc(max(.8em, env(safe-area-inset-left)) + 13.4em); }
-  #nest { padding: 0 .7em 0 .5em; gap: .3em; } #nest span { letter-spacing: .03em; width: 7em; }
+  #nest { padding: 0 .6em 0 .45em; gap: .25em; } #nest span { letter-spacing: .02em; width: 6.5em; }
+}
+/* the narrowest phones (320 px): the pill says "Pet" only */
+@media (max-width: 350px) {
+  #nest .s { display: none; } #nest .xs { display: inline; width: auto; }
   #top > #gems { gap: .22em; padding: .35em .5em; } #gems i { width: .72em; height: .72em; }
   #ride button { width: 2em; } #ride span { min-width: 4.6em; }
 }
@@ -409,8 +414,8 @@ body.t #stickRest { display: block; }
   <div id="savedTick">&#10003; Saved</div>
   <button id="menuBtn" class="hb" aria-label="Pause" title="Pause · Esc"><svg viewBox="0 0 24 24"><path d="M9 6.5v11M15 6.5v11" style="stroke-width:3"/></svg><span class="cap">Pause</span></button>
   <button id="shot" class="hb" aria-label="Postcard" title="Postcard · key C"><svg viewBox="0 0 24 24"><path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg></button>
-  <button id="jrn" class="hb" aria-label="Journal" title="Journal · key J"><svg viewBox="0 0 24 24"><path d="M5 4.5h10.5a3 3 0 013 3V20H7.5A2.5 2.5 0 015 17.5zM5 17.5A2.5 2.5 0 017.5 15h11M9 8.500h6"/></svg></button>
-  <button id="nest" class="hb" aria-label="Customize and pet your duck"><svg viewBox="0 0 24 24"><path d="M3 13c1 4.5 4.6 7 9 7s8-2.5 9-7M5 13h14M9.5 13a2.5 3.2 0 0 1 5 0M7 16.5l2 1M17 16.5l-2 1M11 17.5h2"/></svg><span class="l">Customize &amp; pet your duck</span><span class="s">Pet &amp; customize</span></button>
+  <button id="jrn" class="hb" aria-label="Journal" title="Journal · key J"><svg viewBox="0 0 24 24"><path d="M8 3.5h9a1.5 1.5 0 011.5 1.5v15.5H8a2 2 0 01-2-2v-13a2 2 0 012-2zM6 18.5a2 2 0 012-2h10.5M11.5 3.5v7l2.25-1.7L16 10.5v-7"/></svg></button>
+  <button id="nest" class="hb" aria-label="Customize and pet your duck"><svg viewBox="0 0 24 24"><path d="M3 13c1 4.5 4.6 7 9 7s8-2.5 9-7M5 13h14M9.5 13a2.5 3.2 0 0 1 5 0M7 16.5l2 1M17 16.5l-2 1M11 17.5h2"/></svg><span class="l">Customize &amp; pet your duck</span><span class="s">Pet &amp; customize</span><span class="xs">Pet</span></button>
   <button id="sizeBtn" class="hb" aria-label="Giant or tiny" title="Giant or tiny · G" style="display:none"><svg viewBox="0 0 24 24"><path id="sizeIco" d=""/></svg><span class="cap" id="sizeCap"></span></button>
   <button id="look" class="hb" aria-label="Look around: drag from here, tap to recentre"><svg viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.8"/></svg></button>
   <button id="raceChip" style="display:none"></button>
