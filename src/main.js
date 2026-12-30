@@ -1102,6 +1102,9 @@ async function boot() {
     // middle, until the duck has been by the dog (lakeD: metres to the dog; lakeNear: the pointer takes over from the
     // world's name within 300 km)
     lakeD = space.wampo.open ? P.pos.distanceTo(space.spots.wampoDog) : 1e12; lakeNear = lakeD < 300e3;
+    // (the lake's finds, the catfish, the toy boat and the clam: once reached, each one's column of bubbles is gone for good;
+    // world/space/lakefinds.js sets the bits, the save keeps them)
+    if ((space.wampo.seen | 0) !== (save.lakeSeen | 0)) { space.wampo.seen |= save.lakeSeen | 0; save.lakeSeen = space.wampo.seen; store(save); }
     if (space.wampo.open) {
       if (away && space.world.id === 'wampo' && !save.wampo && save.allGems) { save.wampo = 1; store(save); }
       { const inW = away && space.world.id === 'wampo'; if (inW && !lakeIn && !save.dog) lakeQuiet = performance.now() + 40000; lakeIn = inW; if (save.dog || !inW) lakeQuiet = 0; }

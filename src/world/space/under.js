@@ -505,7 +505,7 @@ export function createUnder(air, { floorAt, S, V, pond, tier }) {
   const uBar = { value: new THREE.Vector4((DOG.lo[0] + DOG.hi[0]) / 2 * S, (DOG.lo[2] + DOG.hi[2]) / 2 * S, 1 / ((DOG.hi[0] - DOG.lo[0]) / 2 * S + 100), 1 / ((DOG.hi[2] - DOG.lo[2]) / 2 * S + 120)) };
   function start() {
     places = { catfish: lie(CAT), ball: lie(BALL), bone: lie(BONE) }; PC = places.catfish;
-    finds = createFinds(air, { LK, PUT, LIGHT }, lie); group.add(finds.mesh); places.boat = finds.boat; places.clam = finds.clam;   // the sunk toy boat, the clam (lakefinds.js)
+    finds = createFinds(air, { LK, PUT, LIGHT }, lie, PC.at(0, 0.95, 0.1)); group.add(finds.mesh, finds.beacons); places.boat = finds.boat; places.clam = finds.clam;   // the sunk toy boat, the clam (lakefinds.js)
     const keep = [[PC.at(0, 0, 0.35), 150, 210], [PC.at(0.45, 0, -1.2), 110, 110], [places.ball.o, 46, 46], [places.bone.o, 78, 78], ...finds.keep].map(([p, a, b]) => new THREE.Vector4(p.x, p.z, 1 / a, 1 / b));
     box = { uBowl: { value: V.Rc }, uBar, uKeep: { value: keep } };
     jobs.push([catfish, PC, finishCatfish], [ball, places.ball, finishToy], [bone, places.bone, finishToy]);
@@ -581,7 +581,7 @@ export function createUnder(air, { floorAt, S, V, pond, tier }) {
   }
 
   // each frame, after air's uAt, uX, uY, uZ, uCamL are set. alt: the camera's height over the world's ground (m)
-  function update(dt, time, alt) {
+  function update(dt, time, alt, st) {
     if (alt > BUILD) { group.visible = false; return; }
     if (!places) start();
     if (jobs.length) build(alt < 4000 ? 5 : 3);
@@ -594,7 +594,7 @@ export function createUnder(air, { floorAt, S, V, pond, tier }) {
     if (life) life.show(air.uSea.value.w < 150 && side < 6500, air.uSea.value.w);
     bubbles.mesh.visible = air.uSea.value.w < 400 && hypot(c.x - PC.o.x, c.z - PC.o.z) < 900;
     uBr.value.y = 0.5 - 0.5 * cos(time * 0.55);
-    finds.update(dt, time, c);
+    finds.update(dt, time, c, st);
     school(time);
   }
   return { group, update, list, get places() { return places; }, loops: LOOPS, swimAt, flY };

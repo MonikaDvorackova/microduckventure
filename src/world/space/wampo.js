@@ -14,6 +14,7 @@ import { PET_GLSL, PET_VERT, PET_FRAG, petUniforms, createDogPet } from './dogpe
 import { createSecretMesh } from './wampo_secret.js';
 import { pondSD, pondTexture, pondFrame, POND_HALF } from './ponds.js';
 import { createMist } from './mist.js';
+import { createFalls } from './falls.js';
 
 const sstep = (a, b, x) => { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
 export const DOG_SIZE = 560;      // metres to one unit of dog.js: 2.4 km from nose to tail, 430 m high at the withers; it fills half of its lake's width
@@ -304,7 +305,8 @@ export function createWampo({ Q }, U, L, F, big, wd) {
   const fish = new THREE.Mesh(fishGeometry(11), worldMaterial({ vert: FISH_VERT, frag: FISH_FRAG, side: THREE.DoubleSide, uniforms: air }));
   const feathers = new THREE.Mesh(featherGeometry(56), worldMaterial({ vert: FEATHER_VERT, frag: FEATHER_FRAG, side: THREE.DoubleSide, uniforms: air }));
   for (const o of [fish, feathers]) { o.frustumCulled = false; o.visible = false; group.add(o); }
-  const mist = createMist(air, wd.lat.riv, { dogO, dx, dz, m, c: wd.c, lake: V.lake }); group.add(mist);   // the spray of the rivers' cascades (mist.js)
+  const falls = createFalls(air, wd.lat.riv, V, { dogO, dx, dz, m, c: wd.c, lake: V.lake }); group.add(falls.group);   // the waterfall (falls.js)
+  const mist = createMist(air, wd.lat.riv, { dogO, dx, dz, m, c: wd.c, lake: V.lake, foot: falls.foot }); group.add(mist);   // the spray of the rivers' cascades (mist.js)
   fish.name = 'wampo fish'; feathers.name = 'wampo feathers';
   const flyers = createFlyers(air); group.add(flyers); flyers.name = 'wampo flyers';
   const wideU = { uMound: { value: new THREE.Vector4(wd.r, V.Dm, V.Rm, V.lake) }, uBowl: { value: new THREE.Vector2(V.Dc, V.Rc) }, uMid: { value: new THREE.Vector2(mid[0] * S, mid[1] * S) }, uPondT: { value: null }, uPondB: { value: new THREE.Vector4() } };
@@ -354,9 +356,11 @@ export function createWampo({ Q }, U, L, F, big, wd) {
       // (round the ponds, within the bowl, the land is at the water's level: ponds.js)
       // In a pond the floor comes up to its shore (1 m for 2 out from it), so the duck walks out of the water there
       const sdp = X * X + Z * Z < RL2 ? pondSD(Z - mid[1] * S, X - mid[0] * S) : -1e9, land = sdp > 0, slope = sdp > -260;
-      if (e > 1.6 && !slope) return onSleeper(x, z, g0);
+      const fh = falls.top(X, Z, ly - lvl);   // (the waterfall's shelf of rock: falls.js)
+      if (e > 1.6 && !slope && fh < -1e8) return onSleeper(x, z, g0);
       let top = e > 1.6 ? -1e9 : Math.min(CONE_H * (1 - e), lvl + 0.05);
       if (slope) top = Math.max(top, lvl + (land ? Math.min(0.3 + 0.05 * sdp, 1.2) : 0.5 * sdp));   // (on land: a little above the water, so no wave reaches it)
+      if (fh > -1e8) top = Math.max(top, lvl + fh);
       const lx = X / S, lz = Z / S;
       if (lx > DOG.lo[0] - 0.5 && lx < DOG.hi[0] + 0.5 && lz > DOG.lo[2] - 0.5 && lz < DOG.hi[2] + 0.5) {
         let h = dogTop(lx, lz);
@@ -424,19 +428,19 @@ export function createWampo({ Q }, U, L, F, big, wd) {
     pet.update(dt, camera, time, pU || camU, !!dog && dog.visible);
     uIsleC.value.z = dog && alt < 60e3 ? sstep(25e3, 55e3, alt) : 1;   // from far the dog is painted on its bar of sand
     giants.update(dt, camU, time, alt);
-    fish.visible = alt < 30e3; flyers.visible = wide.visible = mist.visible = fish.visible; feathers.visible = alt < SHELL && uSea.value.w > 0;   // (no feathers in the water)
+    fish.visible = alt < 30e3; flyers.visible = wide.visible = mist.visible = falls.group.visible = fish.visible; feathers.visible = alt < SHELL && uSea.value.w > 0;   // (no feathers in the water)
     dragon.update(dt, time, alt);
     if (fish.visible || dragon.mesh.visible) {
       F.dirToGame(v.copy(dogO).sub(camU)); air.uAt.value.copy(v);
       F.dirToGame(air.uX.value.copy(dx)); F.dirToGame(air.uY.value.copy(m)); F.dirToGame(air.uZ.value.copy(dz));
       v.copy(camU).sub(dogO); air.uCamL.value.set(v.dot(dx), v.dot(m), v.dot(dz));
     }
-    deep.update(dt, time, alt);
+    deep.update(dt, time, alt, st);
     secret.update(F, camU, fovK, time, dt, st.found);
     return { open, awake, shellSolid: !(st.open || under) };
   }
   // a good place to stand: on the beach on the side away from the giant, 60 m from the water, looking at the dog
   const shoreU = pondFrame(V3, wd, V, m, f0, S).beach;   // (the unit direction of the beach, from the world's middle)
-  return { group, update, ground, groundO, reachy, dogO, shoreU, RS, fish, flyers, feathers, dragon, giants, under: deep, secret, S, dx, dz, m, Rl: lakeRadius(V), floorAt, uSea, pet, get dog() { return dog; },
+  return { group, update, ground, groundO, reachy, dogO, shoreU, falls, RS, fish, flyers, feathers, dragon, giants, under: deep, secret, S, dx, dz, m, Rl: lakeRadius(V), floorAt, uSea, pet, get dog() { return dog; },
     poke() { flick = 1; flickT = 7 + 9 * Math.random(); } };   // (its ear flicks: the one by the secret)
 }
