@@ -111,8 +111,11 @@ export function pickQuality() {
     // a chip built into the processor (Intel, AMD's Radeon Graphics and Vega): on a gaming laptop the browser may be
     // drawing on it instead of the gaming card
     igpu: /intel|radeon\(tm\) graphics|radeon graphics|vega \d/i.test(gpu) && !/\barc\b/i.test(gpu),
-    // the most MSAA samples this visit may use (the targets are built for it); water and rock textures by tier
-    AA: auto ? (cls <= 4 ? 4 : 2) : look.aa, WATER: tier > 1 ? 256 : 512, RAYN: 28, DETAIL: tier > 1 ? 512 : 1024,
+    // the most MSAA samples this visit may use (the targets are built for it); water and rock textures by tier. A
+    // phone stops at 2: on its small, dense screen 4 samples look the same as 2 and cost a quarter more of the frame
+    // (4 add about 55 %, 2 about 25 %), and climbing into them the first time stalled 405 ms (an iPhone 14 in Safari's
+    // engine: the pipelines for a new sample count are built on that frame)
+    AA: auto ? (cls <= 4 && !mob ? 4 : 2) : look.aa, WATER: tier > 1 ? 256 : 512, RAYN: 28, DETAIL: tier > 1 ? 512 : 1024,
     // the petting room is one duck on a cushion: it starts at its best picture on every chip that is not a weak one
     roomTier: cls <= 3 ? 0 : cls <= 4 ? 1 : 2,
   };
@@ -180,11 +183,13 @@ export function createGovernor({ start = 3, pin = -1, learnt = null, onRung = ()
     // (Firefox at 3840 x 2160 missed as many frames at 1736 x 976 as at 2560 x 1440): back up, and no step down
     // for a while (30 s, doubling to 5 min). One step is enough to tell when the misses are moderate; over 25 %,
     // two; over 60 %, never (a GPU far behind misses every frame until the rung that fits, so steps that do not
-    // cure it yet look the same as steps that cannot); and never when the GPU's clock says it is behind
-    g.downs.push(miss); if (g.downs.length > 3) g.downs.shift();
-    const d = g.downs, same = (k) => d[k] > 0.8 * d[0];
-    const back = busy ? 0 : d.length >= 2 && d[0] < 0.25 && same(1) ? 1 : d.length >= 3 && d[0] < 0.6 && same(1) && same(2) ? 2 : 0;
-    if (back) { g.downs.length = 0; g.lock = g.lockNext; g.lockNext = Math.min(300000, g.lockNext * 2); set(g.r - back, 'back'); return; }
+    // cure it yet look the same as steps that cannot); and never when the GPU's clock says it is behind. Back means to
+    // the rung the first of those steps left: a step can be 2 rungs, and going back one rung per step left a 4K screen
+    // in Firefox at 1086 x 610 instead of 1736 x 976, for nothing
+    g.downs.push({ miss, from: g.r }); if (g.downs.length > 3) g.downs.shift();
+    const d = g.downs, same = (k) => d[k].miss > 0.8 * d[0].miss;
+    const back = !busy && ((d.length >= 2 && d[0].miss < 0.25 && same(1)) || (d.length >= 3 && d[0].miss < 0.6 && same(1) && same(2)));
+    if (back) { const r = d[0].from; g.downs.length = 0; g.lock = g.lockNext; g.lockNext = Math.min(300000, g.lockNext * 2); set(r, 'back'); return; }
     longer(g.r, 4000); set(to, 'down');
   };
   const reset = () => { const w = g.win; w.t = w.n = w.miss = w.run = w.hitch = 0; w.last = false; w.gpu.length = 0; };
