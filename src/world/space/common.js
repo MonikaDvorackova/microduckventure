@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { G } from '../../core/shaderlib.js';
 import { makeNoiseTextures, WORLD } from '../terrain.js';
-import { lattice, volcano, radiusAt } from './surface.js';
+import { lattice, volcano, radiusAt, lakeRadius } from './surface.js';
+import { rivers } from './rivers.js';
 import { GIANTS } from '../../game/giants.js';
 
 export const OUT = /* glsl */`layout(location = 0) out highp vec4 fragColor;`;
@@ -59,7 +60,9 @@ export function layout() {
   // a volcano on Ember, 12 km from the point that faces home: 1.8 km high, 12 km across, a bowl 3 km across and
   // 600 m deep in its top, a lake of lava 1.4 km across at the bottom
   { const E = worlds.find((w) => w.id === 'ember'), nh = E.c.clone().multiplyScalar(-1).normalize(), e1 = new THREE.Vector3().crossVectors(nh, up).normalize();
-    E.lat.volc = volcano(E.r, nh.clone().multiplyScalar(Math.cos(0.08)).addScaledVector(e1, Math.sin(0.08)).normalize(), { h: 1800, foot: 6000, bowl: 2000, bottom: 1100, lake: 120 }); }
+    E.lat.volc = volcano(E.r, nh.clone().multiplyScalar(Math.cos(0.08)).addScaledVector(e1, Math.sin(0.08)).normalize(), { h: 1800, foot: 6000, bowl: 2000, bottom: 1100, lake: 120 });
+    // rivers of lava from far out on the plain up to that lake; one of them runs beside the point that faces home
+    E.lat.riv = rivers(E.lat.volc, E.r, lakeRadius(E.lat.volc), nh); }
   { const c = at(40, 58, -12), r = 1500, nh = c.clone().multiplyScalar(-1).normalize(), e1 = new THREE.Vector3().crossVectors(nh, up).normalize(), e2 = new THREE.Vector3().crossVectors(nh, e1);
     const m = nh.clone().multiplyScalar(Math.cos(0.047)).addScaledVector(e1, Math.sin(0.047)).normalize();   // the pond's middle, 70 m from the point that faces home
     // the first pattern of dells that leaves the hill's ground whole

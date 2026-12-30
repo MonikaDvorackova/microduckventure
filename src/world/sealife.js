@@ -316,7 +316,7 @@ export function createSeaLife({ Q, scene, camU }) {
     const u = ihash(kx * 13 + i, kz * 7 + i * 3, 4), near0 = hypot(x0, z0) < 14;
     // gardens like rock (mesa tops and flanks) and open sand; floating boulders hang over deep sand
     let on = land < 0.02 && y0 < -6 && !near0 && pitDist(x0, z0) > PIT.r2 + 10; // (a cluster is up to 8 m wide: none in the pit)
-    if (kd === 1) on = on && (mesa > 0.5 ? u < 0.9 : u < 0.45) && kelpDensity(x0, z0) < 0.5;
+    if (kd === 1) on = on && (mesa > 0.5 || hypot(x0, z0) < 80 ? u < 0.9 : u < 0.45) && kelpDensity(x0, z0) < 0.6; // sea pass: twice the coral and sponge gardens round the start
     if (kd === 2) on = on && mesa < 0.1 && y0 < -30 && u < 0.55;
     if (kd === 0) on = on && u < 0.75;
     slotOn[i] = on ? 1 : 0;

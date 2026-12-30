@@ -49,6 +49,7 @@ export function createHoleLap({ P, player, space, boat, duck, can, el, camera })
 
   api.frame = (I) => {
     jumpEdge = !!(I && I.jump); steer = I ? clamp(I.x || 0, -1, 1) : 0;
+    if (space.labs && space.labs.holeEnd && st.mode === 'free') return;   // (the game's own sailing of the disc has it then: game/discsail.js)
     if (st.mode === 'free') {
       st.cool -= 1 / 60;
       if (st.cool > 0 || !(P.mode === 'jet' || P.mode === 'fly' || P.sky) || !P.can || (space.hole && space.hole.state !== 'far' && space.hole.state !== 'pull')) return;
