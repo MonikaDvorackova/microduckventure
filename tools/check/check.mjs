@@ -112,6 +112,26 @@ async function soft(page, S) {
   if (on) { S.soft = true; await page.click('#softOk').catch(() => {}); await page.waitForTimeout(200); }
   return on;
 }
+// press a button as a player would. Drawn in software (a CI runner) a frame can take seconds and the browser waits for
+// the button to hold still, so there it gets 90 s; a failure says what stood on the button, with a picture
+async function press(page, sel, name, tap = false) {
+  const timeout = SOFTWARE ? 90000 : 30000;
+  try { await (tap ? page.tap(sel, { timeout }) : page.click(sel, { timeout })); } catch (e) {
+    const at = await page.evaluate((sel) => { const g = document.querySelector(sel), r = g.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return { body: document.body.className, top: e ? (e.id ? '#' + e.id : e.tagName.toLowerCase() + (e.className ? '.' + e.className : '')) : 'nothing', rect: [r.x, r.y, r.width, r.height].map(Math.round), opacity: getComputedStyle(g).opacity }; }, sel).catch(() => ({}));
+    await page.screenshot({ path: path.join(OUT, `${name}_press.jpg`), type: 'jpeg', quality: 60 }).catch(() => {});
+    throw new Error(`${sel} could not be pressed: ${e.message.split('\n')[0].slice(0, 80)}; ${JSON.stringify(at)}`);
+  }
+}
+// how much the game's own picture holds, without the buttons over it: a PNG of the canvas (a blank or single-colour
+// canvas is a few kB; the JPEG of the whole page was not a good measure, a blurred software picture with the buttons
+// hidden is 7 kB as a JPEG)
+async function canvasKB(page) {
+  await page.evaluate(() => { const s = document.createElement('style'); s.id = '__noHud'; s.textContent = '#hud,#ui,#toast{visibility:hidden!important}'; document.head.appendChild(s); });
+  const png = await page.locator('canvas#c').screenshot({ type: 'png', timeout: SOFTWARE ? 90000 : 30000 });
+  await page.evaluate(() => document.getElementById('__noHud').remove());
+  return Math.round(png.length / 1000);
+}
 const where = (page) => page.evaluate(() => { const p = DV.P.pos; return { x: p.x, y: p.y, z: p.z, kmh: Math.round(DV.P.speed * 3.6), mode: DV.P.mode, cls: document.body.className }; });
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
@@ -128,12 +148,7 @@ async function newcomer(type, name, rm) {
     await ready(page);
     S.readyS = +((Date.now() - t) / 1000).toFixed(1);
     await soft(page, S);
-    try { await page.click('#go', { timeout: SOFTWARE ? 60000 : 30000 }); } catch (e) {
-      const at = await page.evaluate(() => { const g = document.getElementById('go'), r = g.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-        return { body: document.body.className, top: e ? (e.id ? '#' + e.id : e.tagName.toLowerCase() + (e.className ? '.' + e.className : '')) : 'nothing', rect: [r.x, r.y, r.width, r.height].map(Math.round), opacity: getComputedStyle(g).opacity }; }).catch(() => ({}));
-      await page.screenshot({ path: path.join(OUT, `${name}_go.jpg`), type: 'jpeg', quality: 60 }).catch(() => {});
-      throw new Error(`Dive in could not be pressed: ${e.message.split('\n')[0].slice(0, 80)}; ${JSON.stringify(at)}`);
-    }
+    await press(page, '#go', name);
     await page.waitForFunction(() => /\bg\b/.test(document.body.className), null, { timeout: 20000 });
     const a = await where(page);
     // drawn in software the game crawls (a few frames a second, each one capped), so how far the duck got in 6 s of
@@ -145,7 +160,7 @@ async function newcomer(type, name, rm) {
     if (SOFTWARE) await page.evaluate(() => DV.pause(false));
     S.moved = +dist(a, b).toFixed(1); S.kmh = b.kmh;
     const shot = await page.screenshot({ type: 'jpeg', quality: 60, path: path.join(OUT, `${name}_play.jpg`) });
-    S.pictureKB = Math.round(shot.length / 1000);
+    S.pictureKB = Math.round(shot.length / 1000); S.canvasKB = await canvasKB(page);
     await page.keyboard.press('Escape'); await page.waitForTimeout(600);
     const c = await where(page); await page.waitForTimeout(1500); const d = await where(page);
     S.pausedDrift = +dist(c, d).toFixed(3); S.pauseCls = d.cls;
@@ -158,7 +173,7 @@ async function newcomer(type, name, rm) {
   if (S.outside.length) bad.push(`asked outside: ${S.outside[0]}`);
   const span = SOFTWARE ? '1 s of play' : '6 s';
   if (!(S.moved > (S.soft && !SOFTWARE ? 0.5 : 2))) bad.push(`the duck barely moved (${S.moved} m in ${span})`);
-  if (!(S.pictureKB > 15)) bad.push(`the picture looks blank (${S.pictureKB} kB)`);
+  if (!(S.canvasKB > 30)) bad.push(`the picture looks blank (${S.canvasKB} kB as a PNG of the canvas)`);
   if (!(S.pausedDrift < 0.05)) bad.push(`Escape did not stop the duck (${S.pausedDrift} m in 1.5 s)`);
   if (SOFTWARE && S.errs.some((e) => NO_WEBGL.test(e))) { warn(`newcomer, ${label}`, 'not tested: this machine has no WebGL in this browser (no graphics card, no software fallback)'); R[label] = S; return; }
   (bad.length ? fail : pass)(`newcomer, ${label}`, bad.length ? bad.join('; ') : `ready in ${S.readyS} s, ${S.moved} m in ${span}, Escape stops it${S.soft || SOFTWARE ? ' (drawn without a graphics card: slow, speed means little)' : ''}`);
@@ -231,8 +246,8 @@ async function phone() {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: SOFTWARE ? 1 : 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
     const page = await ctx.newPage(); watch(page, S);
     await page.goto(`${ORIGIN}/check.html`); await ready(page);
-    if (await page.evaluate(() => { const e = document.getElementById('soft'); return !!(e && e.offsetParent); })) { S.soft = true; await page.tap('#softOk'); await page.waitForTimeout(200); }
-    await page.tap('#go');
+    if (await page.evaluate(() => { const e = document.getElementById('soft'); return !!(e && e.offsetParent); })) { S.soft = true; await press(page, '#softOk', 'phone', true); await page.waitForTimeout(200); }
+    await press(page, '#go', 'phone', true);
     await page.waitForFunction(() => /\bg\b/.test(document.body.className), null, { timeout: 20000 });
     await page.waitForTimeout(3000);
     await page.screenshot({ type: 'jpeg', quality: 60, path: path.join(OUT, 'phone_play.jpg') });
