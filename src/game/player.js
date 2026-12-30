@@ -410,6 +410,10 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       if (boost) { if (!P.gearOn) { P.gearOn = true; const g = I.sg > 0 ? min(P.gearMax, I.sg) : P.gearT < 0.6 && P.gear < P.gearMax ? P.gear + 1 : P.gear; if (high && g !== P.gear) { const upG = g > P.gear; P.gear = g; if (upG) { events.onGear?.(P.gear); C.shake = 1; C.lag += 2.5; } } } P.gearT = 0; }
       else { P.gearOn = false; P.gearT += dt; if (P.gearT > 1.5 || brake) P.gear = 1; }
       if (!high) P.gear = 1;
+      // crossing into space with the boost held keeps the gear chosen below (tapped on the ground, it was lost: the
+      // rocket stayed in gear 1 at a twentieth of its speed until the boost was let go and tapped again)
+      else if (!P.wasHigh && boost) { const g = min(P.gearMax, max(P.gear, I.sg > 0 ? I.sg : P.lg || 1)); if (g > P.gear) { P.gear = g; events.onGear?.(P.gear); } }
+      P.wasHigh = high;
       const gearK = P.gear > 1 ? max(1, min(pow(3, P.gear - 1), P.vmax / (sp[1] * gain))) : 1;
       const pw = P.mode === 'swim' ? P.pow.swim : 1; // (the Pressure gem)
       const jk = P.mode === 'jet' && !high ? 0.3 + 0.7 * revJK : 1;
