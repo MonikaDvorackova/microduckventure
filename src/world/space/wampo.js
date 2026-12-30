@@ -325,7 +325,7 @@ export function createWampo({ Q }, U, L, F, big, wd) {
     for (let it = 0; it < 3; it++) {   // (the game's up is not quite the lake's: twice more from where the first try lands)
       F.toUniverse(q.set(x, y, z)).sub(dogO);
       const X = q.dot(dx), Z = q.dot(dz), ly = q.dot(m), lvl = -(X * X + Z * Z) / (2 * V.lake), e = barE(X, Z);
-      if (e > 1.6) return g0;
+      if (e > 1.6) return onSleeper(x, z, g0);
       let top = Math.min(CONE_H * (1 - e), lvl + 0.05);
       const lx = X / S, lz = Z / S;
       if (lx > DOG.lo[0] - 0.5 && lx < DOG.hi[0] + 0.5 && lz > DOG.lo[2] - 0.5 && lz < DOG.hi[2] + 0.5) {
@@ -335,6 +335,21 @@ export function createWampo({ Q }, U, L, F, big, wd) {
       y += top - ly;
     }
     return y > g0 ? y : g0;
+  }
+  // The other sleepers are ground too: nobody walks, sails or flies through one, and its back can be walked on. The top
+  // of its skin over the place, from the same field its mesh is made of, bent with the world as the mesh is.
+  const topOf = (A, lx, lz) => { let y = A.box.hi[1] + 0.05; for (let i = 0; i < 72; i++) { const d = A.D(lx, y, lz); if (d < 0.003) return y; y -= Math.max(d * 0.7, 0.004); if (y < 0) return -1; } return y; };
+  function onSleeper(x, z, g0) {
+    for (const g of giants.list) {
+      const A = g.A, B = A.box, s = A.size;
+      F.toUniverse(q.set(x, g0, z)).sub(g.at);
+      const lx = q.dot(g.x) / s, lz = q.dot(g.z) / s;
+      if (lx < B.lo[0] || lx > B.hi[0] || lz < B.lo[2] || lz > B.hi[2]) continue;
+      const h = topOf(A, lx, lz); if (h < 0.01) return g0;
+      const rise = (h - s / (2 * wd.r) * (lx * lx + lz * lz)) * s - q.dot(g.up);
+      return rise > 0 ? g0 + rise : g0;
+    }
+    return g0;
   }
   // the slope too (the game's walkers ask for it): O is terrain.js's array, already filled for the lake's ground
   function groundO(x, z, g0, O) {
