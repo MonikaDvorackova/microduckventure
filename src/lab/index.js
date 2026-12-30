@@ -208,10 +208,11 @@ export function createLab(ctx) {
   let pendingRace = null;
   { const m = /#race=([\w\-.]+)/.exec(location.hash); if (m) { pendingRace = ghost.load(m[1]); if (pendingRace) { const s = $('labNote'); if (s) s.innerHTML = '<b>A friend challenges you to a race!</b> Tap Dive in: race their see-through duck to the gold ring (' + pendingRace.dur.toFixed(1) + ' s to beat)'; } } }
 
-  // ---- loops in flight: on by default in the lab, kept between visits; ?loops=0 or ?loops=1 in the address
+  // ---- loops in flight: OFF by default (on, holding climb loops over the top and never reaches space: a newcomer
+  // must be able to fly up to space by holding climb); turned on in the Lab, kept between visits; ?loops=1 in the address
   const setLoops = (on) => { P.loops = !!on; try { localStorage.setItem('dvLabLoops', on ? '1' : '0'); } catch {} };
   { const q = new URLSearchParams(location.search).get('loops'); let v = null; try { v = localStorage.getItem('dvLabLoops'); } catch {}
-    P.loops = q !== null ? q !== '0' : v !== '0'; }
+    P.loops = q !== null ? q !== '0' : v === '1'; }
 
   // ---- one flying vehicle (the wings evolve into the jetpack: one vehicle fewer): a switch, off by default. On, once the jetpack is found the wings gain its
   // rockets: the rides list has one flying vehicle, "Rocket wings" (the jetpack's gears and space); keys 4 and 5 both
