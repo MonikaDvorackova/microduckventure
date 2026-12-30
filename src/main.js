@@ -19,6 +19,7 @@ import { createDucklings } from './game/ducklings.js';
 import { createNest } from './game/nest.js';
 import { createSea } from './world/sea.js';
 import { createSeaLife } from './world/sealife.js';
+import { createFlora } from './sea/flora.js'; // sea pass
 import { createSky } from './world/sky/index.js';
 import { createLand } from './world/land/index.js';
 import * as realWalk from './world/land/gait.js';
@@ -77,6 +78,7 @@ async function boot() {
   const life = createSeaLife({ Q, scene, camU: sea.camU });
   const wctx = { Q, scene, gl, camU: sea.camU, G, lightUniforms };
   const sky = createSky(wctx), land = createLand(wctx), space = createSpace(wctx);
+  const flora = createFlora(wctx); // sea pass
   const env = { alt: 0, under: true, space: 0, size: 1, mode: 'walk', dt: 0, home: new THREE.Vector3() };
   const solidList = []; let nFixed = 0; // the first nFixed are the landmarks; the big rocks near the duck follow
   await say('Growing kelp', 0.6);
@@ -1117,7 +1119,7 @@ async function boot() {
     G.uDuck.value.set(P.pos.x, P.pos.y, P.pos.z, 0.95 * P.size); G.uDuckVel.value.copy(P.vel);
     const under = camera.position.y < 0 && !away;
     { const cy = camera.position.y; camera.near = under ? 0.25 : max(clamp(0.25 + (cy - 20) * 0.01, 0.25, 1.5), 0.2 * P.size); camera.far = under ? 420 : cy > 9000 || away ? 4e6 : 70000 + cy * 4; camera.updateProjectionMatrix(); }
-    if (!away) { sea.update(dt, camera, camVel); life.update(dt, camera, P); }
+    if (!away) { sea.update(dt, camera, camVel); life.update(dt, camera, P); flora.update(dt, camera, P, env); } else flora.group.visible = false; // sea pass
     if (dress && dress.update) dress.update(dt, G.uTime.value, 0);
     if (boingN && time >= boingAt) { audio.boing(boingN); boingN = 0; }
     env.alt = away ? space.earthAlt : camera.position.y + (space.earthAlt - P.pos.y); env.under = under; env.size = P.size; env.mode = P.mode; env.dt = dt;
