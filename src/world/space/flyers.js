@@ -248,7 +248,7 @@ const VERT = /* glsl */`
 ${GLSL_COMMON}${SPACE_GLSL}
 in float aP; in vec4 aA; in vec4 aB; in vec4 aC;
 uniform vec3 uAt; uniform vec3 uX, uY, uZ; uniform vec4 uSea;
-out vec3 vL; out vec3 vWp; out vec3 vN; out vec3 vK;
+out vec3 vL; out vec3 vWp; out vec3 vN; out vec3 vK; out float vDay;
 #ifdef WIDE
 uniform vec3 uCamL; uniform vec4 uMound; uniform vec2 uBowl, uMid; uniform sampler2D uPondT; uniform vec4 uPondB;
 // the ground's distance from the world's middle at th radians from the lake's axis: the mound's ball, the bowl's
@@ -338,7 +338,7 @@ void main() {
 #ifndef WIDE
   vec3 Lp = vec3(q.x, y, q.y) + (rt * p.x + up * p.y + fw * p.z) * S;
   vec3 w = uAt + uX * Lp.x + uY * Lp.y + uZ * Lp.z;
-  vN = uX * Ln.x + uY * Ln.y + uZ * Ln.z;
+  vN = uX * Ln.x + uY * Ln.y + uZ * Ln.z; vDay = 1.;
 #else
   // on the round world: the map's place q (metres along the ground from the lake's axis) becomes a direction from
   // the world's middle; the creature's own axes are turned to stand on the ground there
@@ -347,6 +347,7 @@ void main() {
   vec3 dW = uX * d2.x + uZ * d2.y, rad = uY * cos(tq) + dW * sin(tq), eR = dW * cos(tq) - uY * sin(tq), eP = uZ * d2.x - uX * d2.y;
   vec3 w = (uAt - uY * uSea.z) + rad * (groundAt(tq) + y) + eR * dot(o.xz, d2) + eP * dot(o.xz, vec2(-d2.y, d2.x)) + rad * o.y;
   vN = eR * dot(Ln.xz, d2) + eP * dot(Ln.xz, vec2(-d2.y, d2.x)) + rad * Ln.y;
+  vDay = dot(rad, uSun);   // (how high the sun stands there: on the far side of the world it is night)
 #endif
   vL = position; vWp = w; vK = vec3(aC.y, kind, part);
   gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * w, 1.);
@@ -356,7 +357,7 @@ void main() {
 const FRAG = /* glsl */`
 ${GLSL_COMMON}${SPACE_GLSL}${OUT}
 uniform vec3 uY; uniform vec4 uSkyL;
-in vec3 vL; in vec3 vWp; in vec3 vN; in vec3 vK;
+in vec3 vL; in vec3 vWp; in vec3 vN; in vec3 vK; in float vDay;
 void main() {
   float d = length(vWp); vec3 rd = vWp / max(d, 1e-3), n = normalize(vN) * (gl_FrontFacing ? 1. : -1.), p = vL;
   float h = vK.x, kind = vK.y, part = vK.z, glow = 0., spec = .25, eye = 0.;
@@ -420,7 +421,8 @@ void main() {
   c += SUNC * (spec * pow(max(dot(n, normalize(uSun - rd)), 0.), 28.) + .3 * eye * step(.5, eye));
   c += (alb + vec3(1., .82, .5) * .25) * SUNC * (.35 * pow(sat(1. + dot(n, rd)), 3.));
   c += alb * glow;
-  c = mix(c, vec3(.92, 1.02, 1.26), .55 * ss(2500., 18000., d));   // far off, they fade into the pale air
+  c = mix(c * vec3(.05, .07, .12) + alb * glow * .6, c, ss(-.12, .2, vDay));   // (at night: dark, only what glows)
+  c = mix(c, vec3(.92, 1.02, 1.26), .55 * ss(2500., 18000., d) * ss(-.12, .2, vDay));   // far off, they fade into the pale air
   fragColor = fin(throughAir(c, rd));
 }`;
 
