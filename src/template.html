@@ -74,8 +74,6 @@ body.t .pills button { min-height: 44px; padding: .6em 1.25em; font-size: .85em;
 .lgo { display: block; width: 100%; margin: .45em 0; padding: .7em 1em; border-radius: 14px; background: #0f3a4c; color: #e8fbff; text-align: left; font-size: .9em; }
 .lgo b { display: block; font-weight: 800; }
 .lgo small { display: block; opacity: .75; font-weight: 500; }
-#labPill { position: absolute; top: calc(max(.7em, env(safe-area-inset-top)) + 12.2em); right: max(.8em, env(safe-area-inset-right)); padding: .35em .9em; border-radius: 999px; background: #ff7ad9cc; color: #2a0320; font: 900 .72em/1.2 system-ui, sans-serif; letter-spacing: .08em; pointer-events: auto; }
-@media (max-width: 760px) { #labPill { top: calc(max(.7em, env(safe-area-inset-top)) + 16em); } } /* (under the game's gem counter; wider, under the giant button and its name) */ /* (after the rule above: written before it, it never applied on phones) */
 body.labDisc .pl[data-pid="hole"] { display: none !important; } /* (its "0 km" read wrong while circling it) */
 #labHeat, #labLap { position: absolute; left: max(.9em, env(safe-area-inset-left)); bottom: calc(max(.8em, env(safe-area-inset-bottom)) + 2.4em); font: 800 1.05em/1 ui-monospace, monospace; letter-spacing: .04em; text-shadow: 0 0 10px rgba(255, 110, 30, .9), 0 1px 2px #000; pointer-events: none; z-index: 6; }
 body:not(.g) #labHeat, body:not(.g) #labLap { display: none !important; }
@@ -390,7 +388,6 @@ body.t #stickRest { display: block; }
   <button id="nest" class="hb" aria-label="Customize and pet your duck"><svg viewBox="0 0 24 24"><path d="M3 13c1 4.5 4.6 7 9 7s8-2.5 9-7M5 13h14M9.5 13a2.5 3.2 0 0 1 5 0M7 16.5l2 1M17 16.5l-2 1M11 17.5h2"/></svg><span class="l">Customize &amp; pet your duck</span><span class="s">Pet &amp; customize</span></button>
   <button id="sizeBtn" class="hb" aria-label="Giant or tiny" title="Giant or tiny · G" style="display:none"><svg viewBox="0 0 24 24"><path id="sizeIco" d=""/></svg><span class="cap" id="sizeCap"></span></button>
   <button id="look" class="hb" aria-label="Look around: drag from here, tap to recentre"><svg viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.8"/></svg></button>
-  <button id="labPill">LAB</button>
   <button id="raceChip" style="display:none"></button>
   <button id="jump" class="hb">Jump</button>
 </div>
@@ -412,7 +409,7 @@ body.t #stickRest { display: block; }
     <button id="labX" aria-label="Close">×</button>
     <h2>Lab</h2>
     <p class="labWarn">This menu lets you try some unique moments of the game. Very handy when iterating on ideas as a developer. New players: careful, it may spoil your discovery.</p>
-    <p>Jump straight to an experiment or a step of the story. A jump sets your story to that point. While playing: the L key, or the LAB button.</p>
+    <p>Jump straight to an experiment or a step of the story. A jump sets your story to that point. While playing: Pause, then Lab (or the L key).</p>
     <div id="labList"></div>
     <button id="labClose" class="close">Close</button>
   </div></div>

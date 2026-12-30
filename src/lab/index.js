@@ -363,7 +363,7 @@ export function createLab(ctx) {
     const on = $('labPanel').classList.contains('on');
     if (e.code === 'Escape' && on) close(); else if (e.code === 'KeyL') { if (on) close(); else open(); }
   });
-  if ($('labPill')) $('labPill').onclick = open;
+  if ($('labPill')) $('labPill').onclick = open; // (no LAB pill in play any more: a new player should not meet it; the Lab is in the pause menu)
   if ($('labBtn')) $('labBtn').onclick = () => $('labPanel').classList.add('on');
   if ($('labClose')) $('labClose').onclick = close;
   if ($('labX')) $('labX').onclick = close;

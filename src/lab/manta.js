@@ -105,7 +105,7 @@ export function createMantaRide({ scene, P, life, can }) {
         else if (st.airT > 0) { st.airT = 0; api.on.splash?.(); }
         if (!air) st.hs0 = hypot(P.vel.x, P.vel.z);
         st.wasY = P.pos.y;
-        axes(P.fwd, P.roll * 0.9);
+        axes(P.fwd, -P.roll * 0.9); // (the duck's roll is the other way round to these axes: turning left, it leans left)
         // the duck lies on its back, a little ahead of the middle
         U.uP.value.copy(P.pos).addScaledVector(Up, -1.0).addScaledVector(T, -0.35);
         U.uT.value.copy(T); U.uS.value.copy(S); U.uU.value.copy(Up);
