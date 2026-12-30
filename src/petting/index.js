@@ -106,7 +106,20 @@ export function createPettingRoom(ctx) {
     /** Optional: build the room and compile its shaders ahead of the first enter (about a second of work). */
     prewarm() {
       if (!R) { R = build(); R.ui.el.style.display = 'none'; R.pad.style.display = 'none'; }
-      try { renderer.compile(R.scene, R.camera); } catch {}
+      // compiled for where the room really draws, its own target: for the canvas three.js makes other programs (another
+      // colour space, tone mapping), and the first entry still built 6 programs, 0.6 s on a first visit. Compiled
+      // without waiting where the browser can (KHR_parallel_shader_compile); once ready, drawn once into that target
+      // (still 4 x 4 here) at a later idle moment, the hand and the ring too, so that the GPU's pipelines for it are
+      // built as well (the first draws, 0.1 s on a first visit). The last pass to the canvas is compiled too.
+      const was = renderer.getRenderTarget(), idle = (f) => (globalThis.requestIdleCallback || ((g) => setTimeout(g, 1)))(f, { timeout: 1500 });
+      let ready = null;
+      try { renderer.setRenderTarget(R.rt); ready = renderer.compileAsync(R.scene, R.camera); renderer.setRenderTarget(null); renderer.compile(R.blitScene, R.blitCam); } catch {} finally { renderer.setRenderTarget(was); }
+      if (ready) ready.then(() => idle(() => {
+        if (room.active || !R) return;
+        const shown = [R.hand.group, R.ring.group].filter((g) => g && !g.visible), at = renderer.getRenderTarget();
+        try { for (const g of shown) g.visible = true; renderer.setRenderTarget(R.rt); renderer.render(R.scene, R.camera); } catch {}
+        finally { for (const g of shown) g.visible = false; renderer.setRenderTarget(at); }
+      }));
     },
 
     /** w, h: the canvas's size as the game gives it; pixelRatio 1 when they are already buffer pixels. */
@@ -302,7 +315,7 @@ export function createPettingRoom(ctx) {
       draw();
       return url;
     }
-    return { scene, camera, stage, duck, dress, fur, paint, picker, input, pad, pet, body, brain, events, ui, sound, brush, tick, cursor, hand, ring, flushSave, unlisten, makeCard, setLook, rt, draw, later: [], time: 0, hintAge: 0, hintT: 0, calm: 0, clock: ctx.clock || null };
+    return { scene, camera, stage, duck, dress, fur, paint, picker, input, pad, pet, body, brain, events, ui, sound, brush, tick, cursor, hand, ring, flushSave, unlisten, makeCard, setLook, rt, draw, blitScene, blitCam, later: [], time: 0, hintAge: 0, hintT: 0, calm: 0, clock: ctx.clock || null };
   }
   return room;
 }
