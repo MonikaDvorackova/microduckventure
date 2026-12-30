@@ -240,7 +240,7 @@ export function createGL(canvas, Q) {
   G.uDetailTex.value = detailRT.texture;
 
   const TI = min(max(Q.tier | 0, 0), 2);
-  const PIXTOP = Q.mob ? (Q.auto ? 1600 * 900 : [1600 * 900, 1600 * 900, 960 * 540][TI]) : (Q.auto ? 2560 * 1440 : [2560 * 1440, 1920 * 1080, 1280 * 720][TI]);
+  const PIXTOP = Q.soft ? 960 * 540 : Q.mob ? (Q.auto ? 1600 * 900 : [1600 * 900, 1600 * 900, 960 * 540][TI]) : (Q.auto ? 2560 * 1440 : [2560 * 1440, 1920 * 1080, 1280 * 720][TI]);
   const PIXMIN = Q.soft ? 15e4 : Q.mob ? 22e4 : 4e5;
   const st = { W: 0, H: 0, AW: 0, AH: 0, DW: 0, DH: 0, top: PIXTOP, pix: PIXTOP, px: 1, det: 1, fixed: false, rung: 0, aa: Q.AA, rays: Q.RAYN, nb: 5, water: 2, hz: 60, step: 1000 / 60 };
   let sceneRT = null, raysRT = null, bloom = [], veilRT = null, dynFast = null;

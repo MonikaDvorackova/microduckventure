@@ -345,8 +345,7 @@ export function createSea(ctx) {
   const dome = new THREE.Mesh(tri, worldMaterial({ vert: V_DOME, frag: F_DOME, uniforms: camU, depthTest: false, depthWrite: false }));
   dome.frustumCulled = false; dome.renderOrder = -100; group.add(dome);
 
-  // ---- terrain clipmap: level l has cells of S0 * 2^l metres
-  const M = Q.tier > 1 ? 96 : Q.tier ? 128 : 160, S0 = Q.tier > 1 ? 1.5 : 1.25, NL = 12;
+  const M = Q.soft ? 48 : Q.tier > 1 ? 96 : Q.tier ? 128 : 160, S0 = Q.tier > 1 ? 1.5 : 1.25, NL = 12;
   const gFull = clipmapGeometry(M, false), gRing = clipmapGeometry(M, true);
   const levels = [], uPit = { value: new THREE.Vector3(PIT.x, PIT.z, PIT.top) };
   for (let l = 0; l < NL; l++) {
