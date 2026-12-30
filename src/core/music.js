@@ -166,7 +166,9 @@ export function createMusic(ac, { out, wet, noise }) {
   // Once a climb: not again for 90 s (skimming the edge of space does not sing it twice).
   // (?leave=<id> picks another variant, ?leave=none plays none: to hear them in the game, side by side)
   const asked = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('leave') : null;
-  const LEAVE = asked || 'l', BEFORE = 0.9, LET_GO = 0.6;
+  // by default nothing plays on the way out: the sky's tune hands over to space's as between any two places; a
+  // leaving tune only with ?leave=<letter> (or none: a pause) in the address, for trying them
+  const LEAVE = asked || '', BEFORE = 0.9, LET_GO = 0.6;
   // When: on the way out, not only at the edge of space. Climbing hard (EARLY m up, rising faster than CLIMB m/s,
   // the edge SOON s away) it starts then; otherwise when the sky gives way to space (2500 m). Once an ascent: it is
   // armed again only after the duck has been back down under ARM m (and 90 s have passed), so a hop, a dive back or

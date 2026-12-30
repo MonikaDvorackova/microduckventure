@@ -27,10 +27,11 @@ void main() {
   vP = position; vec3 p = position;
   if (uLong > .5) {
     vec3 ax = (modelMatrix * vec4(0., p.y, 0., 1.)).xyz;
-    p.xz = normalize(p.xz) * (1. + 2.2 * min(1., p.y * uH / 320.) + .0050 * length(ax - uCam));
+    p.xz = normalize(p.xz) * (1. + 2.2 * min(1., p.y * uH / 320.) + .0090 * length(ax - uCam));
   }
   vec4 w = modelMatrix * vec4(p, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
 }`;
+// (a long beam widens with distance, about 9 m per km: seen from space it reads as a bold line, not a thread)
 // the crystal: flat facets that catch the light as it turns, a bright edge, lit from inside
 const F_GEM = /* glsl */`
 precision highp float; in vec3 vP; in vec3 vW; uniform float uTime; uniform vec3 uCol; uniform vec3 uCam; uniform float uOn;
@@ -144,7 +145,7 @@ export function createGems({ scene, on = {} }) {
     const c = camera.position, t = min(1, max(0, (dc - 60) / 240)); o.u.uSolid.value = c.y > 0 ? t : 0;
     const st = min(1, max(0, (o.alt / max(dc, 1) - 0.3) / 0.4)) * min(1, max(0, (dc - 1500) / 3500)); o.u.uGlow.value = st;
     if (st > 0) {
-      const S = o.halo.scale.x + (0.045 * dc - o.halo.scale.x) * st, m = 0.5 * st;
+      const S = o.halo.scale.x + (0.075 * dc - o.halo.scale.x) * st, m = 0.5 * st;
       o.halo.scale.setScalar(S * (1 - m)); tmp.copy(c).sub(o.pos); o.halo.position.lerp(tmp, m);
     }
   }
