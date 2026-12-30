@@ -32,6 +32,7 @@ import { createGuide } from './game/guide.js';
 import { createSpray } from './game/spray.js';
 import { createBoat } from './game/boat.js';
 import { createRamps } from './game/ramps.js';
+import { createLab } from './lab/index.js'; // LAB: the experiments (src/lab/)
 import { createRides } from './game/rides.js'; // FROM LAB: the waterspout and comet surfing (from the lab)
 import { createPettingRoom, applyLook, lookStore as lookShop } from '#petting';
 import { sin, cos, min, max, exp, damp, clamp, hypot, atan2, PI, sstep, round } from './core/math.js';
@@ -109,6 +110,7 @@ async function boot() {
   const buzz = (ms) => { try { if (soundOn && body.classList.contains('t') && navigator.vibrate) navigator.vibrate(ms); } catch {} };
   let labRides = null; // FROM LAB
   let lastStation = null; // (the train's small stations: the last one named)
+  let lab = null; // LAB
   const player = createPlayer({ duck, camera, solids: () => (space.world || player.P.pos.y > 5000 ? space.bodies : player.P.pos.y < 0 && player.P.size < 1.5 ? life.solidsNear(player.P.pos.x, player.P.pos.y, player.P.pos.z, 4, solidList, nFixed) : solidList), events: {
     onBoost() { audio.boostKick(); buzz(12); },
     onGear(g) { audio.boostKick(); audio.chirp(); buzz([10, 30, 20]); gl.fx.flash = 0.5; toast('Gear ' + g, g >= player.P.gearMax ? 'Top gear' : '', 1100); },
@@ -124,7 +126,7 @@ async function boot() {
     onStep(s, landing) { audio.step(s); if (landing && player.P.size > 1.5) stomp(player.P.pos.x, player.P.pos.z, player.P.pow.stomp ? 36 : 14); }, // (the Mass gem: a wider stomp)
     onDash() { audio.boostKick(); },
     onHop() { audio.step(0.5); },
-    onTrick(turns) { if (labRides && labRides.trick(turns)) { buzz([10, 30, 10]); flash.v = Math.max(flash.v, 0.4); save.tricks = (save.tricks | 0) + turns; return; } /* FROM LAB: the waterspout names its own landing */ audio.trail(); buzz([10, 30, 10]); flash.v = Math.max(flash.v, 0.3); toast(turns * 360 + '!', 'Speed surge', 1500); save.tricks = (save.tricks | 0) + turns; tricks.spin(turns); },
+    onTrick(turns) { if (lab && lab.trick(turns)) { buzz([10, 30, 10]); flash.v = Math.max(flash.v, 0.4); save.tricks = (save.tricks | 0) + turns; return; } /* LAB */ if (labRides && labRides.trick(turns)) { buzz([10, 30, 10]); flash.v = Math.max(flash.v, 0.4); save.tricks = (save.tricks | 0) + turns; return; } /* FROM LAB: the waterspout names its own landing */ audio.trail(); buzz([10, 30, 10]); flash.v = Math.max(flash.v, 0.3); toast(turns * 360 + '!', 'Speed surge', 1500); save.tricks = (save.tricks | 0) + turns; tricks.spin(turns); },
     onSkim() { toast('Skimming the ground', touchUI() ? 'To land: STOP, close to the ground' : 'To land: Space, close to the ground', 2600); },
     onDeep() { toast('Too deep to land here', 'Land on an island', 2600); },
     onShore() { toast('The shore', touchUI() ? 'Change vehicle to step out' : 'Key 1 (on foot) or 2 to step out', 2600); },
@@ -174,7 +176,7 @@ async function boot() {
   const labelBox = (px, py, n, left) => [left ? px - (16 + n * 6.6) * hu : px - 9 * hu, py - 10 * hu, left ? px + 9 * hu : px + (16 + n * 6.6) * hu, py + 9 * hu];
   const onHud = (px, py, n, left) => { const [x0, y0, x1, y1] = labelBox(px, py, n, left);
     for (const b of hudRects()) if (x1 > b[0] && x0 < b[2] && y1 > b[1] && y0 < b[3]) return b; return null; };
-  const placeEl = (p) => { let e = placeEls.get(p.id); if (!e) { e = document.createElement('div'); e.className = 'pl'; e.innerHTML = '<i></i><span></span>'; $('hud').appendChild(e); placeEls.set(p.id, e); } return e; };
+  const placeEl = (p) => { let e = placeEls.get(p.id); if (!e) { e = document.createElement('div'); e.className = 'pl'; e.dataset.pid = p.id; /* LAB: a world's name can be hidden by its id (the black hole's while riding its disc) */ e.innerHTML = '<i></i><span></span>'; $('hud').appendChild(e); placeEls.set(p.id, e); } return e; };
   const onName = (n) => (/^the /i.test(n) ? n : /moon|giant|planet/i.test(n) ? 'the ' + n : n); // "the Ring Moon", "Snowball"
   const starItem = quest.items.find((q) => q.id === 'giant'), boatItem = quest.items.find((q) => q.id === 'boat'), reactorItem = quest.items.find((q) => q.id === 'reactor');
   let modeWas = null, sailWas = false, skyT = 0;
@@ -331,6 +333,8 @@ async function boot() {
     return createStorm({ scene, x: j.x + ux * 900 - uz * 1500, z: j.z + uz * 900 + ux * 1500, y: 430, on: { inside() { flash.v = max(flash.v, 0.5); buzz(25); } } }); })();
   // FROM LAB: the waterspout under the storm cloud, comet surfing in space (game/rides.js)
   labRides = createRides({ scene, P, player, boat, duck, storm, space, camera, save, audio, toast, buzz, flash, G, applyParts: () => applyParts(), moorBoat: () => moorBoat(), touchUI: () => touchUI() });
+  // LAB: the experiments (waterspout, comet surfing, manta, stunt park, sky sea, ghost race) and the jump menu
+  lab = createLab({ scene, P, player, quest, boat, ramps, life, duck, createDuck, lookShop, isMenu: () => menu, audio, toast, buzz, flash, terrain, G, space, camera, save, storm, rides: labRides, goto: (id) => go(id), applyParts: () => applyParts(), moorBoat: () => moorBoat(), start: (st) => start(st), touchUI: () => touchUI(), $, ui: (m) => ui(m), play: () => $('go').click(), skipGuide: () => guide.skip() });
   gems.put('current', { x: storm.home.x, z: storm.home.z, y: storm.home.y + 10, zone: 3000, beamH: -430, mag: 60, r: 5 });
   const findSummit = () => {
     if (space.world) { setTimeout(findSummit, 5000); return; }
@@ -1010,6 +1014,7 @@ async function boot() {
       if (dropTop > 11000) tricks.hit('meteor'); dropTop = 0; // (the boat let fall from the edge of space to the sea)
     }
     if (!menu) labRides.frame(I); // FROM LAB
+    lab.frame(I); // LAB
     player.update(dt, I);
     if (P.brk && I === input.state) input.dropGear(); // a brake brings the phone's stick back to the cruise
     guide.update(dt, I);
@@ -1080,6 +1085,7 @@ async function boot() {
     if (!away && Math.abs(time - hudSent) > 0.5) { hudSent = time; const R = hudRects(); rings.setHud(RING_HUD.map((id) => R.find((r) => r[4] === id)).filter(Boolean), innerWidth, innerHeight); }
     if (!away) { rings.update(dt, P, camera, qs.goal, space.guide); spray.update(dt, P); ramps.update(dt, camera, P, env); }
     if (!away || P.sky) boat.update(dt, P, env, time); else boat.group.visible = false; // (the boat sails among the stars too)
+    lab.update(dt, camera, away); // LAB (after the boat: the comet surf leans the boat the game has just placed)
     labRides.update(dt, camera, away); // FROM LAB (after the boat: the comet surf leans the boat the game has just placed)
 
     // post: exposure by depth, speed blur towards where we are heading, a flash on big moments
@@ -1359,7 +1365,7 @@ async function boot() {
   holdWords = () => labRides.spout.st.mode === 'lift' || !!space.scene || performance.now() < sceneQuiet;
   { const a = labRides.spout.on.lift, b = labRides.surf.on.start, c = labRides.spout.on.cloud; labRides.spout.on.lift = () => { a(); tricks.hit('spout'); }; labRides.surf.on.start = () => { b(); tricks.hit('comet'); };
     labRides.spout.on.cloud = () => { c && c(); tricks.hit('stormshot'); }; }
-  window.DV = { labRides, P, player, gl, Q, camera, scene, duck, quest, rings, spray, boat, ramps, gems, tricks, creatures, ducklings, nest, lap, storm, pitLift, PIT, go, summonCar, toggleSize, TO, get wraps() { return wraps; }, get warps() { return warps; }, sea, life, sky, land, space, env, audio, auto, perf, give, save, slots, snap, renderer, enterRoom, exitRoom, ui, G, terrain, saves,
+  window.DV = { lab, labRides, P, player, gl, Q, camera, scene, duck, quest, rings, spray, boat, ramps, gems, tricks, creatures, ducklings, nest, lap, storm, pitLift, PIT, go, summonCar, toggleSize, TO, get wraps() { return wraps; }, get warps() { return warps; }, sea, life, sky, land, space, env, audio, auto, perf, give, save, slots, snap, renderer, enterRoom, exitRoom, ui, G, terrain, saves,
     reset() { store({}); location.reload(); }, start, pilot: params.has('pilot'),
     pause(v) { paused = v; }, step(dt) { window.__fixedDt = dt; try { frame(performance.now()); } finally { window.__fixedDt = 0; } }, input,
     perfReset() { perf.n = 0; perf.sum = 0; perf.max = 0; },
@@ -1393,6 +1399,7 @@ async function boot() {
   setTimeout(() => Q.keep('load', ''), 15e3);
   body.className = 'm' + (body.classList.contains('t') ? ' t' : '');
   if (params.has('start')) start(params.get('start'));
+  if (params.has('goto') && lab.go(params.get('goto'))) { params.delete('goto'); params.set('play', ''); } // LAB: the lab's own ids first (spout, comet, ...; the Lab panel), and straight into the game as the game's own ?goto does
   if (params.has('goto')) setTimeout(() => go(params.get('goto')), 600); // ?goto=pit, ramp, storm, summit, far, home, space, a world's or a vehicle's id, star, reactor, volcano, hole
   if (params.has('at')) { // ?at=x,z[,height above the ground]: put the duck there (looks and tests far from home)
     const [ax, az, ah] = params.get('at').split(',').map(Number);

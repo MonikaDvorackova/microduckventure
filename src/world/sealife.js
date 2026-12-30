@@ -202,6 +202,8 @@ void main() {
   fragColor = fin(applyMedium(c, vWp));
 }`;
 
+export const MANTA_FRAG = F_MANTA; // LAB (ride a manta): the rideable manta is drawn with the same skin
+
 // ---------------------------------------------------------------- bubbles
 const BUB_COMMON = /* glsl */`
 vec4 bubbleColor(vec2 uv, vec4 pr, vec3 wp) {

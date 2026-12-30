@@ -54,16 +54,30 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
   }
   const wv = new THREE.Vector3(), wu = new THREE.Vector3(), wa = new THREE.Vector3(), wb = new THREE.Vector3();
   function turnDir(yaw, pitch, q, out) { const cp = cos(pitch); return out.set(sin(yaw) * cp, sin(pitch), -cos(yaw) * cp).applyQuaternion(q); }
+  // LAB loops: with P.loops a flier's pitch is free past the vertical (wrapped to plus or minus pi: beyond a half pi
+  // it flies upside down, back the way its yaw says). Elsewhere the same direction is written upright again.
+  const wrapPi = (a) => a - 2 * PI * Math.round(a / (2 * PI)); // LAB
+  const flipped = (yaw, pitch) => [yaw + PI, (pitch >= 0 ? PI : -PI) - pitch]; // LAB: the same way, written the other way up
+  const camUp = (yaw, pitch, out) => out.set(-sin(yaw) * sin(pitch), cos(pitch), cos(yaw) * sin(pitch)); // LAB: the up of a view pitched that much
+  const wo = new THREE.Vector3(), cu = new THREE.Vector3(0, 1, 0); // LAB
+  function upright() { // LAB: the same direction, written the right way up (out of a loop: swimming, walking, loops off)
+    [P.yaw, P.pitch] = flipped(P.yaw, P.pitch); P.pitchRate = -(P.pitchRate || 0);
+    const C = P.cam; if (cos(C.pitch) < 0) [C.yaw, C.pitch] = flipped(C.yaw, C.pitch);
+  }
   function warp(q, t) {
     const C = P.cam;
     pos.applyQuaternion(q).add(t); prev.applyQuaternion(q).add(t); vel.applyQuaternion(q);
     C.pos.applyQuaternion(q).add(t); C.look.applyQuaternion(q).add(t);
     if (P.path) { P.path.a.applyQuaternion(q).add(t); P.path.b.applyQuaternion(q).add(t); P.path.c.applyQuaternion(q).add(t); }
+    const invP = P.loops && cos(P.pitch) < 0, invC = P.loops && cos(C.pitch) < 0; if (P.loops) camUp(C.yaw, C.pitch, wo).applyQuaternion(q); // LAB
     turnDir(P.yaw, P.pitch, q, wv); P.pitch = Math.asin(clamp(wv.y, -1, 1)); if (abs(wv.x) + abs(wv.z) > 1e-6) P.yaw = atan2(wv.x, -wv.z);
+    if (invP) [P.yaw, P.pitch] = flipped(P.yaw, P.pitch); // LAB
     turnDir(C.yaw, C.pitch, q, wv); C.pitch = Math.asin(clamp(wv.y, -1, 1)); if (abs(wv.x) + abs(wv.z) > 1e-6) C.yaw = atan2(wv.x, -wv.z);
+    if (invC) [C.yaw, C.pitch] = flipped(C.yaw, C.pitch); // LAB
     // the roll: the angle, about the line of sight, from the new up to the old up as it is now
     wu.set(0, 1, 0).applyQuaternion(q);
     wa.copy(wu).addScaledVector(wv, -wu.dot(wv)); wb.set(0, 1, 0).addScaledVector(wv, -wv.y);
+    if (P.loops) { wa.copy(wo); camUp(C.yaw, C.pitch, wb); } // LAB: (the old up and the new up of the view itself: upside down too)
     if (wa.lengthSq() > 1e-8 && wb.lengthSq() > 1e-8) { const r = atan2(wv.dot(wu.crossVectors(wb, wa)), wa.dot(wb)); C.roll = (C.roll || 0) - r; }
     duck.root.position.copy(pos); camera.position.applyQuaternion(q).add(t);
   }
@@ -162,6 +176,7 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
 
   function update(dt, I) {
     if (P.frozen > 0) { P.frozen -= dt; I = { x: 0, y: 0, go: 0, boost: 0 }; }
+    if (cos(P.pitch) < 0 && !(P.loops && (P.mode === 'fly' || P.mode === 'jet'))) upright(); // LAB loops
     if (P.size !== P.sizeT) { P.size = damp(P.size, P.sizeT, 1.4, dt); if (abs(P.size - P.sizeT) < 0.01 * P.sizeT) P.size = P.sizeT; }
     const S = P.size, Sw = pow(S, 0.36), Sf = pow(S, 0.4), slow = pow(S, 0.3), big = S > 1.5;
     duck.root.scale.setScalar(DUCK_SCALE * S);
@@ -385,7 +400,8 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       const quick = 1 + 0.4 * min(1, hypot(vel.x, vel.y, vel.z) / (60 * Sf));
       P.yawRate = damp(P.yawRate, I.x * 2.0 * agile * quick * (free ? 0.4 : 1), 9, dt);
       P.pitchRate = damp(P.pitchRate, I.y * 1.6 * agile * (free ? 0.2 : 1), 9, dt);
-      P.yaw += P.yawRate * dt; P.pitch = clamp(P.pitch + P.pitchRate * dt, -1.55, 1.55);
+      if (P.loops && flying) { P.yaw += P.yawRate * dt * (cos(P.pitch) < 0 ? -1 : 1); P.pitch = wrapPi(P.pitch + P.pitchRate * dt); } // LAB loops: over the top; upside down, left and right keep their sense on screen
+      else { P.yaw += P.yawRate * dt; P.pitch = clamp(P.pitch + P.pitchRate * dt, -1.55, 1.55); }
       const cp = cos(P.pitch); P.fwd.set(sin(P.yaw) * cp, sin(P.pitch), -cos(P.yaw) * cp);
       P.surge = max(0, P.surge - dt / (1.7 * P.pow.surge));
       const high = P.mode === 'jet' && pos.y > 12000;
@@ -498,7 +514,10 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       C.pitch = damp(C.pitch, big ? -0.3 : -0.2, 3, dt);
     } else {
       let d = P.yaw - C.yaw; d = atan2(sin(d), cos(d)); C.yaw += d * min(1, dt * (4.5 + 3 * sf));
-      C.pitch = damp(C.pitch, P.mode === 'drive' ? -0.24 : P.mode === 'boat' ? -0.13 : (P.path && P.path.out) ? -0.2 : P.mode === 'climb' ? 0.22 : P.pitch * 0.85 - 0.1, 4 + 2 * sf, dt);
+      const ct = P.mode === 'drive' ? -0.24 : P.mode === 'boat' ? -0.13 : (P.path && P.path.out) ? -0.2 : P.mode === 'climb' ? 0.22 : P.pitch * 0.85 - 0.1
+        + (P.loops ? Math.sign(P.pitch) * 0.15 * PI * max(0, abs(P.pitch) - 1.55) / (PI - 1.55) : 0); // LAB loops: past the vertical, it catches the duck's pitch up (pi - 0.1 upside down)
+      if (P.loops) C.pitch = wrapPi(C.pitch + damp(0, wrapPi(ct - C.pitch), 4 + 2 * sf, dt)); else // LAB loops: the short way round
+      C.pitch = damp(C.pitch, ct, 4 + 2 * sf, dt);
     }
     const boat = P.mode === 'boat' || P.mode === 'climb' || P.sky, drive = P.mode === 'drive' && P.veh, long = drive ? 3.2 + 0.9 * ((P.veh.size && P.veh.size.behind) || 2) : 0;
     const baseDist = (walk ? 4.6 : drive ? 4.4 + long : P.sky ? 9 : boat ? 5.6 : P.mode === 'swim' ? 3.9 : P.mode === 'fly' ? 4.5 : 5.0) * (portrait ? 1.12 : 1) * S;
@@ -509,18 +528,20 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     // (the boost's own widening and shake grow with the gear: gear 3 gives all of it, as before the gears)
     C.fov = damp(C.fov, baseFov + 13 * sf * sf + 7 * P.boost * P.gfx * ek + 6 * min(P.surge, 1), 3.5, dt);
     C.shake = damp(C.shake, P.boost * 0.35 * P.gfx * ek, 5, dt);
-    const X = C.fx, cyw = C.yaw + X.yaw, cpt = clamp(C.pitch + X.pitch, -1.5, 1.5), ccp = cos(cpt);
+    const X = C.fx, cyw = C.yaw + X.yaw, cpt = P.loops ? wrapPi(C.pitch + X.pitch) : clamp(C.pitch + X.pitch, -1.5, 1.5), ccp = cos(cpt); // (LAB loops: no clamp)
     v.set(sin(cyw) * ccp, sin(cpt), -cos(cyw) * ccp); // where the camera looks
-    C.look.copy(pos); C.look.y += (walk ? 0.55 : drive ? 1.3 : 0.25) * S;
+    // LAB loops: past the vertical the view's up turns with it (the world's up below 86 degrees, as before)
+    if (P.loops) { camUp(cyw, cpt, wo); cu.set(0, 1, 0).lerp(wo, sstep(1.5, 1.7, abs(cpt))).normalize(); } else cu.set(0, 1, 0);
+    C.look.copy(pos); C.look.addScaledVector(cu, (walk ? 0.55 : drive ? 1.3 : 0.25) * S); // (LAB: cu was +y)
     C.look.addScaledVector(v, (1.2 + 2.5 * sf) * S);
-    want.copy(pos).addScaledVector(v, -(C.dist * X.dist + C.lag * S)); want.y += ((walk ? 1.5 : drive ? 2.4 + 0.12 * long : boat ? 1.7 : 0.9) + 0.4 * sf + X.up) * S;
+    want.copy(pos).addScaledVector(v, -(C.dist * X.dist + C.lag * S)); want.addScaledVector(cu, ((walk ? 1.5 : drive ? 2.4 + 0.12 * long : boat ? 1.7 : 0.9) + 0.4 * sf + X.up) * S); // (LAB: cu was +y)
     C.pos.copy(want);
     // keep the camera out of the ground and off the waterline
     const gh = ground(C.pos.x, C.pos.z) + 0.5 * pow(S, 0.5); if (C.pos.y < gh) C.pos.y = gh;
     if (P.under) { if (C.pos.y > -1.1) C.pos.y = -1.1; } else if (C.pos.y < 0.5 && !P.dry) C.pos.y = 0.5;
     camera.position.copy(C.pos);
     if (C.shake > 0.01) { const t = performance.now() * 0.001, a = 0.02 * C.shake * S; camera.position.x += sin(t * 71) * a; camera.position.y += sin(t * 83 + 1) * a; }
-    camera.lookAt(C.look);
+    camera.up.copy(cu); camera.lookAt(C.look); // (LAB loops: camera.up)
     // the camera leans into a turn with the duck (a little: the horizon tilts, the turn is felt)
     C.roll = damp(C.roll || 0, walk ? 0 : clamp(-P.yawRate * 0.11, -0.24, 0.24), 4, dt);
     if (abs(C.roll) > 1e-3) camera.rotateZ(C.roll);
