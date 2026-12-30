@@ -79,7 +79,8 @@ export function createSpace(ctx) {
       ember: 'a volcano', bonbon: 'a sweet as big as a planet', nest: 'your ducklings', giant: 'rings of rocks', hole: 'no way back?' };
     for (const p of places) { const h = H[p.id] || ''; if (typeof h === 'string') p.hint = h; else Object.defineProperty(p, 'hint', { get: () => (p.found ? h[1] : h[0]), enumerable: true, configurable: true }); } }
   // the guide: a light on each of them, and a trail of star dust from the duck to one target (guide.js)
-  const guide = createGuide(U, F, places, { hole: 2 * L.hole.rs }, balls);
+  const lightR = { hole: 2 * L.hole.rs };   // (the hole's light is as wide as the hole is drawn: hole.size, each frame)
+  const guide = createGuide(U, F, places, lightR, balls);
   group.add(guide.mesh);
   const reactorU = new THREE.Vector3(), spots = { reactor: new THREE.Vector3(), blackhole: new THREE.Vector3(), volcano: new THREE.Vector3(), nest: new THREE.Vector3(), nestPond: new THREE.Vector3(), cheeseHole: new THREE.Vector3() };
   // the Nest: the ducklings' ground is the shoulder of its hill at the point that faces home (where the duck comes
@@ -353,7 +354,7 @@ export function createSpace(ctx) {
     U.uBall.value.set(RE / 1000, ak, 0, 0);
     U.uLim.value = camera.far * 0.92;
     U.uVel.value.copy(P.vel).add(flowG);
-    big.update(F, camU); hole.update(camU); plume.update(camera, camU);
+    big.update(F, camU); hole.update(camU); lightR.hole = 2 * L.hole.rs * hole.size; plume.update(camera, camU);
     // the world nearest the camera: its shadow falls on the stones on its ground, which are made of it
     let nw = null, nd = 1e30;
     for (const wd of worlds) { const d = camU.distanceTo(wd.c) - wd.r; if (d < nd) { nd = d; nw = wd; } }

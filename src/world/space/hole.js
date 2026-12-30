@@ -193,15 +193,20 @@ export function createHole(ctx, U, L, F) {
     veil.visible = u.x > 0.001 || u.w > 0.001;
     veil.material.depthTest = phase !== 3; veil.renderOrder = phase === 3 ? 70 : 8;
   }
+  // From afar the hole is drawn smaller than it is (0.3 of its size beyond 13,000 km: from home, a small thing in
+  // the sky) and it grows faster than the distance shrinks as the duck comes near: its true size within 4,000 km.
+  let size = 1;
   function update(camU) {
-    tmp.copy(H.c).sub(camU); F.dirToGame(tmp); uBody.value.set(tmp.x, tmp.y, tmp.z, RS);
-    if (rev === F.rev) return;
-    rev = F.rev;
-    F.dirToGame(pole.copy(H.n));
-    ax.crossVectors(H.n, Z).normalize(); az.crossVectors(ax, H.n); F.dirToGame(ax); F.dirToGame(az);
-    const a = RS * H.r1 * 1.03, b = RS * 2.7;
+    tmp.copy(H.c).sub(camU); size = 1 - 0.7 * sstep(4000 * KM, 13000 * KM, tmp.length());
+    F.dirToGame(tmp); uBody.value.set(tmp.x, tmp.y, tmp.z, RS * size);
+    if (rev !== F.rev) {
+      rev = F.rev;
+      F.dirToGame(pole.copy(H.n));
+      ax.crossVectors(H.n, Z).normalize(); az.crossVectors(ax, H.n); F.dirToGame(ax); F.dirToGame(az);
+    }
+    const a = RS * size * H.r1 * 1.03, b = RS * size * 2.7;
     axes.set(ax.x * a, pole.x * b, az.x * a, ax.y * a, pole.y * b, az.y * a, ax.z * a, pole.z * b, az.z * a);
   }
   const reset = () => { phase = 0; sT = 0; st.state = 'far'; st.pull = 0; st.tunnel = 0; if (host) host.scene = null; };   // (tests)
-  return { mesh, veil, st, flow, travel, update, veilUpdate, reset, get busy() { return phase === 1 || phase === 2; } };
+  return { mesh, veil, st, flow, travel, update, veilUpdate, reset, get busy() { return phase === 1 || phase === 2; }, get size() { return size; } };
 }
