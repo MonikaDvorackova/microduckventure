@@ -49,7 +49,7 @@ export function createPettingRoom(ctx) {
 
     enter(opts = {}) {
       if (!R) R = build();
-      room.active = true;
+      room.active = true; R.visited = true;
       R.input.attach(); R.ui.el.style.display = ''; R.pad.style.display = '';
       if (opts.mood) R.stage.mood = opts.mood === 'warm' ? 'warm' : 'plain';
       R.stage.setWorld(opts.world || 'sea');
@@ -113,9 +113,12 @@ export function createPettingRoom(ctx) {
       // built as well (the first draws, 0.1 s on a first visit). The last pass to the canvas is compiled too.
       const was = renderer.getRenderTarget(), idle = (f) => (globalThis.requestIdleCallback || ((g) => setTimeout(g, 1)))(f, { timeout: 1500 });
       let ready = null;
-      try { renderer.setRenderTarget(R.rt); ready = renderer.compileAsync(R.scene, R.camera); renderer.setRenderTarget(null); renderer.compile(R.blitScene, R.blitCam); } catch {} finally { renderer.setRenderTarget(was); }
+      // (Firefox has no KHR_parallel_shader_compile, and asking three.js for it there writes a console warning: it
+      // compiles at once, as the room did before, and the idle draw follows the same way)
+      const par = renderer.extensions.has('KHR_parallel_shader_compile');
+      try { renderer.setRenderTarget(R.rt); if (par) ready = renderer.compileAsync(R.scene, R.camera); else { renderer.compile(R.scene, R.camera); ready = Promise.resolve(); } renderer.setRenderTarget(null); renderer.compile(R.blitScene, R.blitCam); } catch {} finally { renderer.setRenderTarget(was); }
       if (ready) ready.then(() => idle(() => {
-        if (room.active || !R) return;
+        if (room.active || !R || R.visited) return;       // (not after a visit: this draw would take the room's target, freed on exit, back from the adventure)
         const shown = [R.hand.group, R.ring.group].filter((g) => g && !g.visible), at = renderer.getRenderTarget();
         try { for (const g of shown) g.visible = true; renderer.setRenderTarget(R.rt); renderer.render(R.scene, R.camera); } catch {}
         finally { for (const g of shown) g.visible = false; renderer.setRenderTarget(at); }
