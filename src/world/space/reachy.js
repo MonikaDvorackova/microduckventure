@@ -90,6 +90,17 @@ void main() {
   else if (k == 7) { alb = vec3(.02, .02, .022); gloss = .3; }
   else if (k == 8) { alb = vec3(.10, .10, .11); gloss = .8; shin = 50.; }
   else if (k == 9) { alb = vec3(.02, .02, .022); gloss = .4; em = vec3(1., .82, .5) * (uPose.w * (1.6 + .5 * sin(uTime * 1.3))); }
+  if (k == 1 || k == 4) {
+    // close to, its plastic shows the fine lines of its making, at three sizes, and a grain: its skin is never one
+    // flat grey, its size can be read and the duck is seen to move along it (each fades out before a pixel holds it)
+    vec3 q = k == 4 ? toHead(p) : p; float px = pix * t, w = 0.;
+    w += .10 * sat(1. - px / 1.6) * ss(.80, 1., abs(fract(q.z / 8.) - .5) * 2.);
+    w += .08 * sat(1. - px / .20) * ss(.78, 1., abs(fract(q.z) - .5) * 2.);
+    w += .06 * sat(1. - px / .025) * ss(.74, 1., abs(fract(q.z * 8.) - .5) * 2.);
+    vec3 gi = floor(q * 2.5);
+    w += .07 * sat(1. - px / .12) * (h21(gi.xy + gi.z * 17.3) - .5);
+    alb *= 1. - w;
+  }
   // its own shadow: a few steps towards the sun
   float sh = 1., ts = 3.;
   for (int i = 0; i < 10; i++) { float d = map(p + n * .6 + uSunM * ts).x; sh = min(sh, 9. * d / ts); ts += clamp(d, 3., 26.); if (sh < .02 || ts > 240.) break; }

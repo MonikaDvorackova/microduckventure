@@ -2,7 +2,6 @@
 // MicroDuckventure: boot, the frame loop, and the glue between the worlds, the duck, the quest, the HUD and the room.
 // ============================================================================
 import * as THREE from 'three';
-import { sget, sset } from './core/store.js';   // (first: it takes in what a link hands over before anything reads it)
 import { pickQuality, createGL } from './core/gl.js';
 import { browserName, measureRefresh, snapRefresh, recheckRefresh } from './core/quality.js';
 import { G, lightUniforms } from './core/shaderlib.js';
@@ -29,7 +28,7 @@ import { createSpace } from './world/space/index.js';
 import { loadDuckAsset, createDuck, makePartIcon } from './duck/duck.js';
 import { createPlayer, SPEED, GIANT } from './game/player.js';
 import { createQuest, PARTS } from './game/quest.js';
-import { INV_KEY } from './core/settings.js';
+import { sget, sset } from './core/store.js';
 import { saves } from './game/saves.js';
 import { createPortrait, createSlots } from './game/slots.js';
 import { createRings } from './game/rings.js';
@@ -113,7 +112,6 @@ async function boot() {
   }, 500); }
   const switched = saves.begin();
   const save = loadSave(); save.got ||= {};
-  { const iv = sget(INV_KEY); if (iv === '1' || iv === '0') save.invY = +iv; else if (save.invY) sset(INV_KEY, '1'); }
   const flash = { v: 0 };
   // a short buzz in the hand on phones that can (follows the sound button; silent where it is not allowed)
   const buzz = (ms) => { try { if (soundOn && body.classList.contains('t') && navigator.vibrate) navigator.vibrate(ms); } catch {} };
@@ -162,7 +160,7 @@ async function boot() {
     return true;
   }
   const goalAim = { s: 0 }, topAim = { s: 0 }, topV = new THREE.Vector3();
-  const placeEls = new Map(), NEST_PL = { id: '_kids' }, faceV = new THREE.Vector3();
+  const placeEls = new Map(), NEST_PL = { id: '_kids' }, LAKE_PL = { id: '_lake' }, faceV = new THREE.Vector3();
   const HUD_IDS = ['toast', 'verHud', 'goal', 'gems', 'snd', 'menuBtn', 'shot', 'jrn', 'nest', 'sizeBtn', 'ride', 'rideOff', 'look', 'jump', 'stickRest', 'gearTip', 'spd', 'stick', 'labSmoke', 'labPill'];
   const hudBox = { t: -1, r: [] }, RING_HUD = ['ride', 'rideOff', 'gems', 'goal', 'nest', 'sizeBtn', 'gearTip']; let hudSent = -1;
   const hudRects = () => {
@@ -264,12 +262,12 @@ async function boot() {
     gemCardEl.classList.add('on'); clearTimeout(gemCard.t); gemCard.t = setTimeout(() => gemCardEl.classList.remove('on'), 6200);
   }
   gemCardEl.onclick = () => gemCardEl.classList.remove('on');
-  let gemSeen = null, wampoTest = false;   // (wampoTest: a test visit opens the lake without the gems)
+  let gemSeen = null, wampoTest = false, lakeD = 1e12, lakeNear = false, lakeAim = null;   // (wampoTest: a test visit opens the lake without the gems)
   function allGems() {
     save.allGems = 1; store(save); applyParts(); gems.crown(true, true); tel.ev('allgems');
     // the card stands alone: words on the screen step back into the line and wait, with any new ones, until it has gone
     { const e = $('toast'); if (e.classList.contains('on')) { e.classList.remove('on'); if (laterNow) { laterQ.unshift(laterNow.q); laterNow = null; } } sceneQuiet = Math.max(sceneQuiet, performance.now() + 9300); }
-    gemCardEl.innerHTML = `<div class="all">${GEMS.map((d) => `<i style="--c:${d.css}"></i>`).join('')}</div><h3>All ${GEMS.length} gems!</h3><p class="p">One more gear in space: 3 times faster</p><p class="p">A giant woke far among the stars: Lake Wampo is open</p><p class="n">${(save.rings | 0).toLocaleString('en-US')} ring${(save.rings | 0) === 1 ? '' : 's'} · ${featherN} feather${featherN === 1 ? '' : 's'} · ${((m) => m + (m > 1 ? ' minutes' : ' minute'))(Math.max(1, Math.round((save.secs || 0) / 60)))} of play</p>`;
+    gemCardEl.innerHTML = `<div class="all">${GEMS.map((d) => `<i style="--c:${d.css}"></i>`).join('')}</div><h3>All ${GEMS.length} gems</h3><p class="u">everything that can be measured, and freedom</p><p class="p">One more gear in space: 3 times faster again</p><p class="p">Far among the stars a giant wakes: Lake Wampo is open</p><p class="n">${(save.rings | 0).toLocaleString('en-US')} rings · ${featherN} feathers · ${((m) => m + (m > 1 ? ' minutes' : ' minute'))(Math.max(1, Math.round((save.secs || 0) / 60)))} of play</p>`;
     gemCardEl.classList.add('on'); clearTimeout(gemCard.t); gemCard.t = setTimeout(() => gemCardEl.classList.remove('on'), 9000);
     audio.pickup(0); setTimeout(() => audio.pickup(4), 350); setTimeout(() => audio.pickup(7), 700); flash.v = 1.2; buzz([30, 60, 30, 60, 90]);
     laterQ.unshift(['A giant wakes among the stars', 'Lake Wampo is open: fly up to space and follow the star dust', 8000]);
@@ -810,7 +808,7 @@ async function boot() {
   $('menuBtn').onclick = () => ui(true);
   // up and down reversed, for hands used to a plane's stick (push forward to dive): in the options, or I
   const showInv = () => { $('invNo').className = save.invY ? '' : 'on'; $('invYes').className = save.invY ? 'on' : ''; };
-  function toggleInv(say) { save.invY = save.invY ? 0 : 1; store(save); sset(INV_KEY, save.invY ? '1' : '0'); showInv(); if (say && !menu) toast(save.invY ? 'Up and down reversed' : 'Up and down back to normal', save.invY ? 'Push up to dive, like a plane · I to switch back' : '', 2600); }
+  function toggleInv(say) { save.invY = save.invY ? 0 : 1; store(save); showInv(); if (say && !menu) toast(save.invY ? 'Up and down reversed' : 'Up and down back to normal', save.invY ? 'Push up to dive, like a plane · I to switch back' : '', 2600); }
   $('invNo').onclick = () => { if (save.invY) toggleInv(false); }; $('invYes').onclick = () => { if (!save.invY) toggleInv(false); }; showInv();
   // full screen, where the page is allowed to ask for it (a frame may not be): a button in the options, or F
   const fsOk = () => document.fullscreenEnabled || document.webkitFullscreenEnabled;
@@ -1059,8 +1057,20 @@ async function boot() {
     const away = !!space.world;
     { const dry = away && !space.world.sea; if (P.dry !== dry && (space.world || null) === wasAway) P.dry = dry; }   // a lake to go down into: over it the game's y = 0 is its water's level (space.world.sea)
     // Lake Wampo opens when every gem is found (or for a test visit); the trail of star dust leads there until the duck has been
-    space.wampo.open = !!save.allGems || wampoTest; space.guideTo = space.wampo.open && !save.wampo ? 'wampo' : undefined;
-    if (away && space.world.id === 'wampo' && !save.wampo && save.allGems) { save.wampo = 1; store(save); }
+    space.wampo.open = !!save.allGems || wampoTest;
+    // Lake Wampo, once open: the way leads to its world, then to the lake's shore, then to the big dog in the lake's
+    // middle, until the duck has been by the dog (lakeD: metres to the dog; lakeNear: the pointer takes over from the
+    // world's name within 300 km)
+    lakeD = space.wampo.open ? P.pos.distanceTo(space.spots.wampoDog) : 1e12; lakeNear = lakeD < 300e3;
+    if (space.wampo.open) {
+      if (away && space.world.id === 'wampo' && !save.wampo && save.allGems) { save.wampo = 1; store(save); }
+      if (!save.lake && lakeD < 3100) { save.lake = 1; store(save); toastLater('The lake', 'A big dog sleeps in its middle', 5200); }
+      if (!save.dog && lakeD < 900) { save.dog = 1; store(save); toastLater('The big dog', 'Fast asleep on its bar of sand · its back can be walked on', 5200); }
+    }
+    // (from afar the way leads to a point 22 km over the lake, where the lake, the dog and the giant are all in view,
+    // then down to the shore: straight at the shore it ran along the ground for 100 km, slowly)
+    lakeAim = !space.wampo.open || save.dog ? null : save.lake ? space.spots.wampoDog : lakeD > 30e3 ? space.spots.wampoOver : space.spots.wampo;
+    space.guideTo = lakeAim || undefined;
     // (which world, not only whether there is one: from a world straight to another, by a test shortcut or between
     // two near moons, the ground and the gravity must follow)
     if ((space.world || null) !== wasAway) { wasAway = space.world || null; if (wasAway) tel.ev('enter', 'world:' + wasAway.id); setGround(away ? space.world.ground : null); P.dry = away; P.grav = away ? space.world.g : 1; quest.away = away; rings.mesh.visible = !away; boat.group.visible = ramps.group.visible = false; life.group.visible = !away; spray.mesh.visible = !away; }
@@ -1220,7 +1230,7 @@ async function boot() {
         : g && g.id === 'home' && (P.mode === 'fly' || P.mode === 'jet') && qs.dist < 4000 ? (touchUI() ? ' · STOP close to the ground to land' : ' · Space close to the ground to land')
         : g && g.id === 'home' && P.size < 1.5 ? (touchUI() ? ' · as a giant: the size button' : ' · as a giant: key G')
         : g && g.id === 'home' && P.mode === 'walk' && qs.dist > 400 ? (touchUI() ? ' · tap the stick to run' : ' · hold Shift to run') : '';
-      const t = bey ? `Nothing out here · the nearest world, ${bey.name}, is behind you · <b>${kmTxt(bey.dist)}</b>` : g ? `${g.hint}${tip} · <b>${qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000).toLocaleString('en-US') + ' km'}</b>` : gems.count() < gems.total ? leftLine() : save.allGems && !save.wampo ? `Lake Wampo is open${away || P.pos.y < 9000 ? ' · fly up to space: its arrow shows the way' : ' · follow the star dust'} · <b>${kmTxt(P.pos.distanceTo(space.spots.wampo))}</b>` : !save.allGems ? `All ${gems.total} gems` : P.size > 1.5 ? 'You found everything · <b>giant</b>' : 'You found everything · <b>tiny</b>';
+      const t = bey ? `Nothing out here · the nearest world, ${bey.name}, is behind you · <b>${kmTxt(bey.dist)}</b>` : g ? `${g.hint}${tip} · <b>${qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000).toLocaleString('en-US') + ' km'}</b>` : gems.count() < gems.total ? leftLine() : save.allGems && !save.lake ? (lakeNear ? `Lake Wampo · fly to its lake: the arrow shows the way · <b>${kmTxt(P.pos.distanceTo(space.spots.wampo))}</b>` : `Lake Wampo is open${away || P.pos.y < 9000 ? ' · fly up to space: its arrow shows the way' : ' · follow the star dust'} · <b>${kmTxt(P.pos.distanceTo(space.spots.wampo))}</b>`) : save.allGems && !save.dog ? `A big dog sleeps on the lake · <b>${kmTxt(lakeD)}</b>` : !save.allGems ? `All ${gems.total} gems` : P.size > 1.5 ? 'You found everything · <b>giant</b>' : 'You found everything · <b>tiny</b>';
       if (t !== goalText) { goalText = t; goal.innerHTML = t; if (time - nestFit.t > 0.5 || time < nestFit.t || !nestFit.left) { nestFit.t = time; fitNest(); } }
       body.classList.toggle('scene', !!space.scene && !menu);
       // and the words held during it wait 5 s more, so that the gem's card comes alone (a trick met in the tunnel came out
@@ -1295,7 +1305,7 @@ async function boot() {
     let gemSaid = false;
     if (space.places) {
       const showPl = !menu && !space.scene && (env.alt > 9000 || away);
-      const lakeCall = !menu && !space.scene && space.guideTo === 'wampo'; // (the lake just opened: its name and arrow stand at any height, down at home too)
+      const lakeCall = !menu && !space.scene && space.wampo.open && !save.dog && !lakeNear; // (the lake just opened: its name and arrow stand at any height, down at home too; near it, the pointer below)
       const gid = space.guide && space.guide.id, lab = [];
       if (goalAim.has && arrow.style.opacity !== '0') lab.push({ b: [goalAim.x - 90 * hu, goalAim.y - 48 * hu, goalAim.x + 90 * hu, goalAim.y + 48 * hu], e: null, txt: '', n: 0 });
       const hit = (b) => lab.find((q) => b[2] > q.b[0] - 6 && b[0] < q.b[2] + 6 && b[3] > q.b[1] - 4 && b[1] < q.b[3] + 4);
@@ -1306,20 +1316,21 @@ async function boot() {
       for (let pass = 0; pass < 2; pass++) for (const p of space.places) {
         if ((p.id === gid || p.id === faced) !== (pass === 0)) continue;
         const e = placeEl(p), nw = !p.found; // nw: not visited yet
-        if ((!showPl && !(lakeCall && p.id === 'wampo')) || (away && space.world.id === p.id) || (p.id === 'home' && qs.goal && qs.goal.id === 'home')) { hide(e); continue; }
+        const call = lakeCall && p.id === 'wampo';
+        if ((!showPl && !call) || (p.id === 'wampo' && lakeNear && !save.dog) || (away && space.world.id === p.id) || (p.id === 'home' && qs.goal && qs.goal.id === 'home')) { hide(e); continue; }
         const behind = aim(p.pos, e), nx = aimX, ny = aimY;
         const on = !behind && Math.abs(nx) < 0.86 && Math.abs(ny) < 0.8, m = max(Math.abs(nx) / 0.86, Math.abs(ny) / 0.7, 1e-3), ex = on ? nx : nx / m, ey = on ? ny : ny / m;
         const px = (ex * 0.5 + 0.5) * innerWidth, d = max(0, p.pos.distanceTo(P.pos) - p.r); let py = (-ey * 0.5 + 0.5) * innerHeight;
         // a world not visited yet shows its name on itself only: no arrow at the screen's edge, nothing when a world hides it
-        if (p.id !== gid && nw && (!on || p.hidden)) { hide(e); continue; }
+        if (p.id !== gid && !call && nw && (!on || p.hidden)) { hide(e); continue; }
         // nor on the duck itself (in the middle of the screen, a bit low): only the guide's target may stand there
         // (a world flown straight at stands right there: its name goes just above the duck rather than out of sight, so
         // its distance stays while the duck heads for it; it vanished as long as the duck faced it)
         let lifted = false; if (on && p.id !== gid && Math.abs(px - innerWidth / 2) < 150 && py > innerHeight * 0.3 && py < innerHeight * 0.9) { py = innerHeight * 0.3 - 6 * hu; lifted = true; }
         let base = `${p.name} · ${round(d / 1000).toLocaleString('en-US')} km`; // (to the km, however far: by hundreds of km the count seemed to stand still)
         if (p === gemPl) { const gd = gemT.dist; base = `${p.name} · ${gemT.item.def.name} gem · ${gd < 1000 ? round(gd) + ' m' : gd < 99500 ? (gd / 1000).toFixed(1) + ' km' : round(gd / 1000).toLocaleString('en-US') + ' km'}`; } // (the gem's own distance, as its arrow says it)
-        let txt = base + (nw && p.id === gid && p.hint && p !== gemPl ? ' · ' + p.hint : '');
-        const call = lakeCall && p.id === 'wampo', big = call ? 1.32 : 1; // (the lake that calls: bigger words, so a wider box)
+        let txt = base + (nw && (p.id === gid || call) && p.hint && p !== gemPl ? ' · ' + p.hint : '');
+        const big = call ? 1.32 : 1; // (the lake that calls: bigger words, so a wider box)
         const wide = (t) => (16 + (t.length + 9) * 6.6) * hu * big, fitR = (t) => px + wide(t) < innerWidth - 6, fitL = (t) => px - wide(t) > 6;
         if (!fitR(txt) && !fitL(txt)) txt = base;
         const left = !fitR(txt) && fitL(txt) ? true : !fitL(txt) ? false : px > innerWidth * 0.6;
@@ -1360,6 +1371,22 @@ async function boot() {
             if (!e.on) { e.style.opacity = 1; e.on = true; }
           }
         }
+      }
+    }
+    {
+      const e = placeEl(LAKE_PL), c = lakeAim && lakeNear && !menu && !space.scene ? lakeAim : null, d = c ? P.pos.distanceTo(save.lake ? c : space.spots.wampo) : 0;
+      if (!c) { if (e.on) { e.style.opacity = 0; e.on = false; } }
+      else {
+        const behind = aim(c, e), nx = aimX, ny = aimY, on = !behind && Math.abs(nx) < 0.86 && Math.abs(ny) < 0.8, m = max(Math.abs(nx) / 0.86, Math.abs(ny) / 0.7, 1e-3), ex = on ? nx : nx / m, ey = on ? ny : ny / m;
+        const px = (ex * 0.5 + 0.5) * innerWidth, left = px > innerWidth * 0.6; let py = (-ey * 0.5 + 0.5) * innerHeight;
+        const txt = `${save.lake ? 'The big dog' : 'The lake'} · ${kmTxt(d)}`, n = Math.ceil(txt.length * 1.32);
+        // (off a HUD box: a few steps towards the middle of the screen)
+        for (let k = 0; k < 6 && onHud(px, py, n, left); k++) py += (py < innerHeight / 2 ? 26 : -26) * hu;
+        e.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px)`; e.firstChild.style.transform = `rotate(${(on ? PI : atan2(nx, ny)).toFixed(3)}rad)`;
+        if (!e.nw) { e.nw = true; e.classList.add('nw', 'call'); }
+        if (e.txt !== txt) { e.txt = txt; e.lastChild.textContent = txt; }
+        if (e.left !== left) { e.left = left; e.classList.toggle('l', left); }
+        if (!e.on) { e.style.opacity = 1; e.on = true; }
       }
     }
     { // the Distance gem's compass: a small arrow to the nearest gem not found yet
@@ -1426,7 +1453,7 @@ async function boot() {
     save.gems = {}; for (const d of GEMS) if (d.id !== 'mass') save.gems[d.id] = 1;
     // (the first-time tips of a newcomer are told already: in this test they only queued up over the hole's end and the card)
     for (const k of ['toldGear', 'toldInv', 'toldStars', 'toldTakeOff', 'toldClimb', 'nestTold']) save[k] = 1; gearTold = true;
-    save.allGems = 0; delete save.wampo; store(save);
+    save.allGems = 0; delete save.wampo; delete save.lake; delete save.dog; store(save);
     applyParts(true); quest.load(save.got); gems.load(save.gems); gems.crown(false); gemPow(); showGems();
     setTimeout(() => { if (go('hole')) toast('Before the last gem', `${GEMS.length - 1} of ${GEMS.length} gems · the last one, Mass, is inside the black hole ahead`, 5200); }, 600);
   }

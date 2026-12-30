@@ -5,9 +5,9 @@ import { OUT, SPACE_GLSL } from './common.js';
 const LEN = 2400;        // the body, from the back of the head to the tail's end (m); the tail's plume goes on 170 m
 const HEAD = 265;        // the head, from its back to the nose (m)
 const SPEED = 125;       // metres a second along its way
-const PASS = 80;         // seconds from the first whisker out of the cloud to the last hair into the other
+const PASS = 900;        // seconds from the first whisker out of the cloud to the last hair into the other (some 8 rounds of the lake)
 const GATHER = 7;        // seconds the cloud takes to gather before it, and to thin out after
-const WAIT = [400, 560], FIRST = [150, 270];   // seconds between two passes; before the first one
+const WAIT = [5, 9], FIRST = [0, 0.5];   // seconds between two passes; before the first one (it is always about)
 const ROUND = 2150;      // the mean radius of its round over the lake (m)
 const HIGH = 820;        // its mean height over the water (m); its two clouds hang about 700 m higher
 

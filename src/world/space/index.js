@@ -208,8 +208,10 @@ export function createSpace(ctx) {
   { const V = wampoW.lat.volc, m = new THREE.Vector3(V.mx, V.my, V.mz), f0 = L.reachy.f.clone().addScaledVector(m, -L.reachy.f.dot(m)).normalize();
     const n = m.clone().multiplyScalar(wampoW.r).addScaledVector(f0, lakeRadius(V) + 60).normalize();
     shoreU.copy(n).multiplyScalar(radiusAt(n.x, n.y, n.z, wampoW.r, wampoW.lat) + 1.5).add(wampoW.c); }
-  spots.wampo = new THREE.Vector3(); spots.wampoDog = new THREE.Vector3();
+  spots.wampo = new THREE.Vector3(); spots.wampoDog = new THREE.Vector3(); spots.wampoOver = new THREE.Vector3();
   const dogU = new THREE.Vector3(wampoW.lat.volc.mx, wampoW.lat.volc.my, wampoW.lat.volc.mz).multiplyScalar(wampoW.lat.volc.lake + 120).add(wampoW.c);
+  // 22 km over the lake's middle: where the way from space leads first (the whole lake, the dog and the giant in view)
+  const overU = dogU.clone().sub(wampoW.c).normalize().multiplyScalar(wampoW.r + 22000).add(wampoW.c);
 
   const api = {
     group, update, goal, goalWorld: bramble ? 'bramble' : 'moon', bramble, bodies, warped, travel, world: null, earthAlt: 0, clearance: 1e9, places, spots, worlds,
@@ -221,7 +223,7 @@ export function createSpace(ctx) {
     fauna: fauna.api,
     // Lake Wampo: the game sets wampo.open (all the gems are found). Until then its world is wrapped in solid cloud and
     // has no light and no name; the giant sleeps. wampo.awake, wampo.clear (0..1): how far the giant has woken, how far
-    // the cloud has opened. spots.wampo: the beach (a walker's place, facing the sleeper), spots.wampoDog: over its back.
+    // the cloud has opened. spots.wampo: the beach (a walker's place, facing the sleeper), spots.wampoDog: over its back; spots.wampoOver: 22 km over the lake.
     wampo: { open: false, awake: 0, clear: 0, world: 'wampo' },
     nestWorld: 'nest', nestPondR: lakeRadius(L.worlds.find((w) => w.id === 'nest').lat.volc),
     // a vehicle brought to the duck (null: it cannot): onto the world the game is in, or, low over the Earth, onto
@@ -277,7 +279,7 @@ export function createSpace(ctx) {
     F.toGame(spots.volcano.copy(volcanoU));
     F.toGame(spots.nest.copy(nestU)); F.toGame(spots.nestPond.copy(pondU));
     F.toGame(spots.cheeseHole.copy(cheeseHoleU));
-    F.toGame(spots.wampo.copy(shoreU)); F.toGame(spots.wampoDog.copy(dogU));
+    F.toGame(spots.wampo.copy(shoreU)); F.toGame(spots.wampoDog.copy(dogU)); F.toGame(spots.wampoOver.copy(overU));
     if (railStations) for (const st of railStations) F.toGame(st.pos.copy(st.u));
     for (const p of places) {
       if (p.u) F.toGame(p.pos.copy(p.u));
@@ -326,6 +328,8 @@ export function createSpace(ctx) {
     let best = null, bd = 1e30;
     for (const wd of worlds) { const d = pU.distanceTo(wd.c) - wd.r; wd.alt = d; if (d < bd) { bd = d; best = wd; } }
     api.clearance = Math.max(0, Math.min(bd, pU.distanceTo(L.giant.c) - L.giant.r, pU.y));
+    // (the giant Reachy Mini counts as ground too: the duck slows as it comes near, it was flown round at full speed)
+    if (pU.distanceToSquared(reachyB[0].c) < 1.2e12) { let rd = 1e30; for (const b of reachyB) rd = Math.min(rd, pU.distanceTo(b.c) - b.r); api.clearance = Math.max(0, Math.min(api.clearance, rd)); }
     const dtT = Math.min(frameDt, 0.1);   // the game's own step, as update() last had it (travel is not given one)
     if (warp) {
       if (bd < best.hIn && best !== cur && (!cur || bd < cur.alt)) { if (cur) cur.sea = false; cur = best; api.world = best; rebase(best, P, warp, seaY0(best, pU)); }   // coming close to a world (from space, or from another world)
