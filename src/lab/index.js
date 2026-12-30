@@ -148,7 +148,7 @@ export function createLab(ctx) {
   // ---- idea 16 (batch 2): the gravity slingshot: skim low round a world, turn, come out faster; the path glows
   const sling = createSlingshot({ scene, P, player, space: ctx.space });
   sling.on = {
-    start(w) { if (!sling.st.saidStart) { sling.st.saidStart = 1; toast('Gravity assist?', 'Skim low round ' + (w.name || 'it') + ' and turn with it: you come out faster', 3000); } },
+    start(w) { if (!sling.st.saidStart && !ctx.save.toldSling) { sling.st.saidStart = 1; ctx.save.toldSling = 1; toast('Gravity assist?', 'Skim low round ' + (w.name || 'it') + ' and turn with it: you come out faster', 3000); } },
     assist(w, kms, turn) { audio.boostKick(); audio.chirp(); buzz([15, 30, 15, 30, 60]); flash.v = max(flash.v, 0.5); toast('Gravity assist · +' + kms + ' km/s', 'Round ' + (w.name || 'the world') + ', turned ' + turn + ' degrees', 3200); },
     miss(w, why) { if (why === 'high') toast('No assist', 'Too high: skim under a fifth of its radius', 2200); else if (why === 'straight') toast('No assist', 'Turn round it: at least 25 degrees', 2200); },
   };
@@ -267,8 +267,9 @@ export function createLab(ctx) {
     const form = P.mode === 'jet' ? 'Jetpack' : 'Wings';
     const nm = $('rideName'); if (nm && nm.textContent !== form) nm.textContent = form;
     const flying = P.mode === 'fly' || P.mode === 'jet', zone = (ctx.space && ctx.space.world) || P.pos.y > 12000 ? 'space' : 'air', now = performance.now() / 1000;
-    if (flying && zoneWas && zone !== zoneWas && now - zoneT > 4) {
-      zoneT = now;
+    // (each card once a game: they came again at every world, Lake Wampo's arrival too)
+    if (flying && zoneWas && zone !== zoneWas && now - zoneT > 4 && !ctx.save[zone === 'space' ? 'toldJetCard' : 'toldAirCard']) {
+      zoneT = now; ctx.save[zone === 'space' ? 'toldJetCard' : 'toldAirCard'] = 1;
       zoneCard = zone === 'space' ? ['Jetpack', 'Out of the air: space speed · more gears: ' + (ctx.touchUI() ? 'press the stick' : 'Shift'), 2400]
         : ['Back in the air', 'Slower near a planet · the wings take over as you slow · ' + (ctx.touchUI() ? 'press the stick' : 'Shift') + ' rockets', 2600];
     }
