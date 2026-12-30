@@ -116,7 +116,7 @@ function fileLater(card) {
  * getPicture() -> { canvas, x, y } and getFacts() -> { place, lines }: see compose(). touch() -> true on a phone.
  * take() makes the card and sends or shows it; it never throws.
  */
-export function createPostcard({ getPicture, getFacts, touch, link = GAME_LINK }) {
+export function createPostcard({ getPicture, getPictureLater, getFacts, touch, link = GAME_LINK }) {
   let panel = null, img = null, url = '';
   const isOpen = () => !!panel && panel.classList.contains('on');
   const close = () => { panel.classList.remove('on'); const old = url; url = ''; img.removeAttribute('src'); setTimeout(() => URL.revokeObjectURL(old), 30e3); }; // (a download may still be reading it)
@@ -145,9 +145,18 @@ export function createPostcard({ getPicture, getFacts, touch, link = GAME_LINK }
     if (isOpen() || busy) return;
     let file, facts, card;
     const share = !!(touch() && navigator.canShare);
-    try { const pic = getPicture(); facts = getFacts(); card = compose(pic, facts, link); } catch (e) { console.warn('no postcard', e); return; } // (the picture first: the facts name what is in it)
     busy = true;
-    try { file = share ? fileOf(card) : await fileLater(card); } catch (e) { console.warn('no postcard', e); return; } finally { busy = false; }
+    try {
+      // (the picture first: the facts name what is in it. Where no share sheet opens, the picture comes a few frames
+      // later (getPictureLater), and from the frame of the click again if that fails)
+      try {
+        let pic;
+        if (share || !getPictureLater) { pic = getPicture(); facts = getFacts(); }
+        else { const later = getPictureLater(); facts = getFacts(); pic = await later.catch((e) => { console.warn('postcard: read back again', e); return getPicture(); }); }
+        card = compose(pic, facts, link);
+      } catch (e) { console.warn('no postcard', e); return; }
+      try { file = share ? fileOf(card) : await fileLater(card); } catch (e) { console.warn('no postcard', e); return; }
+    } finally { busy = false; }
     try {
       if (share && navigator.canShare({ files: [file] })) {
         const text = `Greetings from ${facts.place}! Come and play MicroDuckventure:`, all = { files: [file], text, url: link };
@@ -157,5 +166,5 @@ export function createPostcard({ getPicture, getFacts, touch, link = GAME_LINK }
     } catch {} // refused, blocked in a frame, or closed: the card is still there to save
     show(file, facts);
   }
-  return { take, isOpen };
+  return { take, isOpen, isBusy: () => busy }; // (busy: from the click until the card shows)
 }

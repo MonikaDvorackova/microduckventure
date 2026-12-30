@@ -355,9 +355,15 @@ async function boot() {
   const cardAt = new THREE.Vector3(); let cardBeasts = [];
   // the album: each creature well in the picture gets its small square photo on its row of the creatures' list
   let faunaIn = false;
-  function album(canvas) {
-    const list = creatures.inView(camera, canvas.width, canvas.height), news = [];
-    if (space.fauna && space.fauna.inView) for (const b of space.fauna.inView(camera, canvas.width, canvas.height) || []) list.push(b);
+  // the creatures in a picture of w x h (where they are in it now), then their photos cut from it
+  function inPicture(w, h) {
+    const list = creatures.inView(camera, w, h);
+    if (space.fauna && space.fauna.inView) for (const b of space.fauna.inView(camera, w, h) || []) list.push(b);
+    return list;
+  }
+  const kinds = (list) => list.map((b) => b.c).filter((c, i, a) => a.indexOf(c) === i);
+  function album(canvas, list = inPicture(canvas.width, canvas.height)) {
+    const news = [];
     for (const b of list) {
       const side = clamp(b.ph * 1.7, 96, Math.min(canvas.width, canvas.height)), t = document.createElement('canvas'); t.width = t.height = 160;
       const sx = clamp(b.px - side / 2, 0, canvas.width - side), sy = clamp(b.py - side / 2, 0, canvas.height - side);
@@ -365,7 +371,7 @@ async function boot() {
       if (creatures.photo(b.c.id, t.toDataURL('image/jpeg', 0.72))) news.push(b.c);
     }
     if (news.length) setTimeout(() => toastLater(news.length > 1 ? news.length + ' new photos in your album' : news[0].name + ': a photo for your album', 'Menu · Creatures · ' + creatures.photos + ' of ' + creatures.total + ' photographed', 2800), 600);
-    return list.map((b) => b.c).filter((c, i, a) => a.indexOf(c) === i);
+    return kinds(list);
   }
   const postcard = createPostcard({ touch: touchUI,
     // one more frame, sharp (the game may be running at fewer pixels) and without a flash; the next frame is the player's
@@ -379,6 +385,27 @@ async function boot() {
         cardBeasts = album(c);
       } finally { st.pix = pix; gl.resize(); gl.fx.flash = flashWas; gl.fx.veil = veilWas; }
       return { canvas: c, x: clamp(cardAt.x * 0.5 + 0.5, 0, 1), y: clamp(0.5 - cardAt.y * 0.5, 0, 1) };
+    },
+    // the same frame, read back a few frames later (gl.grab), where no share sheet waits on it: the read and the wait
+    // for the GPU stay out of the game's frames. 1600 pixels wide at most (the card's picture is 1116). The creatures
+    // are found now; their photos are cut once the picture is there.
+    getPictureLater() {
+      const st = gl.st, pix = st.pix, flashWas = gl.fx.flash, veilWas = gl.fx.veil;
+      cardAt.copy(P.pos).project(camera);
+      let got, list;
+      try {
+        st.pix = max(pix, 1.4e6); gl.resize(); gl.fx.flash = 0; gl.fx.veil = 0; gl.frame(scene, camera);
+        got = gl.grab(1600); list = inPicture(got.w, got.h); cardBeasts = kinds(list);
+      } finally { st.pix = pix; gl.resize(); gl.fx.flash = flashWas; gl.fx.veil = veilWas; }
+      const x = clamp(cardAt.x * 0.5 + 0.5, 0, 1), y = clamp(0.5 - cardAt.y * 0.5, 0, 1);
+      return got.ready.then((data) => {
+        const { w, h } = got, f = document.createElement('canvas'), c = document.createElement('canvas');
+        f.width = c.width = w; f.height = c.height = h;
+        f.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data.buffer), w, h), 0, 0);
+        const g = c.getContext('2d'); g.translate(0, h); g.scale(1, -1); g.drawImage(f, 0, 0); // (its rows came from the bottom up)
+        album(c, list);
+        return { canvas: c, x, y };
+      });
     },
     getFacts() {
       const x = P.pos.x, y = P.pos.y, z = P.pos.z, n = (v, one) => `${v.toLocaleString('en-US')} ${one}${v === 1 ? '' : 's'}`, near = (q, r) => hypot(deltaW(x - q.x), deltaW(z - q.z)) < r;
@@ -928,7 +955,7 @@ async function boot() {
     if (!menu) gl.place(worldId() + (!space.world && storm.pos.distanceTo(P.pos) < 700 ? ' storm' : '')); // (each place keeps its own quality rung: the storm's never dims the fair sky)
     if (gl.st.W !== lastW || gl.st.H !== lastH) { lastW = gl.st.W; lastH = gl.st.H; camera.aspect = lastW / lastH; camera.updateProjectionMatrix(); }
 
-    if ((menu && played || postcard.isOpen()) && !auto.on && !tDt && !goWait) { time -= dt; G.uTime.value = time; aState.speed = 0; aState.boost = 0; gl.frame(scene, camera); return; }
+    if ((menu && played || postcard.isOpen() || postcard.isBusy()) && !auto.on && !tDt && !goWait) { time -= dt; G.uTime.value = time; aState.speed = 0; aState.boost = 0; gl.frame(scene, camera); return; }
     if (DV.pilot && !menu && !inRoom) pilot(dt);
     P.vmax = space.clearance < 1e8 ? 0.5 * space.clearance : Infinity;   // gears: no faster than half the distance to the nearest ground per second
     if (!gearTold && P.mode === 'jet' && P.pos.y > 15000 && P.boostHeld) { gearTold = true; setTimeout(() => toast('Space!', touchUI() ? 'Let go of BOOST and press again: next gear' : 'Tap Shift again: next gear', 5200), 1200); }

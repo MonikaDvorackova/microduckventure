@@ -409,6 +409,31 @@ export function createGL(canvas, Q) {
     p.tV.value = veilRT.texture; corner(veilRT, p.uSV.value); p.uVeil.value.set(fx.veil, VEILGAIN, vr / veilRT.width, vr / veilRT.height);
     pass(mPost, null);
   }
+  // the picture just drawn, smaller, read back without stopping the game (the postcard): its last pass drawn again into a
+  // corner of the canvas at most maxW wide, read into a pixel buffer behind a fence and fetched once the GPU is done,
+  // then the whole canvas drawn again. Read at once, the whole canvas cost Firefox 50 to 90 ms on a fast Mac (22 ms a
+  // million pixels, even with the GPU idle), and every engine waited there for the frame to finish. Call it straight
+  // after frame(). Returns { w, h, ready }: ready resolves to the pixels, rows from the bottom up.
+  const grabVp = new THREE.Vector4();
+  function grab(maxW) {
+    const g = renderer.getContext(), s = min(1, maxW / canvas.width), w = max(2, round(canvas.width * s)), h = max(2, round(canvas.height * s));
+    renderer.getViewport(grabVp); renderer.setViewport(0, 0, w, h); pass(mPost, null);
+    const buf = g.createBuffer(); g.bindBuffer(g.PIXEL_PACK_BUFFER, buf); g.bufferData(g.PIXEL_PACK_BUFFER, w * h * 4, g.STREAM_READ);
+    g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, 0); g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
+    renderer.setViewport(grabVp); pass(mPost, null);
+    const sync = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0); g.flush();
+    const ready = new Promise((ok, no) => {
+      const t0 = performance.now(), end = () => { g.deleteSync(sync); g.deleteBuffer(buf); };
+      const poll = () => {
+        const r = g.isContextLost() ? g.WAIT_FAILED : g.clientWaitSync(sync, 0, 0);
+        if (r === g.TIMEOUT_EXPIRED && performance.now() - t0 < 3000) { setTimeout(poll, 4); return; }
+        if (r !== g.ALREADY_SIGNALED && r !== g.CONDITION_SATISFIED) { end(); no(new Error('no picture')); return; }
+        const data = new Uint8Array(w * h * 4); g.bindBuffer(g.PIXEL_PACK_BUFFER, buf); g.getBufferSubData(g.PIXEL_PACK_BUFFER, 0, data); g.bindBuffer(g.PIXEL_PACK_BUFFER, null); end(); ok(data);
+      };
+      setTimeout(poll, 4);
+    });
+    return { w, h, ready };
+  }
   // a plain pass-through frame for a scene that draws straight to the canvas (the petting room)
   function toScreen() { renderer.setRenderTarget(null); }
 
@@ -427,5 +452,5 @@ export function createGL(canvas, Q) {
       renderer.setRenderTarget(null); dropTargets([t]);
     }
   }
-  return { renderer, gl, st, fx, resize, adapt, place, quality, frame, warmSamples, toScreen, pass, mat, rt, v3 };
+  return { renderer, gl, st, fx, resize, adapt, place, quality, frame, grab, warmSamples, toScreen, pass, mat, rt, v3 };
 }
