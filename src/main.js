@@ -1100,8 +1100,7 @@ async function boot() {
     if (space.wampo.open) {
       if (away && space.world.id === 'wampo' && !save.wampo && save.allGems) { save.wampo = 1; store(save); }
       if (!save.lake && lakeD < 3100) { save.lake = 1; store(save); toastLater('The lake', 'A big dog sleeps in the middle', 5200); }
-      // (on the dog's head the duck is about 1 km from its middle: that counts as having reached it)
-      if (!save.dog && lakeD < 1500) { save.dog = 1; store(save); toastLater('The big dog', 'Fast asleep on a sandbank · you can walk on its back', 5200); }
+      if (!save.dog && lakeD < 900) { save.dog = 1; store(save); toastLater('The big dog', 'Fast asleep on a sandbank · you can walk on its back', 5200); }
     }
     // (from afar the way leads to a point 22 km over the lake, where the lake, the dog and the giant are all in view,
     // then down to the shore: straight at the shore it ran along the ground for 100 km, slowly)
@@ -1354,7 +1353,7 @@ async function boot() {
       // name and distance stay while the duck flies at it
       let faced = null; { let best = 0.96; for (const p of space.places) { faceV.copy(p.pos).sub(P.pos); const c = faceV.dot(P.fwd) / max(1, faceV.length()); if (c > best) { best = c; faced = p.id; } } }
       for (let pass = 0; pass < 2; pass++) for (const p of space.places) {
-        if ((p.id === gid || p.id === faced || (lakeCall && p.id === 'wampo')) !== (pass === 0)) continue;   // (the lake that calls goes first: the black hole's name hid it)
+        if ((p.id === gid || p.id === faced) !== (pass === 0)) continue;
         const e = placeEl(p), nw = !p.found; // nw: not visited yet
         const call = lakeCall && p.id === 'wampo';
         if ((!showPl && !call) || (p.id === 'wampo' && lakeNear && !save.dog) || (away && space.world.id === p.id) || (p.id === 'home' && qs.goal && qs.goal.id === 'home')) { hide(e); continue; }
