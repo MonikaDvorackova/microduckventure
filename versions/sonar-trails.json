@@ -1,0 +1,9 @@
+{
+  "name": "Sonar Trails",
+  "line": "Discover the quiet life of the sea with a gentle sonar pulse.",
+  "text": "Send an optional, soft ring through the water. Nearby fish, coral and reef formations glow for a moment without revealing the whole map; a quiet ping and a short cooldown keep exploring calm.",
+  "try": "Dive in from the sea floor, press P or tap the Sonar button while under water.",
+  "changes": ["Optional expanding sonar ring", "Brief nearby reef and creature glow", "Gentle ping and a four-second cooldown", "Keyboard and touch controls"],
+  "author": "MonikaDvorackova",
+  "base": "main"
+}
