@@ -1197,7 +1197,7 @@ async function boot() {
     if (onRailFx) P.veh.boost = clamp((P.railT || 0) / 4, 0, 1) * (0.45 + 0.55 * railFx);
     // a small station: the train has stopped at its platform (player.js), the game names it once
     if (P.station !== lastStation) { lastStation = P.station; if (lastStation && P.mode === 'drive') toast(lastStation.name, touchUI() ? 'A small station · thumb up to go on, or change vehicle to step off' : 'A small station · Up to go on, keys 1 to 5 to step off', 2600); }
-    const sf = onRailFx ? railFx * railFx : P.mode === 'drive' ? sstep(8, 45, P.speed) : sstep(0.25, 1, P.speed / P.top); // (at a wheel: the real speed, as in player.js)
+    const sf = (onRailFx ? railFx * railFx : P.mode === 'drive' ? sstep(8, 45, P.speed) : sstep(0.25, 1, P.speed / P.top)) * (1 - (P.calm || 0)); // (at a wheel: the real speed, as in player.js; none in a calm moment, the black hole's rim)
     gl.fx.exposure = expo; gl.fx.blur = (0.018 * sf + 0.034 * P.boost * sf) * (P.mode === 'walk' ? 0 : 1);
     const rushT = menu || P.mode === 'walk' ? 0 : sf * P.boost * (P.mode === 'drive' ? 0.45 : 0.55) + 0.3 * max(0, P.gear - 1) * sf + (onRailFx ? 0.75 * railFx * railFx : 0);
     // on the way to the black hole the sights beside it are the thing to see: the lines and the smear of top gear drew
@@ -1212,7 +1212,7 @@ async function boot() {
     gl.frame(scene, camera);
 
     // sound state
-    aState.medium = away ? 'space' : y < 0 ? 'water' : y > 2500 ? 'space' : 'air'; aState.speed = P.speed; aState.boost = P.boost; aState.depth = -y; aState.vy = P.vel.y; aState.mode = P.mode; aState.place = away ? space.world.id : '';
+    aState.medium = away ? 'space' : y < 0 ? 'water' : y > 2500 ? 'space' : 'air'; aState.speed = P.speed * (1 - (P.calm || 0)); aState.boost = P.boost * (1 - (P.calm || 0)); aState.depth = -y; aState.vy = P.vel.y; aState.mode = P.mode; aState.place = away ? space.world.id : ''; // (speed: no rush of it in a calm moment, the black hole's disc)
 
     // ---- HUD (DOM writes only when something changed)
     hudT += dt;
@@ -1259,7 +1259,7 @@ async function boot() {
         gm = `<span class="gm${performance.now() - gearPop < 600 ? ' pop' : ''}"><span class="gw">Gear <b>${num}</span><span class="gp">${pips}</span><span class="gh${gNow < gTop && P.speed > 1 ? ' go' : ''}">${next}</span></span>`;
       }
       if (tUI) { if (gm !== gearMWas) { gearMWas = gm; gearM.innerHTML = gm; } } else if (gearMWas) { gearMWas = ''; gearM.innerHTML = ''; }
-      spd.innerHTML = (tUI ? '' : gm) + (tUI ? '' : '<span class="kh"><kbd>Shift</kbd>boost</span>') + (P.speed > 2778 ? `<b>${(P.speed / 1000).toFixed(P.speed < 99500 ? 1 : 0)}</b> km/s` : `<b>${round(P.speed * 3.6)}</b> km/h`) + (touchUI() ? '' /* (on a phone the stick's gauge says the level) */ : '') /* (the gear: the meter above) */ + (rings.total ? ` &nbsp;<b>${rings.total}</b> ring${rings.total > 1 ? 's' : ''}` : '') + (featherN ? ` &nbsp;<b>${featherN}</b> feather${featherN > 1 ? 's' : ''}` : '');
+      spd.innerHTML = (tUI ? '' : gm) + (tUI ? '' : '<span class="kh"><kbd>Shift</kbd>boost</span>') + (P.calm > 0.5 ? '' : P.speed > 2778 ? `<b>${(P.speed / 1000).toFixed(P.speed < 99500 ? 1 : 0)}</b> km/s` : `<b>${round(P.speed * 3.6)}</b> km/h`) /* (no speed on the black hole's rim) */ + (touchUI() ? '' /* (on a phone the stick's gauge says the level) */ : '') /* (the gear: the meter above) */ + (rings.total ? ` &nbsp;<b>${rings.total}</b> ring${rings.total > 1 ? 's' : ''}` : '') + (featherN ? ` &nbsp;<b>${featherN}</b> feather${featherN > 1 ? 's' : ''}` : '');
       if (hudStats) fpsEl.textContent = `${(1000 / (perf.sum / max(perf.n, 1))).toFixed(0)} fps  worst ${perf.max.toFixed(0)} ms\n${gl.st.W}x${gl.st.H} ${Q.auto ? 'auto' : 'fixed'} r${gl.st.rung} aa${gl.st.aa} det ${gl.st.det.toFixed(2)}  ${renderer.info.render.calls} calls ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris\n${P.mode} ${P.pos.x.toFixed(0)},${P.pos.y.toFixed(0)},${P.pos.z.toFixed(0)}`;
       if (hudStats && perf.n > 600) { perf.n = 0; perf.sum = 0; perf.max = 0; }
     }

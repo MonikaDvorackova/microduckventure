@@ -449,7 +449,7 @@ export function createSpace(ctx) {
     const hot = sstep(-900, -4500, v.y) * sstep(90, 60, ak) * sstep(12, 22, ak);
     heat += (hot - heat) * Math.min(1, dt * 3);
     gearK += ((F.turned ? 0 : Math.max(0, (P.gear || 1) - 1)) - gearK) * Math.min(1, dt * 4);
-    dust.update(camU, U.uVel.value.length(), sstep(7, 12, ak) * (1 + 0.55 * gearK), heat, 0.03 * (1 + 0.6 * gearK));
+    dust.update(camU, U.uVel.value.length(), sstep(7, 12, ak) * (1 + 0.55 * gearK) * (1 - (P.calm || 0)), heat, 0.03 * (1 + 0.6 * gearK));   // (none on the black hole's rim, a calm moment: game/discsail.js)
     // the boat that sails among the stars (the game's P.sky) leaves a wake of star dust
     wake.update(dt, P, (P.sky ? 1 : 0) * sstep(7, 12, ak));
     glow.update(time, F, camU, camU.y, beacon, cover, api.labs.comets);
