@@ -99,9 +99,7 @@ export function layout() {
     // the ball: all of its water is above the ball's own ground. Its water is two ponds, a big one and a small one,
     // with land at the water's level round them (ponds.js)
     lat.volc = volcano(r, m, { h: 520, foot: 15000, bowl: 1e6, bottom: 4, lake: 340, sink: 0.35, round: true, deep: true });
-    // look.sky: the light of its own sky (rgb, strength); pond: its water (rgb; w = 1: white sand round it, and a bar
-    // of sand in its middle); far: not drawn from farther than this (m); locked: closed until the game opens it
-    worlds.push({ id: 'wampo', name: 'Lake Wampo', c, r, g: 0.3, lat, locked: true,
+    worlds.push({ id: 'wampo', name: 'Lake Wampo', c, r, g: 0.3, lat, locked: true, pace: 40,
       look: { tint: [0.42, 0.385, 0.365, 0.7], tint2: [0.52, 1.0, 0.58], snow: 0, air: [0.66, 0.82, 1, 0.34], bands: [0, 0, 0.04, 0], floor: [1, 1, 1],
         stoneTint: [0.93, 0.91, 0.88], rocks: [26, 0], meadow: [1, 1], sky: [0.80, 0.66, 0.50, 0.38], pond: [0.13, 0.55, 0.60, 1], far: 2.6e6 } }); }
   const hc = at(-6000, 11400, 7800), hh = hc.clone().multiplyScalar(-1).normalize();
