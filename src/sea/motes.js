@@ -1,0 +1,117 @@
+// ============================================================================
+// What glints in the water: tiny gold and green specks that twinkle along the kelp stems and, more sparsely, in the
+// open water, brightest where the sun reaches (the drifting marine snow is sea.js's; the bubbles are sealife.js's).
+// The glints are after Abyssal Garden (source/src/shaders.js vsGl / fsGl, sway and palette; source/src/world.js glint
+// placement along each kelp column), Copyright (c) 2026 Maksymilian Dendura, MIT licence. Changed for this game:
+// nothing is baked. Each frame the nearest kelp columns sea.js draws are copied into a tiny float texture; every
+// column carries a fixed set of glints hashed from its position (so a column keeps its own glints whatever its place in
+// the list), more on taller columns. A few more drift in a box that wraps around the camera. Lit by the sun's depth
+// and by the caustic beams they sit in. One draw call, additive, no depth writes. Only under water.
+// ============================================================================
+import * as THREE from 'three';
+import { GLSL_COMMON, worldMaterial } from '../core/shaderlib.js';
+import { min, max } from '../core/math.js';
+
+const V_GLINT = /* glsl */`
+${GLSL_COMMON}
+uniform vec3 uCR, uCU;
+uniform sampler2D uCols; // kelp columns: x, ground y, z, height (0 = none)
+uniform vec4 uGl;        // free glints, glints per column, box side (m), gain
+uniform float uReach;    // how far the kelp glints show (m)
+out vec2 vUv; flat out vec3 vCol;
+float hu(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return float(x) * (1. / 4294967296.); }
+vec2 sway(vec2 p, float h, float t) {
+  float ph = dot(p, vec2(.031, .017));
+  float a = .024 * pow(max(h, 0.), 1.25);
+  return a * (vec2(sin(t * .5 + ph + h * .09), cos(t * .37 + ph * 1.3 + h * .07)) + .35 * vec2(sin(t * 1.3 + ph * 3. + h * .3), cos(t * 1.1 + ph * 2. + h * .23)));
+}
+vec3 pal(float h) { return h < .3 ? vec3(1., .62, .08) : h < .6 ? vec3(.12, 1., .22) : h < .8 ? vec3(.2, .85, 1.) : vec3(1., .3, .8); }
+void main() {
+  vec2 q = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2. - 1.; float t = uTime;
+  int id = gl_InstanceID, NF = int(uGl.x);
+  vec3 p; float sz, s, ph, fade;
+  if (id < NF) {
+    // a free glint: drifting slowly with the current, in a box around the camera
+    uint u = uint(id) * 4u + 7u; float B = uGl.z;
+    vec3 r = vec3(hu(u), hu(u + 1u), hu(u + 2u)); s = hu(u + 3u);
+    p = r * B + vec3(t * .05, t * .012, t * .035) + .3 * vec3(sin(t * .31 + s * 70.), sin(t * .23 + r.x * 50.), cos(t * .27 + r.z * 60.));
+    p = uCam + (fract((p - uCam) / B + .5) - .5) * B;
+    sz = .012 + .025 * hu(u + 9u); ph = hu(u + 5u) * .6; fade = ss(B * .5, B * .36, distance(p, uCam));
+  } else {
+    // a glint on a kelp column: its height, angle and distance from the stem come from the column's place
+    int k = id - NF, PER = int(uGl.y), c = k / PER; k -= c * PER;
+    vec4 cd = texelFetch(uCols, ivec2(c, 0), 0);
+    uvec2 ci = uvec2(ivec2(floor(cd.xz * 2.)));
+    uint u = (ci.x * 7919u + ci.y * 104729u) * 2654435761u + uint(k) * 40503u;
+    if (cd.w <= 0. || float(k) >= float(PER) * cd.w / 40.) { gl_Position = vec4(2., 2., 2., 1.); return; }
+    float h = hu(u) * cd.w, a = hu(u + 1u) * TAU, rr = mix(.15, .8, hu(u + 2u)) * (1. - .5 * h / cd.w);
+    s = hu(u + 3u);
+    p = cd.xyz + vec3(cos(a) * rr, h, sin(a) * rr);
+    p.xz += sway(cd.xz, h, t);
+    p += .1 * vec3(sin(t * .7 + s * 50.), sin(t * .9 + s * 70.), cos(t * .8 + s * 90.));
+    sz = mix(.018, .05, hu(u + 4u)); ph = hu(u + 5u) * (hu(u + 6u) < .2 ? 1. : .6); fade = ss(uReach, uReach * .7, distance(p, uCam));
+  }
+  float d = distance(p, uCam);
+  if (p.y > -.4 || d < .3 || fade <= 0.) { gl_Position = vec4(2., 2., 2., 1.); return; }
+  // never smaller than a few pixels: a far speck grows and dims instead of flickering
+  float px = d * 2. * length(uCU) * uRes.w, wd = min(max(sz, px * 2.2), px * 4.), e = sz / wd;
+  vec3 w = p + (normalize(uCR) * q.x + normalize(uCU) * q.y) * wd;
+  gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); vUv = q;
+  float tw = pow(.5 + .5 * sin(t * (.35 + .9 * hs(s * 3.1)) + s * 100.), 4.);
+  float beam = textureLod(uWaterTex, cuv(p) / 4.1, 0.).r;
+  float lit = .45 + 1.8 * sunE(p.y).g * (.45 + 1.1 * ss(.75, 1., beam));
+  vCol = pal(ph) * (.12 + tw * 1.7) * lit * e * e * exp(-SIG.g * d) * ss(.4, 1.5, d) * fade * ss(-.4, -2., p.y) * uGl.w;
+}`;
+const F_GLINT = /* glsl */`
+precision highp float;
+layout(location = 0) out highp vec4 fragColor;
+in vec2 vUv; flat in vec3 vCol;
+void main() { float r = dot(vUv, vUv); fragColor = vec4(min(vCol * exp(-r * 7.) * (1. - smoothstep(.7, 1., r)), vec3(10.)), 0.); }`;
+
+export function createMotes({ Q, scene, camU, G, sea }) {
+  const group = new THREE.Group(); group.visible = false; scene.add(group);
+  const tier = Q.tier | 0;
+  const NF = tier > 1 ? 160 : tier ? 450 : 800;       // free glints in the open water
+  const M = tier > 1 ? 28 : tier ? 48 : 72;           // kelp columns that carry glints (the nearest ones)
+  const PER = tier > 1 ? 24 : tier ? 56 : 96;         // glints on a 40 m column (fewer on shorter ones)
+  const REACH = tier > 1 ? 34 : 50, BOX = 40;
+  const cols = new Float32Array(M * 4);
+  const tex = new THREE.DataTexture(cols, M, 1, THREE.RGBAFormat, THREE.FloatType); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.needsUpdate = true;
+  const geo = new THREE.InstancedBufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3)); geo.setIndex([0, 1, 2, 1, 3, 2]);
+  geo.instanceCount = NF; geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
+  const uGl = { value: new THREE.Vector4(NF, PER, BOX, 32) }, uReach = { value: REACH };
+  const mesh = new THREE.Mesh(geo, worldMaterial({ vert: V_GLINT, frag: F_GLINT, uniforms: { ...camU, uGl, uReach, uCols: { value: tex } }, transparent: true, depthWrite: false,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation }));
+  mesh.frustumCulled = false; mesh.renderOrder = 21; group.add(mesh);
+
+  // the kelp columns sea.js has just put in its draw lists (those in view), nearest first
+  let kelpAttrs = null, nCols = 0;
+  const cand = [], dist = new Float32Array(4096);
+  function gatherColumns(cp, reach) {
+    if (!kelpAttrs) { kelpAttrs = []; if (sea) sea.group.traverse((o) => { const g = o.geometry; if (g && g.attributes && g.attributes.iCol) kelpAttrs.push(g); }); }
+    let n = 0; cand.length = 0;
+    for (const g of kelpAttrs) {
+      const a = g.attributes.iCol.array, cnt = g.instanceCount;
+      for (let i = 0; i < cnt && n < 4096; i++) {
+        const dx = a[i * 4] - cp.x, dz = a[i * 4 + 2] - cp.z, d2 = dx * dx + dz * dz;
+        if (d2 < reach * reach && a[i * 4 + 3] > 0) { dist[n] = d2; cand.push(a, i * 4); n++; }
+      }
+    }
+    const idx = Array.from({ length: n }, (_, i) => i); if (n > M) idx.sort((x, y) => dist[x] - dist[y]);
+    nCols = min(n, M);
+    for (let j = 0; j < nCols; j++) { const a = cand[idx[j] * 2], o = cand[idx[j] * 2 + 1]; cols[j * 4] = a[o]; cols[j * 4 + 1] = a[o + 1]; cols[j * 4 + 2] = a[o + 2]; cols[j * 4 + 3] = a[o + 3]; }
+    tex.needsUpdate = true;
+  }
+
+  function update(dt, camera, P, env) {
+    group.visible = !!(env && env.under) && camera.position.y < -0.3;
+    if (!group.visible) return;
+    // the Auto quality's draw distance shrinks the reach and the free box (the free count goes with the box's volume)
+    const det = min(max(G.uDet.value, 0.5), 1), nf = Math.round(NF * det * det * det);
+    uGl.value.x = nf; uGl.value.z = BOX * det; uReach.value = REACH * det;
+    gatherColumns(camera.position, uReach.value + 2);
+    geo.instanceCount = nf + nCols * PER;
+  }
+  return { group, update, uGl, stats: () => ({ glints: group.visible ? geo.instanceCount : 0, cols: nCols, calls: group.visible ? 1 : 0 }) };
+}

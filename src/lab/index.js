@@ -28,8 +28,6 @@ import { setGround } from '../world/terrain.js';
 import { createStorm } from '../game/storm.js';
 import * as THREE from 'three';
 import { atan2, hypot, max, PI } from '../core/math.js';
-import { GIANTS, setGiants } from '../game/giants.js';
-
 
 export function createLab(ctx) {
   const { scene, P, player, quest, audio, toast, buzz, flash, terrain, start, touchUI, $ } = ctx;
@@ -246,10 +244,6 @@ export function createLab(ctx) {
     downTap = false;
     const r = rideOf(sv); shownWas = P.veh ? -1 : sv.sky && r >= 3 ? 2 : r;
     if (!merged() || r < 3) { zoneWas = null; return; }
-    // wings in the air, the jetpack beyond it: low over the Earth (under 600 m) Shift is the wings' own boost, and the
-    // rockets light only when climbing steeply, so a gem or the sea just ahead is not overshot at 900 km/h; already a
-    // jetpack (coming down from space, diving for the sea) it stays one. (Runs just before the player's own step.)
-    if (sv.got.jet) { const earth = !(ctx.space && ctx.space.world), h = P.pos.y - Math.max(terrain(P.pos.x, P.pos.z), 0); P.can.jet = !earth || P.mode === 'jet' || h > 600 || P.pitch > 0.45; }
     if (!P.labForm) { // (the released way: one name, Rocket wings, and its card for the game's Wings and Jetpack cards)
       const nm0 = $('rideName'); if (nm0 && nm0.textContent !== 'Rocket wings') nm0.textContent = 'Rocket wings';
       const t = $('toast'), w = t && t.classList.contains('on') && t.firstChild && t.firstChild.nodeType === 3 ? t.firstChild.textContent : '';
@@ -279,7 +273,6 @@ export function createLab(ctx) {
   const setHoleEnd = (on) => { if (ctx.space) (ctx.space.labs || (ctx.space.labs = {})).holeEnd = !!on; try { localStorage.setItem('dvLabHoleEnd', on ? '1' : '0'); } catch {} };
   const holeEnd = () => !!(ctx.space && ctx.space.labs && ctx.space.labs.holeEnd);
   { let v = null; try { v = localStorage.getItem('dvLabHoleEnd'); } catch {} if (v === '1') setHoleEnd(true); }
-  const COMETS_IN = false; // (true once space's comets code is in main)
   const setComets = (on) => { if (ctx.space) (ctx.space.labs || (ctx.space.labs = {})).comets = !!on; try { localStorage.setItem('dvLabComets', on ? '1' : '0'); } catch {} };
   const comets = () => !!(ctx.space && ctx.space.labs && ctx.space.labs.comets);
   { let v = null; try { v = localStorage.getItem('dvLabComets'); } catch {} if (v === '1') setComets(true); }
@@ -353,16 +346,6 @@ export function createLab(ctx) {
       }, 300); } },
     { id: 'holelap', group: 'More experiments', name: 'Last lap round the black hole', note: 'in the boat on the disc of fire, near its rim', go() {
       stage('space'); setTimeout(() => holeLap.place(), 300); } },
-    // the new gems (giants.js): a new small world where everything is too big, and the Amount gem that makes you a
-    // giant there, in place of the star; and the Light gem in a deep hole on the Cheese Moon (light.js). Laid out at
-    // load: the switch reloads the page
-    { id: 'giants', group: 'Switches', toggle: true, get name() { return 'New gems: the giants\' world and the Light gem (new, not tested yet): ' + (GIANTS ? 'on' : 'off'); },
-      note: 'On: Bramble, a little world where everything is too big for the duck, and the Amount gem that waits there and makes you a giant, in place of the star; and the Light gem, at the bottom of a deep hole on the Cheese Moon, that unlocks a lantern and a candle colour (10 gems). The page reloads.',
-      go() { setGiants(!GIANTS); } },
-    { id: 'bramble', group: 'More experiments', name: 'Go to the giants\' world', note: 'Bramble, from 300 m up: everything there is too big (turns the giants\' world on)', go() {
-      if (!GIANTS) { setGiants(true, 'bramble'); return; } ctx.goto && ctx.goto('bramble'); } },
-    { id: 'amountgem', group: 'More experiments', name: 'Next to the Amount gem', note: 'In its clearing on Bramble: take it and become a giant; then G (or the size button) (turns the giants\' world on)', go() {
-      if (!GIANTS) { setGiants(true, 'amountgem'); return; } ctx.goto && ctx.goto('star'); } },
     { id: 'onefly', group: 'Switches', toggle: true, get name() { return 'One flying vehicle: ' + (P.oneFly ? 'on' : 'off'); },
       note: 'On (the game\'s way): once the jetpack is found, one flying vehicle: wings in a planet\'s air, the jetpack when it rockets or leaves the air (keys 4 and 5 both take it). Off: wings and jetpack apart.',
       go() { setOneFly(!P.oneFly); } },
@@ -382,9 +365,9 @@ export function createLab(ctx) {
     { id: 'holeend', group: 'New, not tested yet', toggle: true, get name() { return 'Black hole: a longer end, and 42: ' + (holeEnd() ? 'on' : 'off'); },
       note: 'Within 3 of its radii nothing gets out: a slow spiral, the camera turns to the hole, a 42 before the tunnel. Off by default until tested.',
       go() { setHoleEnd(!holeEnd()); } },
-    ...(COMETS_IN ? [{ id: 'comets', group: 'New, not tested yet', toggle: true, get name() { return 'Comets: the view looks ahead, and a comet to the Black Hole: ' + (comets() ? 'on' : 'off'); },
+    { id: 'comets', group: 'New, not tested yet', toggle: true, get name() { return 'Comets: the view looks ahead, and a comet to the Black Hole: ' + (comets() ? 'on' : 'off'); },
       note: 'Riding a comet, the view looks where it goes, and one comet heads for the Black Hole. Off by default until tested.',
-      go() { setComets(!comets()); } }] : []),
+      go() { setComets(!comets()); } },
     { id: 'flipinv', group: 'Switches', toggle: true, get name() { return 'Stunt flips follow reversed up and down: ' + (P.labFlipInv ? 'on' : 'off'); },
       note: 'With up and down reversed in the options, a vehicle\'s flip in the air turns the other way, as the arrows do in flight.',
       go() { setFlipInv(!P.labFlipInv); } },

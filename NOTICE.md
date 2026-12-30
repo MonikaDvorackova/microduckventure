@@ -4,7 +4,7 @@ MicroDuckventure includes or is based on the following works.
 
 ## Abyssal Garden, by Noniv (https://github.com/Noniv/abyssal-garden)
 
-The sea (water optics, kelp, caustics, light shafts, soundscape, frame pacing) is based on its code.
+The underwater world (water optics, kelp, sea life, bubbles and ground plants) is adapted from Abyssal Garden by Maksymilian Dendura (Noniv), https://github.com/Noniv/abyssal-garden, under the MIT licence:
 
 ```
 MIT License
