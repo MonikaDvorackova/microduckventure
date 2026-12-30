@@ -5,7 +5,10 @@ const KEY = 'duckventure.share', OUT = 'duckventure.outbox', OUT_MAX = 200, PER_
 
 export function shareOn() { try { return localStorage.getItem(KEY) !== 'off'; } catch (e) { return true; } }
 export function setShare(on) { try { localStorage.setItem(KEY, on ? 'on' : 'off'); if (!on) localStorage.removeItem(OUT); } catch (e) { /* private mode */ } }
-const readOut = () => { try { const a = JSON.parse(localStorage.getItem(OUT) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+// (only the two records this file writes, to the two paths it knows: anything else found in the storage is dropped,
+// so nothing read back from it can make the page post elsewhere)
+const okRec = (r) => !!r && (r.p === '/hb' || r.p === '/end') && typeof r.b === 'string' && r.b.length <= 4096;
+const readOut = () => { try { const a = JSON.parse(localStorage.getItem(OUT) || '[]'); return Array.isArray(a) ? a.filter(okRec).map((r) => ({ p: r.p, b: r.b, n: Number.isFinite(r.n) ? r.n : 0, at: Number.isFinite(r.at) ? r.at : 0 })) : []; } catch (e) { return []; } };
 const writeOut = (a) => { try { localStorage.setItem(OUT, JSON.stringify(a.slice(-OUT_MAX))); } catch (e) { /* full or forbidden storage: the record is only sent now */ } };
 const rid = () => { try { return crypto.randomUUID(); } catch (e) { return (Math.random().toString(36).slice(2) + Date.now().toString(36)).slice(0, 40); } };
 
