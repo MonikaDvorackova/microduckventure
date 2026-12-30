@@ -114,9 +114,10 @@ async function boot() {
     // the boost gears below space (player.js, GEARS): a shift up is named for a moment on the gear line; the very first
     // boost tells how to shift, once
     onShift(g, up) {
-      const again = touchUI() ? 'BOOST again: <b>faster</b>' : 'Shift again: <b>faster</b>';
-      if (up) { audio.chirp(); buzz([8, 20, 8]); shiftTip.t = `Boost gear <b>${g}</b> of 3 · ` + (g < 3 ? again : '<b>full speed</b>'); shiftTip.until = performance.now() + 1500; if (!save.toldGear) { save.toldGear = 1; store(save); } }
-      else if (!save.toldGear) { save.toldGear = 1; store(save); shiftTip.t = 'Boost gear <b>1</b> of 3 · ' + again; shiftTip.until = performance.now() + 4500; }
+      // (on a phone the stick's levels are counted 1 to 4, the cruise being the first, as its small gauge shows them)
+      const t = touchUI(), again = t ? 'press the stick again: <b>faster</b>' : 'Shift again: <b>faster</b>', name = (k) => (t ? `Speed <b>${k + 1}</b> of 4 · ` : `Boost gear <b>${k}</b> of 3 · `);
+      if (up) { audio.chirp(); buzz([8, 20, 8]); shiftTip.t = name(g) + (g < 3 ? again : '<b>full speed</b>'); shiftTip.until = performance.now() + 1500; if (!save.toldGear) { save.toldGear = 1; store(save); } }
+      else if (!save.toldGear) { save.toldGear = 1; store(save); shiftTip.t = name(1) + again; shiftTip.until = performance.now() + 4500; }
     },
     onSplash(s, up) { life.burst(player.P.pos.x, -0.6, player.P.pos.z, 26, 1.6, 0.16); audio.splash(s); flash.v = max(flash.v, 0.2 + 0.35 * s); if (up && player.P.can.fly) audio.quack(1.1, 1); },
     onStep(s, landing) { audio.step(s); if (landing && player.P.size > 1.5) stomp(player.P.pos.x, player.P.pos.z, player.P.pow.stomp ? 36 : 14); }, // (the Mass gem: a wider stomp)
@@ -152,7 +153,7 @@ async function boot() {
   }
   const goalAim = { s: 0 }, topAim = { s: 0 }, topV = new THREE.Vector3();
   const placeEls = new Map(), NEST_PL = { id: '_kids' };
-  const HUD_IDS = ['toast', 'verHud', 'goal', 'gems', 'snd', 'menuBtn', 'shot', 'nest', 'sizeBtn', 'ride', 'look', 'jump', 'boost', 'gearTip', 'spd', 'stick'];
+  const HUD_IDS = ['toast', 'verHud', 'goal', 'gems', 'snd', 'menuBtn', 'shot', 'nest', 'sizeBtn', 'ride', 'look', 'jump', 'stickRest', 'gearTip', 'spd', 'stick'];
   const hudBox = { t: -1, r: [] }, RING_HUD = ['ride', 'gems', 'goal', 'nest', 'sizeBtn', 'gearTip']; let hudSent = -1;
   const hudRects = () => {
     if (Math.abs(time - hudBox.t) < 0.5) return hudBox.r;
@@ -266,7 +267,7 @@ async function boot() {
       if (n >= GEMS.length && !save.allGems) setTimeout(allGems, 7000);
     },
     seen(d) { if (time > 25) gemSeen = { name: d.name, until: time + 6 }; },
-    refused(d, need) { toast(`The ${d.name} gem`, need === 'slow' ? (touchUI() ? 'Faster! Boost in gear 3 (BOOST, then tap it twice more) from far, and take the ramp flat out' : 'Faster! Boost in gear 3 (Shift, then tap it twice more) from far, and take the ramp flat out') : need === 'boat' ? 'Only a boat is free enough: take the ramp flat out' : 'Not this way', 2800); },
+    refused(d, need) { toast(`The ${d.name} gem`, need === 'slow' ? (touchUI() ? 'Faster! Full speed (press the stick again 3 times) from far, and take the ramp flat out' : 'Faster! Boost in gear 3 (Shift, then tap it twice more) from far, and take the ramp flat out') : need === 'boat' ? 'Only a boat is free enough: take the ramp flat out' : 'Not this way', 2800); },
   } });
   gems.load(save.gems); gemPow(); showGems();
   space.driven = new Set(save.drove || []); // (the vehicles already driven: no column of light on them)
@@ -609,7 +610,7 @@ async function boot() {
     if (saidCar !== nearCar) { saidCar = nearCar; toast(nearCar.name || 'A vehicle', touchUI() ? 'JUMP to drive it' : 'Space to drive it', 2600); }
     if (I.jump) {
       I.jump = 0; const c = nearCar; player.drive(c); showRide(); audio.pickup(-2); buzz([15, 40, 15]);
-      toast(c.name || 'Vehicle', c.rail ? (touchUI() ? 'Thumb goes · hold BOOST: faster and faster · STOP stops' : 'Up goes · hold Shift: faster and faster · Space stops · keys 1 to 5 step out') : (touchUI() ? 'Thumb steers · BOOST drives fast · HOP hops · the arrows top left step out' : 'Arrows steer · Shift drives fast · Space hops · keys 1 to 5 step out'), 5200);
+      toast(c.name || 'Vehicle', c.rail ? (touchUI() ? 'Thumb goes · press it again: faster and faster · STOP stops' : 'Up goes · hold Shift: faster and faster · Space stops · keys 1 to 5 step out') : (touchUI() ? 'Thumb steers · press it again to drive fast · HOP hops · the arrows top left step out' : 'Arrows steer · Shift drives fast · Space hops · keys 1 to 5 step out'), 5200);
       if (!c.rail && save.car !== c.id) { save.car = c.id; store(save); }
       if (!(save.drove || []).includes(c.id)) { save.drove = [...(save.drove || []), c.id]; store(save); space.driven = new Set(save.drove); setTimeout(() => { toast('A feather', 'First drive: ' + (c.name || c.id), 2400); feathers(true); }, 5400); }
     }
@@ -687,15 +688,12 @@ async function boot() {
     lookBtn.classList.toggle('on', eyeOff());
   }
   // ---- (looking around end)
-  // the small button above BOOST is the second action (Space on a keyboard): JUMP on the ground, STOP in water and air
+  // the one button for the right thumb is the second action (Space on a keyboard): JUMP on the ground, STOP in water and air
   const jumpBtn = $('jump'); let jumpShown = null;
   const jDown = (e) => { e.preventDefault(); input.setSecondButton(1); jumpBtn.classList.add('on'); try { jumpBtn.setPointerCapture(e.pointerId); } catch {} };
   const jUp = () => { input.setSecondButton(0); jumpBtn.classList.remove('on'); };
   jumpBtn.addEventListener('pointerdown', jDown); jumpBtn.addEventListener('pointerup', jUp); jumpBtn.addEventListener('pointercancel', jUp); jumpBtn.addEventListener('lostpointercapture', jUp);
-  const boostBtn = $('boost');
-  const bDown = (e) => { e.preventDefault(); input.setBoostButton(1); boostBtn.classList.add('on'); try { boostBtn.setPointerCapture(e.pointerId); } catch {} };
-  const bUp = () => { input.setBoostButton(0); boostBtn.classList.remove('on'); };
-  boostBtn.addEventListener('pointerdown', bDown); boostBtn.addEventListener('pointerup', bUp); boostBtn.addEventListener('pointercancel', bUp); boostBtn.addEventListener('lostpointercapture', bUp);
+  // (no BOOST button: on a phone the stick itself is pressed again to go faster, input.js; the right thumb keeps JUMP)
   if (matchMedia('(pointer:coarse)').matches || params.has('touch')) body.classList.add('t');
   addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') body.classList.add('t'); }, true);
   const toggleSound = () => { soundOn = !soundOn; if (soundOn) audio.start(); audio.setMuted(!soundOn); $('sndOn').style.display = soundOn ? '' : 'none'; };
@@ -725,7 +723,7 @@ async function boot() {
   $('go').onclick = () => {
     if (soundOn) audio.start(); ui(false); $('go').textContent = 'Resume'; if (!save.seen) { save.seen = 1; store(save); }
     // until the first step: say how to move (one line, then it never comes back)
-    if (!firstMove && !save.got.palms && !DV.pilot) toast(touchUI() ? 'Hold a thumb down to walk' : `Arrows or ${wasd()} to walk`, touchUI() ? 'Slide it left or right to turn · follow the arrow' : 'Left and right turn · Shift runs · Space jumps', 9000);
+    if (!firstMove && !save.got.palms && !DV.pilot) toast(touchUI() ? 'Thumb in the circle, bottom left, to walk' : `Arrows or ${wasd()} to walk`, touchUI() ? 'Slide it left or right to turn · follow the arrow' : 'Left and right turn · Shift runs · Space jumps', 9000);
   };
   $('menuBtn').onclick = () => ui(true);
   // up and down reversed, for hands used to a plane's stick (push forward to dive): in the options, or I
@@ -739,7 +737,7 @@ async function boot() {
   // Shift is the boost: a Shift + click must stay a click on the game, never the browser's "open in a new window"
   // or "extend the selection"
   for (const n of ['click', 'auxclick', 'mousedown', 'selectstart', 'dragstart']) addEventListener(n, (e) => { if (!menu && !inRoom && (e.shiftKey || n === 'selectstart' || n === 'dragstart' || e.button === 1)) e.preventDefault(); }, true);
-  function setHow() { $('how').textContent = body.classList.contains('t') ? 'One thumb anywhere moves the duck: slide left and right to turn, up and down to climb and dive. Hold BOOST to go fast; let go and tap it again for a faster gear (3 in all). The small button jumps on the ground and stops the duck in water and air; held close over the land, it lands a flier. The arrows beside the vehicle name change vehicle. Once you have the star, the Giant button above JUMP makes you giant or tiny.' : `Arrows or ${wasd()} steer and move,` + ' the same everywhere: left and right turn, up and down climb and dive. Hold Shift to go fast; let go and press it again for a faster gear (3 in all). Space jumps on the ground and stops the duck in water and air; held close over the land, it lands a flier. The keys 1 to 5 change vehicle; G makes you giant or tiny once you have the star. Mouse: drag to steer, right button to go fast.'; }
+  function setHow() { $('how').textContent = body.classList.contains('t') ? 'The left thumb moves the duck: put it in the circle at the bottom left and slide it, left and right to turn, up and down to climb and dive. Lift it and press again at once to go faster, up to 3 times (the small gauge over the stick says 2, 3 and 4 of 4); a brake, or the thumb off for a moment, brings back the cruise. The button on the right jumps on the ground and stops the duck in water and air; held close over the land, it lands a flier. The arrows beside the vehicle name change vehicle. Once you have the star, the Giant button above JUMP makes you giant or tiny.' : `Arrows or ${wasd()} steer and move,` + ' the same everywhere: left and right turn, up and down climb and dive. Hold Shift to go fast; let go and press it again for a faster gear (3 in all). Space jumps on the ground and stops the duck in water and air; held close over the land, it lands a flier. The keys 1 to 5 change vehicle; G makes you giant or tiny once you have the star. Mouse: drag to steer, right button to go fast.'; }
   setHow();
   // the "load" mark is cleared here and not only on pagehide: in a frame without storage, what is written while the page
   // is being left is lost, and the next load took the reload for a crash and lowered the quality
@@ -896,6 +894,7 @@ async function boot() {
   const perf = { n: 0, sum: 0, max: 0, list: new Float32Array(4096) };
   let last = 0, time = 0, hudT = 0, expo = 0.62, stepPhase = 0, igpuTold = false, hzN = 0; const hzGaps = new Float32Array(90);
   const arrow = $('arrow'), arrowD = $('arrowD'), goal = $('goal'), spd = $('spd'), stick = $('stick'), fpsEl = $('fps');
+  const stickDot = stick.querySelector('.dot'), stickLv = stick.querySelector('.lv'), stickRest = $('stickRest'), lvShown = { n: 0, k: -1, rest: null };
   let goalText = '', gearText = '', rush = 0; const gearTip = $('gearTip');
 
   let paused = false, veilT = 1;
@@ -958,7 +957,7 @@ async function boot() {
     if ((menu && played || postcard.isOpen() || postcard.isBusy()) && !auto.on && !tDt && !goWait) { time -= dt; G.uTime.value = time; aState.speed = 0; aState.boost = 0; gl.frame(scene, camera); return; }
     if (DV.pilot && !menu && !inRoom) pilot(dt);
     P.vmax = space.clearance < 1e8 ? 0.5 * space.clearance : Infinity;   // gears: no faster than half the distance to the nearest ground per second
-    if (!gearTold && P.mode === 'jet' && P.pos.y > 15000 && P.boostHeld) { gearTold = true; setTimeout(() => toast('Space!', touchUI() ? 'Let go of BOOST and press again: next gear' : 'Tap Shift again: next gear', 5200), 1200); }
+    if (!gearTold && P.mode === 'jet' && P.pos.y > 15000 && P.boostHeld) { gearTold = true; setTimeout(() => toast('Space!', touchUI() ? 'Press the stick again: next gear' : 'Tap Shift again: next gear', 5200), 1200); }
     const I = auto.on ? auto : menu ? IDLE : input.update(dt);
     if (I === input.state) { I.inv = save.invY ? 1 : 0; I.flip = I.inv && (P.mode === 'swim' || P.mode === 'fly' || P.mode === 'jet') ? 1 : 0; if (I.flip) I.y = -I.y; eyeStep(dt, I); }
     blockT = P.mode === 'walk' && I.go && P.grounded && P.speed < 0.7 * P.size ** 0.36 && !menu && !inRoom ? blockT + dt : 0;
@@ -1005,6 +1004,7 @@ async function boot() {
     }
     if (!menu) labRides.frame(I); // FROM LAB
     player.update(dt, I);
+    if (P.brk && I === input.state) input.dropGear();
     if (!away && (Math.abs(P.pos.x) >= HALFW || Math.abs(P.pos.z) >= HALFW) && (space.shift || P.pos.y < 9000)) {
       const dx = wrapW(P.pos.x) - P.pos.x, dz = wrapW(P.pos.z) - P.pos.z;
       player.shift(dx, dz); if (space.shift) { space.shift(dx, dz); rings.shift(dx, dz); } wraps++;
@@ -1016,7 +1016,7 @@ async function boot() {
     const sail = P.mode === 'boat' || P.sky;
     // the first landing on foot with wings: how to take off again (a run no longer does it, so a newcomer is told once)
     if (P.mode === 'walk' && (modeWas === 'fly' || modeWas === 'jet') && P.can.fly && !save.toldTakeOff && !menu && !DV.pilot) {
-      save.toldTakeOff = 1; store(save); toast('On foot', (touchUI() ? 'JUMP' : 'Space') + (P.size > 1.5 ? ' twice' : '') + ' takes off again · ' + (touchUI() ? 'BOOST' : 'Shift') + ' runs', 3600);
+      save.toldTakeOff = 1; store(save); toast('On foot', (touchUI() ? 'JUMP' : 'Space') + (P.size > 1.5 ? ' twice' : '') + ' takes off again · ' + (touchUI() ? 'press the stick again to run' : 'Shift runs'), 3600);
     }
     if (P.mode !== modeWas || sail !== sailWas) { // the boat is the duck's while it rides; left on the water, it stays moored where it was
       if (sail && !sailWas) boat.ride(true); else if (!sail && sailWas) { boat.ride(false); if (modeWas === 'boat') boat.moor(P.pos.x, P.pos.z); else boat.moor(null); }
@@ -1107,11 +1107,11 @@ async function boot() {
         igpuTold = true; if (!sget('duckventure.igpu')) { sset('duckventure.igpu', 1); toastLater('Running on the built-in graphics', 'Has this computer a gaming graphics card? Windows Settings, Display, Graphics: set this browser to High performance', 9000); }
       }
       const g = qs.goal;
-      const tip = g && g.far && P.mode === 'walk' && P.can.fly && !away ? (touchUI() ? (P.size > 1.5 ? ' · JUMP twice to take off' : ' · JUMP to take off') + ', then hold BOOST and climb' : (P.size > 1.5 ? ' · Space twice to take off' : ' · Space to take off') + ', then hold Shift and climb')
-        : g && g.far && P.mode !== 'jet' && P.mode !== 'drive' && P.mode !== 'walk' && P.pos.y < 12000 && !away ? (touchUI() ? ' · hold BOOST and climb' : ' · hold Shift and climb')
+      const tip = g && g.far && P.mode === 'walk' && P.can.fly && !away ? (touchUI() ? (P.size > 1.5 ? ' · JUMP twice to take off' : ' · JUMP to take off') + ', then press the stick again and climb' : (P.size > 1.5 ? ' · Space twice to take off' : ' · Space to take off') + ', then hold Shift and climb')
+        : g && g.far && P.mode !== 'jet' && P.mode !== 'drive' && P.mode !== 'walk' && P.pos.y < 12000 && !away ? (touchUI() ? ' · press the stick again and climb' : ' · hold Shift and climb')
         : g && g.id === 'home' && (P.mode === 'fly' || P.mode === 'jet') && qs.dist < 4000 ? (touchUI() ? ' · STOP close to the ground to land' : ' · Space close to the ground to land')
         : g && g.id === 'home' && P.size < 1.5 ? (touchUI() ? ' · as a giant: the size button' : ' · as a giant: key G')
-        : g && g.id === 'home' && P.mode === 'walk' && qs.dist > 400 ? (touchUI() ? ' · hold BOOST to run' : ' · hold Shift to run') : '';
+        : g && g.id === 'home' && P.mode === 'walk' && qs.dist > 400 ? (touchUI() ? ' · press the stick again to run' : ' · hold Shift to run') : '';
       const t = g ? `${g.hint}${tip} · <b>${qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000).toLocaleString('en-US') + ' km'}</b>` : gems.count() < gems.total ? leftLine() : P.size > 1.5 ? 'You found everything · <b>giant</b>' : 'You found everything · <b>tiny</b>';
       if (t !== goalText) { goalText = t; goal.innerHTML = t; if (time - nestFit.t > 0.5 || time < nestFit.t || !nestFit.left) { nestFit.t = time; fitNest(); } }
       body.classList.toggle('scene', !!space.scene && !menu);
@@ -1122,9 +1122,9 @@ async function boot() {
       const gearOk = !menu && P.mode === 'jet' && P.pos.y > 12000;
       const onRail = !menu && P.mode === 'drive' && P.veh && P.veh.rail;
       const inPit = !menu && !away && PIT && P.pos.y < PIT.top - 5 && hypot(deltaW(P.pos.x - PIT.x), deltaW(P.pos.z - PIT.z)) < PIT.r2; // (1,025 kg/m3 of sea water, 9.81 m/s2, plus the air above)
-      const gt = inPit ? `Depth <b>${round(-P.pos.y)} m</b> · pressure <b>${((101325 + 1025 * 9.81 * -P.pos.y) / 1e6).toFixed(2)} MPa</b>` : onRail ? (save.gems.time ? '' : `Lap <b>${max(lap.pct, 0)} %</b> · ${touchUI() ? 'hold BOOST' : 'hold Shift'}: faster and faster`) : !gearOk ? (!menu && performance.now() < shiftTip.until ? shiftTip.t : gemSeen && time < gemSeen.until && !menu ? `The <b>${gemSeen.name}</b> gem is near: follow its beam` : '') : P.gear < P.gearMax ? `Gear <b>${P.gear}</b> of ${P.gearMax} · ${touchUI() ? 'tap BOOST again' : 'tap Shift again'}: <b>3 times faster</b>` : `Gear <b>${P.gear}</b> of ${P.gearMax} · top gear`;
+      const gt = inPit ? `Depth <b>${round(-P.pos.y)} m</b> · pressure <b>${((101325 + 1025 * 9.81 * -P.pos.y) / 1e6).toFixed(2)} MPa</b>` : onRail ? (save.gems.time ? '' : `Lap <b>${max(lap.pct, 0)} %</b> · ${touchUI() ? 'press the stick again' : 'hold Shift'}: faster and faster`) : !gearOk ? (!menu && performance.now() < shiftTip.until ? shiftTip.t : gemSeen && time < gemSeen.until && !menu ? `The <b>${gemSeen.name}</b> gem is near: follow its beam` : '') : P.gear < P.gearMax ? `Gear <b>${P.gear}</b> of ${P.gearMax} · ${touchUI() ? 'press the stick again' : 'tap Shift again'}: <b>3 times faster</b>` : `Gear <b>${P.gear}</b> of ${P.gearMax} · top gear`;
       if (gt !== gearText) { gearText = gt; if (gt) gearTip.innerHTML = gt; gearTip.classList.toggle('on', !!gt); }
-      spd.innerHTML = (P.speed > 2778 ? `<b>${(P.speed / 1000).toFixed(P.speed < 99500 ? 1 : 0)}</b> km/s` : `<b>${round(P.speed * 3.6)}</b> km/h`) + (P.gear > 1 ? ` &nbsp;gear <b>${P.gear}</b>` : P.lg > 1 && P.boostHeld && !gearOk ? ` &nbsp;gear <b>${P.lg}</b>` : '') + (rings.total ? ` &nbsp;<b>${rings.total}</b> ring${rings.total > 1 ? 's' : ''}` : '') + (featherN ? ` &nbsp;<b>${featherN}</b> feather${featherN > 1 ? 's' : ''}` : '');
+      spd.innerHTML = (P.speed > 2778 ? `<b>${(P.speed / 1000).toFixed(P.speed < 99500 ? 1 : 0)}</b> km/s` : `<b>${round(P.speed * 3.6)}</b> km/h`) + (P.gear > 1 ? ` &nbsp;gear <b>${P.gear}</b>` : P.lg > 1 && P.boostHeld && !gearOk && !touchUI() ? ` &nbsp;gear <b>${P.lg}</b>` : '') + (rings.total ? ` &nbsp;<b>${rings.total}</b> ring${rings.total > 1 ? 's' : ''}` : '') + (featherN ? ` &nbsp;<b>${featherN}</b> feather${featherN > 1 ? 's' : ''}` : '');
       if (hudStats) fpsEl.textContent = `${(1000 / (perf.sum / max(perf.n, 1))).toFixed(0)} fps  worst ${perf.max.toFixed(0)} ms\n${gl.st.W}x${gl.st.H} ${Q.auto ? 'auto' : 'fixed'} r${gl.st.rung} aa${gl.st.aa} det ${gl.st.det.toFixed(2)}  ${renderer.info.render.calls} calls ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris\n${P.mode} ${P.pos.x.toFixed(0)},${P.pos.y.toFixed(0)},${P.pos.z.toFixed(0)}`;
       if (hudStats && perf.n > 600) { perf.n = 0; perf.sum = 0; perf.max = 0; }
     }
@@ -1246,8 +1246,16 @@ async function boot() {
     const jl = P.mode === 'walk' ? 'Jump' : P.mode === 'boat' || (P.mode === 'drive' && P.veh && !P.veh.rail) ? 'Hop' : 'Stop';
     if (jl !== jumpShown) { jumpShown = jl; jumpBtn.textContent = jl; }
     const s = input.state.stick;
-    if (s.on && !menu) { stick.style.opacity = 1; stick.style.transform = `translate(${s.x0}px,${s.y0}px)`; stick.lastChild.style.transform = `translate(${clamp(s.x - s.x0, -s.r, s.r)}px,${clamp(s.y - s.y0, -s.r, s.r)}px)`; }
+    if (s.on && !menu) { stick.style.opacity = 1; stick.style.transform = `translate(${s.x0}px,${s.y0}px)`; stickDot.style.transform = `translate(${clamp(s.x - s.x0, -s.r, s.r)}px,${clamp(s.y - s.y0, -s.r, s.r)}px)`; }
     else stick.style.opacity = 0;
+    // the stick's small gauge, over a thumb (not a mouse): its level, 1 to 4. In space, the space gears (one more than
+    // the gear, the cruise being the first). The faint ring at the bottom left shows where the thumb goes.
+    if (s.on && s.thumb) {
+      const high = P.mode === 'jet' && P.pos.y > 12000, n = high ? P.gearMax + 1 : 4, k = high ? (P.boostHeld ? P.gear + 1 : 1) : input.state.lvl;
+      if (n !== lvShown.n) { lvShown.n = n; lvShown.k = -1; stickLv.innerHTML = '<i></i>'.repeat(n) + '<span></span>'; }
+      if (k !== lvShown.k) { lvShown.k = k; for (let i = 0; i < n; i++) stickLv.children[i].className = i < k ? 'on' : ''; stickLv.lastChild.textContent = k + '/' + n; }
+    }
+    const rest = !s.on; if (rest !== lvShown.rest) { lvShown.rest = rest; stickRest.classList.toggle('off', !rest); }
   }
   let lastW = 0, lastH = 0;
   const IDLE = { x: 0, y: 0, go: 0, boost: 0 };

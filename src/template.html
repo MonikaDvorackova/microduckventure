@@ -144,7 +144,7 @@ body.t .game .del:not(.sure) { min-width: 44px; padding: 0; font-size: 1.05em; }
 /* ---- in-game HUD */
 #hud { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .5s; }
 .g #hud { opacity: 1; }
-body.scene :is(#arrow, #arrowD, #goal, #gems, #snd, #shot, #nest, #sizeBtn, #ride, #look, #jump, #boost, #gearTip, #spd, #stick, #verHud, #savedTick, .pl) { opacity: 0 !important; pointer-events: none !important; transition: opacity .6s; }
+body.scene :is(#arrow, #arrowD, #goal, #gems, #snd, #shot, #nest, #sizeBtn, #ride, #look, #jump, #stickRest, #gearTip, #spd, #stick, #verHud, #savedTick, .pl) { opacity: 0 !important; pointer-events: none !important; transition: opacity .6s; }
 #goal {
   position: absolute; left: 50%; top: max(.7em, env(safe-area-inset-top)); transform: translateX(-50%); max-width: 84vw;
   padding: .45em 1em; border-radius: 999px; background: #03131c8c; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
@@ -204,22 +204,18 @@ body:has(#gemPanel.on) :is(#toast, .pl, #arrow, #arrowD) { opacity: 0 !important
   position: absolute; pointer-events: auto; display: grid; place-items: center; border-radius: 50%; color: #fff;
   background: #03131c73; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); box-shadow: inset 0 0 0 2px #ffffff59;
 }
-#boost {
-  right: max(1.1em, env(safe-area-inset-right)); bottom: max(1.6em, env(safe-area-inset-bottom)); width: clamp(84px, 24vmin, 128px); height: clamp(84px, 24vmin, 128px);
-  font-size: max(12px, .85em); background: radial-gradient(#ffb238d9, #ff7a1ad9); box-shadow: inset 0 0 0 3px #fff9, 0 0 1.6em #ff9d1e88; transition: transform .08s, filter .08s;
-}
-#boost.on { transform: scale(.93); filter: brightness(1.25); }
-body:not(.t) #boost { display: none; }
+/* JUMP: the right thumb's one button, in the corner where it rests (the BOOST button stood there: the stick is pressed
+   again for that now) */
 #jump {
-  display: none; right: max(1.1em, env(safe-area-inset-right)); bottom: calc(max(1.6em, env(safe-area-inset-bottom)) + clamp(84px, 24vmin, 128px) + .9em);
-  width: clamp(58px, 16vmin, 86px); height: clamp(58px, 16vmin, 86px); font-size: max(11px, .72em); letter-spacing: .08em; text-transform: uppercase; transition: transform .08s;
+  display: none; right: max(1.1em, env(safe-area-inset-right)); bottom: max(1.6em, env(safe-area-inset-bottom));
+  width: clamp(72px, 20vmin, 104px); height: clamp(72px, 20vmin, 104px); font-size: max(12px, .8em); letter-spacing: .08em; text-transform: uppercase; transition: transform .08s;
 }
 #jump.on { transform: scale(.92); filter: brightness(1.3); }
 /* the eye: drag from it to look around, tap it to recentre (amber while the camera is turned away) */
 #look { right: max(1.1em, env(safe-area-inset-right)); bottom: max(1.6em, env(safe-area-inset-bottom)); width: 3.3em; height: 3.3em; touch-action: none; cursor: grab; }
 #look svg { width: 1.5em; height: 1.5em; }
 #look.on { box-shadow: inset 0 0 0 2px #ffb238; color: #ffd27a; }
-body.t #look { right: calc(max(1.1em, env(safe-area-inset-right)) + clamp(58px, 16vmin, 86px) + .7em); bottom: calc(max(1.6em, env(safe-area-inset-bottom)) + clamp(84px, 24vmin, 128px) + .9em); width: clamp(46px, 12.5vmin, 64px); height: clamp(46px, 12.5vmin, 64px); }
+body.t #look { right: calc(max(1.1em, env(safe-area-inset-right)) + clamp(72px, 20vmin, 104px) + .8em); bottom: calc(max(1.6em, env(safe-area-inset-bottom)) + (clamp(72px, 20vmin, 104px) - clamp(46px, 12.5vmin, 64px)) / 2); width: clamp(46px, 12.5vmin, 64px); height: clamp(46px, 12.5vmin, 64px); }
 #ride {
   position: absolute; pointer-events: auto; left: max(.8em, env(safe-area-inset-left)); top: calc(max(.7em, env(safe-area-inset-top)) + 3.3em + 17 * var(--u)); height: 2.5em;
   display: flex; align-items: center; border-radius: 999px; background: #03131c73; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); box-shadow: inset 0 0 0 2px #ffffff59;
@@ -244,9 +240,20 @@ body.t #jump { display: grid; }
 #shot { left: calc(max(.8em, env(safe-area-inset-left)) + 7.8em); top: max(.7em, env(safe-area-inset-top)); width: 3.3em; height: 3.3em; }
 .hb svg { width: 56%; height: 56%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #stick { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .15s; }
-#stick i { position: absolute; border-radius: 50%; }
+#stick > i { position: absolute; border-radius: 50%; }
 #stick .ring { width: 120px; height: 120px; margin: -60px; box-shadow: inset 0 0 0 2px #ffffff66; background: #ffffff0d; }
 #stick .dot { width: 52px; height: 52px; margin: -26px; background: #ffffff59; box-shadow: 0 0 12px #fff6; }
+/* the stick's gauge, over the thumb: its level, 1 to 4 (the cruise, then the boost's three gears) */
+#stick .lv { position: absolute; left: 0; top: -88px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+#stick .lv i { width: 13px; height: 7px; border-radius: 4px; background: #ffffff3d; box-shadow: 0 1px 3px #0006; }
+#stick .lv i.on { background: #ffd27a; box-shadow: 0 0 7px #ffb238; }
+#stick .lv span { margin-left: 4px; font: 800 12px/1 system-ui, sans-serif; color: #fff; text-shadow: 0 1px 3px #000c; }
+/* where the left thumb goes (phones): a faint ring at the bottom left, above the speed; the stick starts where the thumb
+   lands in the lower left half of the screen (input.js) */
+#stickRest { position: absolute; left: calc(max(1em, env(safe-area-inset-left)) + 16px); bottom: calc(max(.8em, env(safe-area-inset-bottom)) + 5.6em); width: 120px; height: 120px; border-radius: 50%; box-shadow: inset 0 0 0 2px #ffffff47; background: #ffffff0a; display: none; pointer-events: none; transition: opacity .2s; }
+#stickRest i { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px; border-radius: 50%; background: #ffffff21; }
+body.t #stickRest { display: block; }
+#stickRest.off { opacity: 0; }
 #ui { position: absolute; inset: 0; display: none; }
 .r #ui { display: block; }
 .r #hud { opacity: 0; }
@@ -273,7 +280,7 @@ body.t #jump { display: grid; }
   #top > #gems { justify-self: end; gap: .32em; padding: .35em .6em; }
   #savedTick { left: max(.9em, env(safe-area-inset-left)); top: auto; bottom: calc(max(.8em, env(safe-area-inset-bottom)) + 4.6em); transform: none; }
   #sizeBtn { top: auto; bottom: calc(max(1.6em, env(safe-area-inset-bottom)) + 5.3em); }
-  body.t #sizeBtn { right: calc(max(1.1em, env(safe-area-inset-right)) + (clamp(58px, 16vmin, 86px) - 3.3em) / 2); bottom: calc(max(1.6em, env(safe-area-inset-bottom)) + clamp(84px, 24vmin, 128px) + clamp(58px, 16vmin, 86px) + 2.4em); }
+  body.t #sizeBtn { right: calc(max(1.1em, env(safe-area-inset-right)) + (clamp(72px, 20vmin, 104px) - 3.3em) / 2); bottom: calc(max(1.6em, env(safe-area-inset-bottom)) + clamp(72px, 20vmin, 104px) + 1.5em); }
 }
 @media (max-width: 760px) { #nest .l { display: none; } #nest .s { display: inline; } #nest span { font-size: 11px; white-space: normal; width: 7.4em; } #nest { padding: 0 .9em 0 .6em; gap: .4em; } }
 /* upright: one column under the buttons. The goal line; the vehicle chooser and the gems; the gear tip; the toast. The
@@ -328,7 +335,8 @@ body.t #jump { display: grid; }
   <div id="spd"></div>
   <div id="gemCard"></div>
   <button id="verHud"></button>
-  <div id="stick"><i class="ring"></i><i class="dot"></i></div>
+  <div id="stickRest"><i></i></div>
+  <div id="stick"><i class="ring"></i><i class="dot"></i><b class="lv"></b></div>
   <button id="snd" class="hb" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path id="sndOn" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></button>
   <div id="savedTick">&#10003; Saved</div>
   <button id="menuBtn" class="hb" aria-label="Pause" title="Pause · Esc"><svg viewBox="0 0 24 24"><path d="M9 6.5v11M15 6.5v11" style="stroke-width:3"/></svg><span class="cap">Pause</span></button>
@@ -337,7 +345,6 @@ body.t #jump { display: grid; }
   <button id="sizeBtn" class="hb" aria-label="Giant or tiny" title="Giant or tiny · G" style="display:none"><svg viewBox="0 0 24 24"><path id="sizeIco" d=""/></svg><span class="cap" id="sizeCap"></span></button>
   <button id="look" class="hb" aria-label="Look around: drag from here, tap to recentre"><svg viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.8"/></svg></button>
   <button id="jump" class="hb">Jump</button>
-  <button id="boost" class="hb">Boost</button>
 </div>
 <div id="ui"></div>
 <div id="fade"></div>
@@ -384,7 +391,7 @@ body.t #jump { display: grid; }
   <div id="tricks" class="panel"><div>
     <h2>Tricks</h2>
     <p id="tricksN"></p>
-    <p>Hop: Space or HOP. Boost: Shift or BOOST.</p>
+    <p>Hop: Space or HOP. Boost: Shift, or press the stick again.</p>
     <div id="tricksList"></div>
     <div id="tricksFoot"><button id="tricksClose" class="close">Close</button></div>
   </div></div>

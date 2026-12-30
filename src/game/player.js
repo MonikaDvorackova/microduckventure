@@ -177,9 +177,13 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     const C = P.cam;
     {
       const rail = P.mode === 'drive' && P.veh && P.veh.rail, geared = P.mode !== 'climb' && !rail, inSpace = P.mode === 'jet' && pos.y > 12000;
-      const brk = ((P.mode === 'swim' || P.mode === 'fly' || P.mode === 'jet' || rail) && I.brake) || ((P.mode === 'boat' || P.mode === 'drive') && !I.boost && I.y < -0.45);
+      const brk = ((P.mode === 'swim' || P.mode === 'fly' || P.mode === 'jet' || rail) && I.brake) || ((P.mode === 'boat' || P.mode === 'drive') && !I.boost && I.y < -0.45)
+        || (I.sg > 0 && I.y < -0.6 && (P.mode === 'walk' || P.mode === 'boat' || P.mode === 'drive'));
+      P.brk = brk;
       if (I.boost && !brk) {
-        if (!P.lgOn) { P.lgOn = true; if (geared && !inSpace && !I.gear) { const up = P.lgT < 0.6 && P.lg < 3; if (up) P.lg++; events.onShift?.(P.lg, up); } }
+        // the phone's stick says its gear itself (I.sg: each quick new press of the stick is one more, input.js), with
+        // the same timing as Shift's; Shift and the others are counted here
+        if (!P.lgOn) { P.lgOn = true; if (geared && !inSpace && !I.gear) { const g = I.sg > 0 ? min(3, I.sg) : P.lgT < 0.6 && P.lg < 3 ? P.lg + 1 : P.lg, up = g > P.lg; P.lg = g; events.onShift?.(P.lg, up); } }
         P.lgT = 0;
       } else { P.lgOn = false; P.lgT += dt; if (P.lgT > 1.5 || brk) P.lg = 1; }
       if (inSpace) P.lg = 3; // (coming down from space with the boost held, the full boost holds)
@@ -202,7 +206,10 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
 
     if (P.mode === 'walk') {
       const back = I.y < -0.6 && !I.boost, mag = I.go ? 1 : 0; P.hover = false;
-      P.yawRate = damp(P.yawRate, I.x * 2.2 / pow(S, 0.15), 9, dt); P.yaw += P.yawRate * dt;
+      // (a turn eases in, and stops at once when the hands let go: within 0.2 s. On foot it went on turning for half a
+      // second, and the camera for a second more: the duck was hard to point, flying was fine)
+      const yawT = I.x * 2.2 / pow(S, 0.15);
+      P.yawRate = damp(P.yawRate, yawT, abs(yawT) < abs(P.yawRate) ? 24 : 9, dt); P.yaw += P.yawRate * dt;
       P.turn = damp(P.turn, clamp(I.x, -1, 1), 8, dt);
       const sp = (I.boost ? SPEED.walk[0] + (SPEED.walk[1] - SPEED.walk[0]) * gk : SPEED.walk[0]) * mag * Sw * (back ? -0.5 : 1) * (I.boost ? P.pow.run : 1);
       want.set(sin(P.yaw) * sp, 0, -cos(P.yaw) * sp);
@@ -483,8 +490,9 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     const drv = P.mode === 'drive', ek = !drv ? 1 : P.veh && P.veh.rail ? min(1, max(0, Math.log(max(P.speed, 60) / 60) / Math.log(40))) : sstep(8, 45, P.speed);
     const sf = drv ? ek : sstep(0, 1, P.speed / (P.top || 1));
     if (walk) {
-      // stays behind the duck as it turns
-      { let d = P.yaw - C.yaw; d = atan2(sin(d), cos(d)); C.yaw += d * min(1, dt * 4); }
+      // stays behind the duck as it turns: it turns with the duck, a few degrees behind, and stops with it (it used to
+      // trail 30 degrees behind a full turn and catch up for a second after the duck had stopped)
+      { let d = P.yaw - C.yaw; d = atan2(sin(d), cos(d)); C.yaw += P.yawRate * dt * 0.8 + d * min(1, dt * 5); }
       C.pitch = damp(C.pitch, big ? -0.3 : -0.2, 3, dt);
     } else {
       let d = P.yaw - C.yaw; d = atan2(sin(d), cos(d)); C.yaw += d * min(1, dt * (4.5 + 3 * sf));

@@ -2,23 +2,37 @@
 // Input: one small state for every device.
 //   steer.x  -1..1  turn left / right          steer.y  -1..1  down / up (or back / forward when walking)
 //   go       0..1   swim, fly or walk forward   boost    0/1
-// Phone first: a thumb anywhere on the screen is a joystick that starts where it lands, and the duck goes while
-// the thumb is down; a second finger (or the boost button) boosts. Keyboard: arrows or WASD steer and go, Shift
-// boosts, Space is the second action: a jump on the ground, the brake in water and air (hold to stop; the duck then
-// stays put until it is told to go). Mouse: drag like a thumb, right button boosts. Gamepad: left stick, A or the
-// right trigger boosts, B, X or Y is the second action. jump is 1 for the one frame after the press, brake while held.
+// Phone: one stick, and the JUMP button. The stick is where the left thumb lands in the lower left of the screen (a
+// faint ring shows the place); a touch anywhere else steers nothing, so the thumb never hides the middle of the view.
+// The duck goes while the thumb is down. Pressing the stick again (the thumb lifted and put back within 0.6 s) goes
+// one level faster: level 1 is the cruise, levels 2, 3 and 4 are the boost's gears 1, 2 and 3 (lvl, and sg for the
+// player). The thumb lifted for more than 1.5 s, or a brake (dropGear), brings it back to level 1.
+// Keyboard: arrows or WASD steer and go, Shift boosts, Space is the second action: a jump on the ground, the brake in
+// water and air (hold to stop; the duck then stays put until it is told to go). Mouse: drag like a thumb, right button
+// boosts. Gamepad: left stick, A or the right trigger boosts, B, X or Y is the second action. jump is 1 for the one
+// frame after the press, brake while held.
 // ============================================================================
 import { hypot, min, max, abs, clamp } from './math.js';
 
 export function createInput(el, opts = {}) {
-  const S = { x: 0, y: 0, go: 0, boost: 0, jump: 0, brake: 0, touch: false, any: false, stick: { on: false, x0: 0, y0: 0, x: 0, y: 0, r: 60 } };
+  const S = { x: 0, y: 0, go: 0, boost: 0, jump: 0, brake: 0, touch: false, any: false, lvl: 0, sg: 0, stick: { on: false, thumb: false, x0: 0, y0: 0, x: 0, y: 0, r: 60, lvl: 1 } };
   const keys = new Set();
-  let ptr = -1, boostPtrs = new Set(), btnBoost = 0, padBoost = 0, jumpAt = 0, padJump = 0, btnBrake = 0;
+  let ptr = -1, padBoost = 0, jumpAt = 0, padJump = 0, btnBrake = 0, btnBoost = 0;
+  // the stick's level (1 to 4), kept while the thumb is up so that a quick second press can raise it
+  let lvl = 1, liftAt = -1e9;
   const R = () => clamp(min(innerWidth, innerHeight) * 0.16, 44, 84);
+  // where a thumb may start the stick: the left half of the screen, below its top 40 %. A thumb put in the middle of
+  // the screen covered what it was steering towards, and felt like "go to that point", which the stick is not.
+  const inZone = (x, y) => x < innerWidth * 0.5 && y > innerHeight * 0.4;
   const onAny = opts.onGesture || (() => {});
 
   let mouseBoost = 0;
-  const stickAt = (e) => { ptr = e.pointerId; S.stick.on = true; S.stick.x0 = S.stick.x = e.clientX; S.stick.y0 = S.stick.y = e.clientY; S.stick.r = R(); };
+  const stickAt = (e) => {
+    ptr = e.pointerId; S.stick.on = true; S.stick.x0 = S.stick.x = e.clientX; S.stick.y0 = S.stick.y = e.clientY; S.stick.r = R();
+    S.stick.thumb = e.pointerType !== 'mouse';
+    // a new press within 0.6 s of lifting: one level faster; within 1.5 s: the same level; later: the cruise
+    if (S.stick.thumb) { const gap = performance.now() - liftAt; lvl = gap < 600 ? min(4, lvl + 1) : gap < 1500 ? lvl : 1; }
+  };
   el.addEventListener('pointerdown', (e) => {
     onAny(); S.any = true;
     if (e.pointerType === 'touch') S.touch = true;
@@ -30,7 +44,7 @@ export function createInput(el, opts = {}) {
     // a mouse: the left button is the thumb, the right button boosts (no need for Shift + click). A mouse sends
     // pointerdown for its first button only: the others arrive as moves, handled below.
     if (e.pointerType === 'mouse') { mouseBoost = e.buttons & 2 ? 1 : 0; if (e.buttons & 1) stickAt(e); return; }
-    if (ptr < 0) stickAt(e); else boostPtrs.add(e.pointerId);
+    if (ptr < 0 && inZone(e.clientX, e.clientY)) stickAt(e);
   });
   el.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'mouse') {
@@ -46,8 +60,7 @@ export function createInput(el, opts = {}) {
   });
   const up = (e) => {
     if (e.pointerType === 'mouse') mouseBoost = 0;
-    if (e.pointerId === ptr) { ptr = -1; S.stick.on = false; }
-    boostPtrs.delete(e.pointerId);
+    if (e.pointerId === ptr) { ptr = -1; S.stick.on = false; if (S.stick.thumb) liftAt = performance.now(); }
   };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   el.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -60,23 +73,32 @@ export function createInput(el, opts = {}) {
     if (!e.repeat) { keys.add(e.code); if (e.code === 'Space') jumpAt = performance.now(); onAny(); S.any = true; opts.onKey?.(e.code); }
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
-  addEventListener('blur', () => { keys.clear(); ptr = -1; S.stick.on = false; boostPtrs.clear(); btnBoost = 0; btnBrake = 0; mouseBoost = 0; });
+  addEventListener('blur', () => { keys.clear(); ptr = -1; S.stick.on = false; lvl = 1; liftAt = -1e9; btnBrake = 0; btnBoost = 0; mouseBoost = 0; });
   const K = (...c) => (c.some((k) => keys.has(k)) ? 1 : 0);
 
   // smoothed keyboard axes so a key press eases in like a stick
   let kx = 0, ky = 0;
   function update(dt) {
-    let x = 0, y = 0, go = 0, boost = 0;
+    let x = 0, y = 0, go = 0, boost = 0, thumbBoost = 0;
     if (S.stick.on) {
       const dx = (S.stick.x - S.stick.x0) / S.stick.r, dy = (S.stick.y - S.stick.y0) / S.stick.r, d = hypot(dx, dy);
       const dead = 0.12, m = d > dead ? min((d - dead) / (1 - dead), 1) / d : 0;
       x = dx * m; y = -dy * m; go = 1;
+      if (S.stick.thumb) {
+        // a turn wants a clear push to the side: near the middle the thumb turns nothing. Under the thumb the stick's
+        // middle cannot be seen, and a thumb brought back "about there" kept the duck turning.
+        const ax = abs(x), band = 0.16; x = ax < band ? 0 : Math.sign(x) * (ax - band) / (1 - band);
+        thumbBoost = lvl >= 2 ? 1 : 0;
+      }
     }
+    // the thumb up for more than 1.5 s: the next press starts at the cruise again
+    if (!S.stick.on && lvl > 1 && performance.now() - liftAt > 1500) lvl = 1;
+    S.lvl = S.stick.on && S.stick.thumb ? lvl : 0; S.sg = S.lvl >= 2 ? S.lvl - 1 : 0; S.stick.lvl = lvl;
     const tx = K('ArrowRight', 'KeyD') - K('ArrowLeft', 'KeyA'), ty = K('ArrowUp', 'KeyW') - K('ArrowDown', 'KeyS');
     const k = 1 - Math.exp(-dt * 9); kx += (tx - kx) * k; ky += (ty - ky) * k;
     if (abs(kx) > 0.01 || abs(ky) > 0.01) { x += kx; y += ky; }
     if (tx || ty || K('ShiftLeft', 'ShiftRight')) go = 1;
-    boost = K('ShiftLeft', 'ShiftRight') || boostPtrs.size > 0 || btnBoost || mouseBoost ? 1 : 0;
+    boost = K('ShiftLeft', 'ShiftRight') || thumbBoost || btnBoost || mouseBoost ? 1 : 0;
     padBoost = 0;
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     for (const p of pads) {
@@ -92,10 +114,16 @@ export function createInput(el, opts = {}) {
     }
     if (padBoost) boost = 1;
     if (boost) go = 1;
+    // (with Shift or a pad's boost held as well, the gear is counted the keyboard's way)
+    if (boost && !thumbBoost) S.sg = 0;
     S.x = clamp(x, -1, 1); S.y = clamp(y, -1, 1); S.go = go; S.boost = boost;
     S.brake = K('Space') || btnBrake || padJump ? 1 : 0;
     S.jump = jumpAt && performance.now() - jumpAt < 250 ? 1 : 0; jumpAt = 0; // a press made while the menu was up is forgotten
     return S;
   }
-  return { state: S, update, setSecondButton(v) { btnBrake = v ? 1 : 0; if (v) { jumpAt = performance.now(); onAny(); S.any = true; } }, setBoostButton: (v) => { btnBoost = v ? 1 : 0; if (v) { onAny(); S.any = true; } }, keys };
+  return { state: S, update, setSecondButton(v) { btnBrake = v ? 1 : 0; if (v) { jumpAt = performance.now(); onAny(); S.any = true; } },
+    // (no boost button on the screen any more: kept for the test scripts, it boosts as Shift does)
+    setBoostButton(v) { btnBoost = v ? 1 : 0; if (v) { onAny(); S.any = true; } },
+    // a brake brings the stick back to the cruise (the boost's gears drop to 1 the same way)
+    dropGear() { lvl = 1; }, keys };
 }
