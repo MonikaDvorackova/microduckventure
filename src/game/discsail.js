@@ -1,0 +1,112 @@
+import * as THREE from 'three';
+import { max, min, clamp, damp, sin, cos, atan2 } from '../core/math.js';
+
+export function createDiscSail({ P, player, space, boat, duck, camera, can, hasBoat }) {
+  const H = space.layout && space.layout.hole, F = space.frame;
+  const st = { mode: 'free', rho: 0, th: 0, head: 0, v: 0, side: 1, h0: 0, land: 1, landT: 1, roll: 0, cool: 0, away: false, out: 0, told: false, rides: 0, camK: 0 };
+  const api = { st, on: {} };
+  if (!H || !F) { Object.assign(api, { frame() {}, update() {}, wrapRide: (n) => n }); return api; }
+  const V3 = THREE.Vector3, RS = H.rs, KM = 1000, ax = new V3(), az = new V3(), Z = new V3(0, 0, 1);
+  ax.crossVectors(H.n, Z).normalize(); az.crossVectors(ax, H.n);   // the disc's plane (universe axes), as hole.js draws it
+  const g = new V3(), e = new V3(), pU = new V3(), tG = new V3(), inG = new V3(), nG = new V3(), hG = new V3(), v = new V3(), to = new V3(), look = new V3();
+  const bx = new V3(), by = new V3(), bz = new V3(), cu = new V3(), cG = new V3(), mB = new THREE.Matrix4();
+  const qT = new THREE.Quaternion(), qI = new THREE.Quaternion(), qU = new THREE.Quaternion(), qF = new THREE.Quaternion();
+  let steer = 0, go = 0, boost = 0, jumpEdge = false, lastH = 0, lastD = 0, seen = false;
+  const live = () => !!(space.labs && space.labs.holeEnd);
+  const hold = () => (space.hole && space.hole.holdR ? space.hole.holdR / RS : 0);   // in radii (0: no hold)
+  // where the duck is round the hole: radius in radii of the shadow, angle in the disc, height off it
+  function where() {
+    g.copy(P.pos); F.toUniverse(g); e.copy(g).sub(H.c);
+    const x = e.dot(ax), z = e.dot(az);
+    return { rho: Math.hypot(x, z) / RS, th: atan2(z, x), h: e.dot(H.n) / RS };
+  }
+  // the boat on the disc at (rho, th), on its side of it, its bow `head` round from the way the disc turns towards the hole
+  function put(vt, vi) {
+    const c = cos(st.th), s = sin(st.th), k = st.land >= 1 ? 1 : st.land * st.land * (3 - 2 * st.land);
+    pU.copy(H.c).addScaledVector(ax, c * st.rho * RS).addScaledVector(az, s * st.rho * RS).addScaledVector(H.n, (st.h0 + (st.side * 0.004 - st.h0) * k) * RS);
+    F.toGame(pU); P.pos.copy(pU);
+    tG.copy(az).multiplyScalar(c).addScaledVector(ax, -s); F.dirToGame(tG);            // the way the disc turns
+    inG.copy(ax).multiplyScalar(-c).addScaledVector(az, -s); F.dirToGame(inG);         // towards the hole
+    nG.copy(H.n).multiplyScalar(st.side); F.dirToGame(nG);                            // up, off the disc, on the boat's side
+    hG.copy(tG).multiplyScalar(cos(st.head)).addScaledVector(inG, sin(st.head));      // the bow
+    P.yaw = atan2(hG.x, -hG.z); P.pitch = 0;
+    P.vel.copy(tG).multiplyScalar(vt).addScaledVector(inG, vi);
+  }
+  function start(w) {
+    // it keeps the way it came, as seen on the disc, and comes down onto the disc from where it is
+    v.copy(P.vel); F.dirToUniverse(v); const c = cos(w.th), s = sin(w.th), vt = v.dot(az) * c - v.dot(ax) * s, vi = -v.dot(ax) * c - v.dot(az) * s, sp = Math.hypot(vt, vi);
+    can(true); player.setMode('boat'); P.spin = 0; P.spinRate = 0; P.hops = 9;
+    st.mode = 'sail'; st.rho = w.rho; st.th = w.th; st.side = w.h < 0 ? -1 : 1; st.h0 = w.h; st.land = 0; st.landT = clamp(Math.abs(w.h) * RS / (400 * KM), 0.4, 3);
+    st.head = sp > 100 ? atan2(vi, vt) : 0.6; st.v = min(sp, 190 * KM); st.roll = 0; st.rides++;
+    put(0, 0); api.on.start?.();
+  }
+  function end(why) {
+    if (st.mode !== 'sail') return;
+    st.mode = 'free'; st.cool = 3; st.away = true; st.out = 0; P.hops = 9;
+    can(false); if (P.mode === 'boat') player.setMode(P.can.jet ? 'jet' : P.can.fly ? 'fly' : 'jet');
+    if (why === 'jump') { P.vel.copy(hG).multiplyScalar(max(st.v, 60 * KM)).addScaledVector(nG, 150 * KM); P.surge = max(P.surge || 0, 1.5); }
+    else if (why === 'slip') P.vel.copy(inG).multiplyScalar(60 * KM);   // into the hole: its hold has the duck from here
+    api.on.end?.(why);
+  }
+  api.frame = (I) => {
+    jumpEdge = !!(I && I.jump); steer = I ? clamp(I.x || 0, -1, 1) : 0; go = I ? max(0, I.go || 0) : 0; boost = I && I.boost ? 1 : 0;
+    if (st.mode !== 'free') { if (P.mode !== 'boat') { st.mode = 'free'; can(false); } return; }
+    st.cool -= 1 / 60;
+    const hs = space.hole ? space.hole.state : 'far', w = where(), d = Math.hypot(w.rho, w.h), ah = Math.abs(w.h);
+    const crossed = seen && lastH * w.h < 0 && Math.abs(lastH - w.h) < 1, down = seen && ah < Math.abs(lastH), coming = seen && d < lastD;
+    lastH = w.h; lastD = d; seen = true;
+    const on = w.rho > H.r0 * 1.06 && w.rho < H.r1 * 0.99, near = on && ah < 0.25;
+    // (a duck that left the disc is not taken back from just above it until it has been clear of it for a second)
+    st.out = near ? 0 : st.out + 1 / 60; if (st.away && st.out > 1) st.away = false;
+    if (d > 12) st.told = false;
+    if (!live() || st.cool > 0 || !hasBoat() || (hs !== 'far' && hs !== 'pull') || !(P.mode === 'jet' || P.mode === 'fly' || P.mode === 'boat' || P.sky)) return;
+    if (!st.told && st.rides < 2 && coming && d < 9 && d > 3.2) { st.told = true; api.on.offer?.(); }
+    if (on && (ah < 0.08 || crossed || (near && down && !st.away))) start(w);
+  };
+  function ride(dt) {
+    if (st.mode !== 'sail') return null;
+    st.land = min(1, st.land + dt / st.landT);
+    // the boat's own sailing: the stick turns it (right is right on either side of the disc), forward and the boost sail it
+    st.head += st.side * steer * 1.5 * dt; st.head = atan2(sin(st.head), cos(st.head));
+    st.roll = damp(st.roll, steer * 0.2, 4, dt);
+    st.v = damp(st.v, (boost ? 190 : go > 0.1 ? 80 : 0) * KM, 2.2, dt);
+    const d = st.rho * RS, own = st.v * sin(st.head), hr = hold(), q = H.r1 / st.rho;   // own: its sailing towards the hole, m/s
+    let vi;
+    if (hr && st.rho < hr && space.hole.sink) vi = space.hole.sink(d, clamp(-own / (150 * KM), -1, 1));   // held: the hole's law
+    else vi = own + 20 * KM * q * q;                                                                    // free: its sailing, and a drift inwards
+    const vt = st.v * cos(st.head) + 0.09 * Math.pow(q, 1.5) * d;                                         // its sailing, and the disc's turn
+    st.rho -= vi * dt / RS; st.th += vt * dt / d;
+    P.hops = 9; P.water = P.swell = P.pop = 0; P.spin = 0; P.restT = -10;
+    put(st.v * cos(st.head), vi);   // (the speed shown, and the star streaks: its own way over the disc, without the disc's turn)
+    if (st.rho <= H.r0 * 1.02) { end('slip'); return false; }
+    if (st.rho >= H.r1) { end('rim'); return false; }
+    if (jumpEdge && !(hr && st.rho < hr)) { end('jump'); return false; }
+    return true;
+  }
+  api.wrapRide = (next) => (dt, onWater) => { const r = ride(dt); return r === null ? (next ? next(dt, onWater) : false) : r; };
+  function lean(o) { o.position.sub(P.pos).applyQuaternion(qT).add(P.pos); o.quaternion.premultiply(qT); }
+  api.update = (dt = 1 / 60) => {
+    const on = st.mode === 'sail';
+    st.camK = on ? min(1, st.camK + dt * 1.4) : max(0, st.camK - dt * 2.5);
+    if (!on && st.camK <= 0) return;
+    if (on && boat && boat.group) {
+      // the boat exactly on the disc: its bow along its heading, its mast off the disc (leaning a little into a turn)
+      bx.crossVectors(hG, nG).normalize(); by.copy(nG).multiplyScalar(cos(st.roll)).addScaledVector(bx, sin(st.roll)); bx.crossVectors(hG, by).normalize(); bz.copy(hG).negate();
+      mB.makeBasis(bx, by, bz); qT.setFromRotationMatrix(mB); qT.multiply(qI.copy(boat.group.quaternion).invert());
+      lean(boat.group); if (duck && duck.root) lean(duck.root);
+    }
+    // the camera: behind the boat on the side away from the hole, a little up off the disc, looking at the hole over it
+    // (at the hole's heart, so that the hole stays in the middle while the boat glides down; the player's code sets
+    // camera.up again each frame)
+    if (camera && P.cam && P.cam.look) {
+      const k = st.camK * st.camK * (3 - 2 * st.camK), S = P.size || 1;
+      if (space.spots && space.spots.blackhole) cG.copy(space.spots.blackhole).sub(P.pos).normalize(); else cG.copy(inG);
+      to.copy(P.pos).addScaledVector(cG, -9.5 * S).addScaledVector(nG, 3.4 * S).addScaledVector(tG, -1.5 * S);
+      look.copy(P.pos).addScaledVector(cG, 40 * S).addScaledVector(nG, 7 * S);
+      camera.position.lerp(to, k); look.lerp(P.cam.look, 1 - k);
+      qF.setFromUnitVectors(cu.copy(camera.up).normalize(), nG); qU.identity().slerp(qF, k);
+      camera.up.applyQuaternion(qU).normalize(); camera.lookAt(look);
+    }
+  };
+  return api;
+}

@@ -510,6 +510,7 @@ const STN = { names: ['Cheddar Central', 'Brie Halt', 'Gruyère Gap', 'Comté Co
     for (const z of [-2.0, 2.0]) B.cyl(0.02, 0.02, 0.3, 6, IRON, 2, [2.9, S.top + 2.72, zc + z]);
     B.box(0.06, 0.66, 4.6, 0, CREAM, 0, [2.9, S.top + 2.3, zc]);
     B.sign(4.4, 0.55, [2.865, S.top + 2.3, zc], [0, -Math.PI / 2, 0], 0, v0, 1, v1);
+    B.sign(4.4, 0.55, [2.935, S.top + 2.3, zc], [0, Math.PI / 2, 0], 0, v0, 1, v1);   // (and on the platform's side, where the duck stands)
     // a bench under it
     B.box(0.5, 0.07, 2.4, 0.02, RED, 0, [5.6, S.top + 0.46, zc]); B.box(0.07, 0.42, 2.4, 0.02, RED, 0, [5.86, S.top + 0.76, zc]);
     for (const z of [-1, 1]) B.box(0.4, 0.44, 0.07, 0, IRON, 2, [5.62, S.top + 0.22, zc + z]);

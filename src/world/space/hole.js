@@ -170,7 +170,7 @@ export function createHole(ctx, U, L, F) {
     e.copy(pU).sub(H.c); const d = e.length();
     if (phase === 0) {
       st.tunnel = 0;
-      const long = !!(api.labs && api.labs.holeEnd);
+      const long = !!(api.labs && api.labs.holeEnd); st.holdR = long ? HOLD : 0;
       if (d >= REACH) { st.state = 'far'; st.pull = 0; st.hold = 0; st.fight = 0; seen = false; held = false; eye(P, dt, 0); return; }
       if (d <= RS) {   // swallowed: nothing comes back from here
         phase = 1; sT = 0; e0.copy(e); st.state = 'fall'; st.pull = 1; api.scene = 'hole'; seen = false; held = false;
@@ -192,8 +192,7 @@ export function createHole(ctx, U, L, F) {
         st.fight += (fight - st.fight) * Math.min(1, dt * 4);
         if (held) { if (d > cap) tmp.addScaledVector(dir, d - cap); else cap = d; }   // never further out than it has been
         // down the spiral: slow at the top, faster near the edge; fighting it slows it (most at the top), diving hastens it
-        const u = Math.max(0, Math.min(1, (d - RS) / (HOLD - RS))), x = 1 - u, f = st.fight;
-        const vs = (HOLD - RS) / TC * (1 + 2.5 * x * x + 6 * x * x * x * x * x * x) * (f > 0 ? 1 - (0.25 + 0.4 * u) * f : 1 - 0.8 * f) * w;
+        const x = 1 - Math.max(0, Math.min(1, (d - RS) / (HOLD - RS))), vs = sink(d, st.fight) * w;
         tmp.addScaledVector(dir, Math.min(vs * dt, Math.max(0, d - 0.98 * RS - sr))).addScaledVector(tan, (0.22 + 0.75 * x * x) * w * d * dt);
         const rad = tmp.dot(dir); if (rad > d - 0.5 * RS) tmp.addScaledVector(dir, d - 0.5 * RS - rad);   // (a step never jumps over the heart)
       } else st.fight = 0;
@@ -231,6 +230,12 @@ export function createHole(ctx, U, L, F) {
     } else { sT += dt; if (sT >= TW) { phase = 0; api.scene = null; if (api.onSceneEnd) api.onSceneEnd('hole'); } }
   }
 
+  // how fast the hold takes the duck down, m/s, at d metres from the heart; f: how hard it fights (-1 diving .. 1 pushing out)
+  function sink(d, f) {
+    const u = Math.max(0, Math.min(1, (d - RS) / (HOLD - RS))), x = 1 - u;
+    return (HOLD - RS) / TC * (1 + 2.5 * x * x + 6 * x * x * x * x * x * x) * (f > 0 ? 1 - (0.25 + 0.4 * u) * f : 1 - 0.8 * f);
+  }
+  st.sink = sink; st.holdR = 0;   // (for the game's ride on the disc; holdR: the hold's radius while the longer end is on, else 0)
   // the camera turns to the hole while it holds the duck (to: the way to the heart, universe axes; want -1: let go at once)
   function eye(P, dt, want, to) {
     if (want < 0) camK = 0; else camK += (want - camK) * Math.min(1, dt * 1.2);

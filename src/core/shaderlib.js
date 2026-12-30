@@ -25,6 +25,8 @@ export const G = {
   uGloom: { value: 0 },         // FROM LAB: the storm's grey near the storm cloud (game/stormfx.js)
   uCurve: { value: 0 },         // bends the world down with distance: y -= d * d * uCurve (the planet's curve, seen from high up)
   uWorldFx: { value: 1 },       // 1 in the adventure; 0 where patched duck materials must show plain (the petting room)
+  uKelpSh: { value: null },     // sea pass: a top-down map of the kelp round the camera (r cover, g top), from sea.js
+  uKelpShO: { value: new THREE.Vector4(0, 0, 0, 0) }, // sea pass: its corner x, z, 1 / its width, 1 once it is drawn
 };
 // uniforms for lights on custom duck materials (the petting room's coat), updated per world each frame
 export const lightUniforms = {
@@ -48,6 +50,7 @@ uniform float uFar;
 uniform float uDet;
 uniform vec4 uRes;
 uniform float uWorldFx;
+uniform sampler2D uKelpSh; uniform vec4 uKelpShO; // sea pass
 uniform float uSpace;
 uniform float uGloom; // FROM LAB
 uniform float uCurve;
@@ -125,6 +128,15 @@ vec3 amb(vec3 p, vec3 n, float sky) {
   float up = n.y * .5 + .5;
   if (p.y > 0.) return mix(vec3(.30, .28, .24), vec3(.55, .75, 1.), up) * 1.5 * (.3 + .7 * sky);
   return vec3(.22, .60, .80) * exp(KDL * p.y * 1.2) /* sea pass */ * (.3 + .7 * sky) * (.24 + .76 * up * up) * 1.3 * (.55 + .45 * sat(-p.y / 30.)) + vec3(.003, .010, .016);
+}
+// sea pass: how much kelp stands between a point under water and the sun (0..1): dark lanes in the light shafts and
+// dappled shade on the floor, as Abyssal Garden's shadow map gives (this world has none: a map of the columns stands in)
+float kelpShade(vec3 p) {
+  if (uKelpShO.w < .5 || p.y > -2.) return 0.;
+  vec2 uv = (p.xz + uSun.xz / max(uSun.y, .3) * 5. - uKelpShO.xy) * uKelpShO.z;
+  if (any(lessThan(uv, vec2(0.))) || any(greaterThan(uv, vec2(1.)))) return 0.;
+  vec2 k = texture(uKelpSh, uv).rg;
+  return k.r * ss(-3., 1., k.g * 64. - 64. - p.y) * ss(0., .1, min(min(uv.x, uv.y), 1. - max(uv.x, uv.y)));
 }
 vec3 sideLight(vec3 p, vec3 n, float open) {
   if (p.y > 0.) return vec3(0.);

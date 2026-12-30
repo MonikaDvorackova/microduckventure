@@ -34,7 +34,9 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     speed: 0, top: 11, surge: 0, hover: false, boost: 0, moving: 0, turn: 0, climb: 0, prone: 0, restT: 0, skimT: 0, boostHeld: false, runT: 0,
     size: 1, sizeT: 1, under: true,
     // fx: for films (the trailer): dist multiplies the distance, fov adds degrees, yaw and pitch orbit the duck, up lifts the camera (in duck sizes)
-    cam: { yaw: 0, pitch: -0.12, dist: 4.6, lag: 0, fov: 58, shake: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), fx: { dist: 1, fov: 0, yaw: 0, pitch: 0, up: 0 } },
+    cam: { yaw: 0, pitch: -0.12, dist: 4.6, lag: 0, fov: 58, shake: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), fx: { dist: 1, fov: 0, yaw: 0, pitch: 0, up: 0 },
+      // aim: for a ride that climbs steeply (the comet surf): k = 1 looks exactly along yaw and pitch, from dist behind the duck and up above its line (in duck sizes); fx still turns it (the eye button)
+      aim: { k: 0, yaw: 0, pitch: 0, dist: 7, up: 1.7 } },
     fwd: new THREE.Vector3(0, 0, -1), frozen: 0,
   };
   duck.root.scale.setScalar(DUCK_SCALE);
@@ -542,6 +544,12 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     C.look.copy(pos); C.look.addScaledVector(cu, (walk ? 0.55 : drive ? 1.3 : 0.25) * S); // (LAB: cu was +y)
     C.look.addScaledVector(v, (1.2 + 2.5 * sf) * S);
     want.copy(pos).addScaledVector(v, -(C.dist * X.dist + C.lag * S)); want.addScaledVector(cu, ((walk ? 1.5 : drive ? 2.4 + 0.12 * long : boat ? 1.7 : 0.9) + 0.4 * sf + X.up) * S); // (LAB: cu was +y)
+    const A = C.aim; if (A.k > 0) {
+      let d = A.yaw + X.yaw - cyw; d = atan2(sin(d), cos(d)); const ay = cyw + d * A.k, ap = cpt + (A.pitch + X.pitch - cpt) * A.k, cp = cos(ap);
+      v.set(sin(ay) * cp, sin(ap), -cos(ay) * cp); camUp(ay, ap, wo);
+      n.copy(pos).addScaledVector(wo, A.up * S); C.look.lerp(wa.copy(n).addScaledVector(v, 4 * S), A.k);
+      want.lerp(n.addScaledVector(v, -(A.dist * X.dist + C.lag) * S), A.k); cu.lerp(wo, A.k).normalize();
+    }
     C.pos.copy(want);
     // keep the camera out of the ground and off the waterline
     const gh = ground(C.pos.x, C.pos.z) + 0.5 * pow(S, 0.5); if (C.pos.y < gh) C.pos.y = gh;
