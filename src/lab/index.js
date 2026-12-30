@@ -348,10 +348,11 @@ export function createLab(ctx) {
       }, 300); } },
     { id: 'holelap', group: 'More experiments', name: 'Last lap round the black hole', note: 'in the boat on the disc of fire, near its rim', go() {
       stage('space'); setTimeout(() => holeLap.place(), 300); } },
-    // the giants' world (giants.js): a new small world where everything is too big, and the Amount gem that makes you
-    // a giant there, in place of the star. Laid out at load: the switch reloads the page
-    { id: 'giants', group: 'Switches', toggle: true, get name() { return 'The giants\' world (new, not tested yet): ' + (GIANTS ? 'on' : 'off'); },
-      note: 'On: Bramble, a little world where everything is too big for the duck, and the Amount gem that waits there and makes you a giant, in place of the star (9 gems). The page reloads.',
+    // the new gems (giants.js): a new small world where everything is too big, and the Amount gem that makes you a
+    // giant there, in place of the star; and the Light gem in a deep hole on the Cheese Moon (light.js). Laid out at
+    // load: the switch reloads the page
+    { id: 'giants', group: 'Switches', toggle: true, get name() { return 'New gems: the giants\' world and the Light gem (new, not tested yet): ' + (GIANTS ? 'on' : 'off'); },
+      note: 'On: Bramble, a little world where everything is too big for the duck, and the Amount gem that waits there and makes you a giant, in place of the star; and the Light gem, at the bottom of a deep hole on the Cheese Moon, that unlocks a lantern and a candle colour (10 gems). The page reloads.',
       go() { setGiants(!GIANTS); } },
     { id: 'bramble', group: 'More experiments', name: 'Go to the giants\' world', note: 'Bramble, from 300 m up: everything there is too big (turns the giants\' world on)', go() {
       if (!GIANTS) { setGiants(true, 'bramble'); return; } ctx.goto && ctx.goto('bramble'); } },

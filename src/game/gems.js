@@ -5,6 +5,9 @@ import { sin, max, min, damp } from '../core/math.js';
 import { GIANTS } from './giants.js';
 
 // color: what the crystal and its beam glow with; css: the same for the screen's row and card
+// the candela's gem (with the Lab's giants' world): at the bottom of a deep hole on the Cheese Moon; it unlocks a lantern
+// and a candle colour in the room (light.js, petting/look.js)
+const LIGHT_GEM = { id: 'light', name: 'Light', unit: 'candela', css: '#fff3c4', color: [1.0, 0.94, 0.7], farCol: [1.0, 0.62, 0.1], where: 'At the bottom of a deep hole on the Cheese Moon', power: 'A lantern and a candle colour for your duck' };
 export const GEMS = [
   { id: 'pressure', name: 'Pressure', unit: 'pascal', css: '#2f62ff', color: [0.12, 0.3, 1.0], where: 'In a pit under the sea, near where you started', power: 'You swim faster' },
   { id: 'freedom', name: 'Freedom', unit: '', css: '#7fe8d8', color: [0.42, 0.95, 0.82], farCol: [0.05, 0.85, 0.62], where: 'High above a jump ramp, out at sea: take the boat', power: 'A third hop for the boat' },
@@ -15,9 +18,8 @@ export const GEMS = [
   { id: 'energy', name: 'Energy', unit: 'joule', css: '#ff6a1f', color: [1.0, 0.4, 0.08], where: 'At the bottom of a volcano on Ember', power: 'Each boost starts with a burst' },
   { id: 'mass', name: 'Mass', unit: 'kilogram', css: '#8a5cff', color: [0.45, 0.28, 1.0], where: 'Inside the black hole', power: 'The giant’s landing shakes the ground' },
   ...(GIANTS ? [{ id: 'amount', name: 'Amount', unit: 'mole', css: '#ff5fb4', color: [1.0, 0.3, 0.68], farCol: [0.9, 0.05, 0.45], where: 'On Bramble, the little world where everything is too big', power: 'You grow into a giant' }] : []),
+  ...(GIANTS ? [LIGHT_GEM] : []),
 ];
-// the candela's gem: its place and its power are still to make; add it to GEMS once it can be found
-export const LIGHT_GEM = { id: 'light', name: 'Light', unit: 'candela', css: '#fff3c4', color: [1.0, 0.94, 0.7], farCol: [1.0, 0.62, 0.1], where: 'Somewhere very dark', power: 'Unlocks new looks for your duck' };
 
 
 const V = /* glsl */`

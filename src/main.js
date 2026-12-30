@@ -9,6 +9,7 @@ import { createInput } from './core/input.js';
 import { createAudio } from './core/audio.js';
 import { makeNoiseTextures, chooseOrigin, terrain, O as TO, HALFW, wrapW, deltaW, setGround, pitDark, PIT } from './world/terrain.js';
 import { createGems, GEMS } from './game/gems.js';
+import { createLight } from './game/light.js';
 import { createPostcard } from './game/postcard.js';
 import { createTricks } from './game/tricks.js';
 import { createCreatures } from './game/creatures.js';
@@ -243,7 +244,8 @@ async function boot() {
   const moorBoat = () => { boat.ride(false); if (save.got.boat) boat.moor(null); else boat.moor(quest.spots.boat.x, quest.spots.boat.z); }; // not found yet: it waits at its spot
   moorBoat();
   save.gems ||= {};
-  const gemPow = () => { const g = save.gems, w = P.pow; w.swim = g.pressure ? 1.5 : 1; w.hops = g.freedom ? 3 : 2; w.magnet = g.current ? 1.6 : 1; w.run = g.temperature ? 1.5 : 1; w.surge = g.time ? 2 : 1; w.dash = g.energy ? 1 : 0; w.stomp = g.mass ? 1 : 0; };
+  let gemLooks = []; // (the looks the last call of gemPow unlocked: the Light gem's lantern and candle colour)
+  const gemPow = () => { const g = save.gems, w = P.pow; if (lookShop.setGems) gemLooks = lookShop.setGems(g, GEMS.map((d) => d.id)); w.swim = g.pressure ? 1.5 : 1; w.hops = g.freedom ? 3 : 2; w.magnet = g.current ? 1.6 : 1; w.run = g.temperature ? 1.5 : 1; w.surge = g.time ? 2 : 1; w.dash = g.energy ? 1 : 0; w.stomp = g.mass ? 1 : 0; };
   const gemsEl = $('gems'), gemPanel = $('gemPanel'), gemCardEl = $('gemCard');
   function showGems() {
     const n = gems.count();
@@ -267,6 +269,7 @@ async function boot() {
   const gems = createGems({ scene, on: {
     got(d, n) {
       save.gems[d.id] = 1; store(save); gemPow(); showGems(); gemCard(d, n);
+      if (gemLooks.length) { const u = gemLooks.map((x) => x.label).join(' and '); setTimeout(() => toastLater('Unlocked: ' + u, 'Wear it in Customize', 4200), 5200); }
       audio.pickup(aState.medium === 'water' ? 0 : -2); setTimeout(() => audio.pickup(aState.medium === 'water' ? 5 : 3), 320); flash.v = max(flash.v, 0.9); buzz([20, 40, 20, 40, 60]);
       if (n >= GEMS.length && !save.allGems) setTimeout(allGems, 7000);
       // the Amount gem makes the duck a giant (the step of the story after the jetpack)
@@ -358,6 +361,8 @@ async function boot() {
     if (train && trainW && space.toLocal) gems.by('time').aim = () => (space.world && space.world.id === train.world ? train.pos : space.toLocal(tc.copy(trainW.c)));
     if (space.spots.blackhole) gems.by('mass').aim = () => space.spots.blackhole;
   }
+  // Light: at the bottom of a deep hole on the Cheese Moon
+  const light = createLight({ space, gems, on: GEMS.some((d) => d.id === 'light') });
   space.onSwallowed = () => { $('toast').classList.remove('on'); }; // (words still on the screen go: the scene has none)
   space.onSceneEnd = (id) => { if (id === 'hole') gems.give('mass'); };
   space.recentre = (dx, dz) => { space.shift(dx, dz); rings.shift(dx, dz); }; // (after the tunnel: space, and the rings laid in it, come back over this home)
@@ -503,6 +508,7 @@ async function boot() {
     reactor() { return overWorld(space.reactorWorld || 'snow', () => overSpot(space.spots.reactor, space.reactorWorld || 'snow', 110)) ? 'The reactor' : ''; },
     star() { return overWorld(space.goalWorld || 'moon', () => overSpot(space.goal, space.goalWorld || 'moon', space.bramble ? 14 : 110)) ? (space.bramble ? 'The Amount gem' : 'The star') : ''; },
     nest() { return goNest(); },
+    light() { return light.spot() && overWorld('cheese', () => overSpot(light.spot(), 'cheese', 70)) ? 'The deep hole' : ''; },
     hole() { // 6,000 km from it, on the home side, looking at it (first gear still holds its own there)
       const b = space.spots && space.spots.blackhole, h = (space.places || []).find((p) => p.id === 'home'); if (!b || !h) return '';
       unlock(4); tv.copy(h.pos).sub(b).normalize().multiplyScalar(6000 * KM).add(b); player.place(tv.x, tv.z, tv.y); hold('jet');
@@ -537,6 +543,7 @@ async function boot() {
     tb('tSpace', space.bramble ? 'Bramble · Amount' : 'The star', () => go('star')); tb('tSpace', 'The reactor', () => go('reactor'));
     tb('tSpace', 'Volcano · Energy', () => go('volcano')); tb('tSpace', 'Black hole · Mass', () => go('hole'));
     tb('tSpace', 'The Nest · ducklings', () => go('nest'));
+    if (light.ok) tb('tSpace', 'The deep hole · Light gem', () => go('light'));
     $('testBtn').onclick = () => { panel('opts', false); panel('tests', true); }; $('testClose').onclick = () => panel('tests', false);
   }
   const MILES = [{ v: 343, name: 'Mach 1', sub: 'The speed of sound · 343 m/s', air: true }, { v: 7900, name: 'Orbital speed', sub: '7.9 km/s · fast enough to circle the Earth' },
@@ -1435,7 +1442,7 @@ async function boot() {
     perfGet() { const n = min(perf.n, 4096), a = Array.from(perf.list.subarray(0, n)).sort((x, y) => x - y); return { n, avg: perf.sum / max(perf.n, 1), p50: a[n >> 1], p99: a[min(n - 1, Math.floor(n * 0.99))], max: perf.max }; } };
 
   const DV = window.DV;
-  DV.guide = guide;
+  DV.guide = guide; DV.light = light; DV.lookShop = lookShop;
   if (soundOn) audio.prepare(); // (the sound's graph is built here, behind the loading screen; the first tap only resumes it)
   await say('Letting the light in', 0.95);
   // draw the first frames behind the menu so shaders are compiled before the reveal
