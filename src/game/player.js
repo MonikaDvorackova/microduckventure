@@ -242,7 +242,8 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       // it lands). A second press in the air pushes off into a swim (with webbed feet) or a flight (with wings).
       const swimOff = deep && P.can.swim && !big && I.go;
       if (I.jump && !swimOff) {
-        if ((P.grounded || P.hopLeft > 0) && !(P.can.fly && !deep && !big)) { vel.y = (deep ? 6.2 : 9.5) * pow(S, 0.66); P.grounded = false; P.hopLeft = 0; events.onJump?.(deep); }
+        // (a giant with a flying vehicle takes off at once too: it took many presses)
+        if ((P.grounded || P.hopLeft > 0) && !(P.can.fly && (!deep || big))) { vel.y = (deep ? 6.2 : 9.5) * pow(S, 0.66); P.grounded = false; P.hopLeft = 0; events.onJump?.(deep); }
         else if ((!deep || big) && P.can.fly) { P.grounded = false; setMode('fly'); P.pitch = 0.45; vel.set(sin(P.yaw) * 26 * Sf, max(vel.y, 15 * Sf), -cos(P.yaw) * 26 * Sf); events.onBoost?.(); C.lag += 1.2; }
       }
       // little floaty hops when running under water. A jump pressed during one still jumps (hopLeft): running fast
