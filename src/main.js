@@ -856,7 +856,7 @@ async function boot() {
   // Shift is the boost: a Shift + click must stay a click on the game, never the browser's "open in a new window"
   // or "extend the selection"
   for (const n of ['click', 'auxclick', 'mousedown', 'selectstart', 'dragstart']) addEventListener(n, (e) => { if (!menu && !inRoom && (e.shiftKey || n === 'selectstart' || n === 'dragstart' || e.button === 1)) e.preventDefault(); }, true);
-  function setHow() { $('how').textContent = body.classList.contains('t') ? 'The left thumb moves the duck: put it in the circle at the bottom left and slide it, left and right to turn, up and down to climb and dive. Tap it, a quick tap, to go faster, up to 3 times (the small gauge over the stick says 2, 3 and 4 of 4); a brake, or the thumb off for more than a second and a half, brings back the cruise. The button on the right jumps on the ground and stops the duck in water and air; held close over the land, it lands a flier. The arrows beside the vehicle name change vehicle. Once you have the star, the Giant button above JUMP makes you giant or tiny.' : `Arrows or ${wasd()} steer and move,` + ' the same everywhere: left and right turn, up and down climb and dive. Hold Shift to go fast; let go and press it again for a faster gear (3 in all). Space jumps on the ground and stops the duck in water and air; held close over the land, it lands a flier. The keys 1 to 5 change vehicle, and ' + (azerty ? 'A' : 'Q') + ' and E step to the one before and after; G makes you giant or tiny once you have the star. Mouse: drag to steer, right button to go fast.'; }
+  function setHow() { $('how').textContent = body.classList.contains('t') ? 'The left thumb moves the duck: put it in the circle at the bottom left and slide it, left and right to turn, up to go ahead. In the air, down comes down and the thumb off hovers. Tap it, a quick tap, to go faster, up to 3 times (the small gauge over the stick says 2, 3 and 4 of 4); a brake, or the thumb off for more than a second, brings back the cruise. The button on the right jumps on the ground, stops the duck in water, and in the air (UP) climbs while held. To land, come down to the ground. The arrows beside the vehicle name change vehicle. Once you have the star, the Giant button above JUMP makes you giant or tiny.' : `Arrows or ${wasd()} steer and move,` + ' the same everywhere: left and right turn, up and down climb and dive. Hold Shift to go fast; let go and press it again for a faster gear (3 in all). In the air, without Shift the duck hovers. Space jumps on the ground and stops the duck in water and air. To land, come down to the ground. The keys 1 to 5 change vehicle, and ' + (azerty ? 'A' : 'Q') + ' and E step to the one before and after; G makes you giant or tiny once you have the star. Mouse: drag to steer, right button to go fast.'; }
   setHow();
   // the "load" mark is cleared here and not only on pagehide: in a frame without storage, what is written while the page
   // is being left is lost, and the next load took the reload for a crash and lowered the quality
@@ -1277,8 +1277,8 @@ async function boot() {
       // lost far out among the stars (space.beyond: flying away from every world for a while): the line and the arrow
       // name the nearest world to land on instead of the goal, until the duck turns towards a world
       const bey = space.beyond && space.beyond.on && !away ? space.beyond : null; DV.beyond = bey;
-      const tip = g && g.far && P.mode === 'walk' && P.can.fly && !away ? (touchUI() ? (P.size > 1.5 ? ' · JUMP twice to take off' : ' · JUMP to take off') + ', then tap the stick and climb' : (P.size > 1.5 ? ' · Space twice to take off' : ' · Space to take off') + ', then hold Shift and climb')
-        : g && g.far && P.mode !== 'jet' && P.mode !== 'drive' && P.mode !== 'walk' && P.pos.y < 12000 && !away ? (touchUI() ? ' · tap the stick and climb' : ' · hold Shift and climb')
+      const tip = g && g.far && P.mode === 'walk' && P.can.fly && !away ? (touchUI() ? (P.size > 1.5 ? ' · JUMP twice to take off' : ' · JUMP to take off') + ', then hold UP to climb' : (P.size > 1.5 ? ' · Space twice to take off' : ' · Space to take off') + ', then hold Shift and climb')
+        : g && g.far && P.mode !== 'jet' && P.mode !== 'drive' && P.mode !== 'walk' && P.pos.y < 12000 && !away ? (touchUI() ? ' · hold UP to climb, tap the stick to go faster' : ' · hold Shift and climb')
         : g && g.id === 'home' && (P.mode === 'fly' || P.mode === 'jet') && qs.dist < 4000 ? ' · come down to the ground to land'
         : g && g.id === 'home' && P.size < 1.5 ? (touchUI() ? ' · as a giant: the size button' : ' · as a giant: key G')
         : g && g.id === 'home' && P.mode === 'walk' && qs.dist > 400 ? (touchUI() ? ' · tap the stick to run' : ' · hold Shift to run') : '';
@@ -1457,7 +1457,8 @@ async function boot() {
       }
     }
     // (at the wheel it hops, like the boat; on the train it stops it)
-    const jl = petNear() ? 'Pet' : P.mode === 'walk' ? 'Jump' : P.mode === 'boat' || (P.mode === 'drive' && P.veh && !P.veh.rail) ? 'Hop' : 'Stop';
+    // (flying under the edge of space it climbs: the stick goes ahead and comes down, player.js)
+    const jl = petNear() ? 'Pet' : P.mode === 'walk' ? 'Jump' : P.mode === 'boat' || (P.mode === 'drive' && P.veh && !P.veh.rail) ? 'Hop' : (P.mode === 'fly' || P.mode === 'jet') && P.pos.y < 12000 && !P.sky && !P.drop ? 'Up' : 'Stop';
     if (jl !== jumpShown) { jumpShown = jl; jumpBtn.textContent = jl; }
     const s = input.state.stick;
     if (s.on && !menu) { stick.style.opacity = 1; stick.style.transform = `translate(${s.x0}px,${s.y0}px)`; stickDot.style.transform = `translate(${clamp(s.x - s.x0, -s.r, s.r)}px,${clamp(s.y - s.y0, -s.r, s.r)}px)`; }
