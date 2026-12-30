@@ -106,7 +106,7 @@ void main() {
   // the patches glow faintly (the carpets most), and that glow keeps its colour through the water (a grey haze, not // sea pass
   // the water's red-eating blue), so from mid-water the floor still reads as patches of magenta, purple and green // sea pass
 #ifdef FLORA
-  vec3 gw = uCam.y < 0. ? tc * fd * (.35 + .65 * ss(.42, .58, fl.y)) * (.012 + .75 * ss(12., 70., dist)) * (.6 + .6 * B.b) * exp(-.018 * dist) * ss(uFar, uFar * .8, dist) : vec3(0.); // sea pass
+  vec3 gw = uCam.y < 0. ? tc * fd * (.35 + .65 * ss(.42, .58, fl.y)) * (.012 + 1.1 * ss(14., 80., dist)) * (.6 + .6 * B.b) * exp(-.014 * dist) * ss(uFar, uFar * .8, dist) : vec3(0.); // sea pass
 #else
   vec3 gw = vec3(0.);
 #endif
