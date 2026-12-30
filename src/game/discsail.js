@@ -13,9 +13,7 @@ export function createDiscSail({ P, player, space, boat, duck, camera, can, hasB
   const rx = new V3(), hP = new V3(), nP = new V3(), dH = new V3(), cb = new V3();
   const qT = new THREE.Quaternion(), qI = new THREE.Quaternion(), qU = new THREE.Quaternion(), qF = new THREE.Quaternion();
   let steer = 0, fwd = 0, go = 0, boost = 0, jumpEdge = false, jumpWas = false, lastH = 0, lastD = 0, seen = false;
-  // on the rim (held): the boat's own sailing, and the disc's drift round the hole, in radians a second round the heart
-  // (a few degrees a second: the stars drift by, they do not stream); the boost sails 1.6 times as fast
-  const RIM_V = 0.075, RIM_TURN = 0.015;
+  const RIM_V = 0.075, RIM_TURN = 0.015, RIM_SINK = 0.75;
   const live = () => !!(space.labs && space.labs.holeEnd);
   const hold = () => (space.hole && space.hole.holdR ? space.hole.holdR / RS : 0);   // in radii (0: no hold)
   // where the duck is round the hole: radius in radii of the shadow, angle in the disc, height off it
@@ -44,7 +42,7 @@ export function createDiscSail({ P, player, space, boat, duck, camera, can, hasB
     // (held by the hole: it comes down onto the rim just inside the hold, as far out as it is from the heart)
     st.rho0 = w.rho; st.rhoT = held ? clamp(Math.hypot(w.rho, w.h), H.r0 * 1.2, 2.9) : w.rho;
     if (held) st.landT = clamp(Math.hypot(st.rhoT - w.rho, w.h) * RS / (450 * KM), 0.8, 2.2);
-    st.head = sp > 100 ? atan2(vi, vt) : 0.6; st.v = min(sp, held ? RIM_V * st.rhoT * RS : 190 * KM); st.roll = 0; st.rides++;
+    st.head = sp > 100 ? atan2(vi, vt) : 0.6; st.v = min(sp, RIM_V * st.rhoT * RS); st.roll = 0; st.rides++;
     st.hop = 0; st.hv = 0; st.hops = 0;
     put(0, 0); api.on.start?.(held);
   }
@@ -77,41 +75,34 @@ export function createDiscSail({ P, player, space, boat, duck, camera, can, hasB
   function ride(dt) {
     if (st.mode !== 'sail') return null;
     st.land = min(1, st.land + dt / st.landT);
-    const hr = hold(), rim = !!(hr && st.rho < hr && space.hole.sink), d = st.rho * RS, q = H.r1 / st.rho;
-    let vi, vt;
-    if (rim) {
-      // calm: the boat sails where the stick points on the screen (right and left round the hole, up towards it), its
-      // bow turning there as a boat's does; let go, it slows and the disc drifts it round
-      rx.crossVectors(inG, nG); const sr = rx.dot(tG) < 0 ? -1 : 1;            // which way round the hole is the screen's right
-      const ax_ = steer * sr, ay_ = fwd, amt = min(1, Math.hypot(ax_, ay_));
-      let turn = 0;
-      if (amt > 0.12) {
-        let dh = atan2(ay_, ax_) - st.head; dh = atan2(sin(dh), cos(dh));
-        turn = clamp(dh, -2.2 * dt, 2.2 * dt); st.head += turn; st.head = atan2(sin(st.head), cos(st.head));
-        st.v = damp(st.v, amt * max(0, cos(dh)) * RIM_V * d * (boost ? 1.6 : 1), 1.6, dt);
-      } else st.v = damp(st.v, 0, 1.2, dt);
-      st.turnW = dt > 0 ? turn / dt : 0;
-      st.roll = damp(st.roll, 0.18 * clamp(st.turnW / 2, -1, 1) * st.lr, 4, dt);
-      const own = st.v * sin(st.head);                                        // its sailing towards the hole, m/s
-      vi = space.hole.sink(d, clamp(-own / (150 * KM), -1, 1));                // the hole's law: diving hastens, sailing out slows
-      vt = st.v * cos(st.head) + RIM_TURN * Math.sqrt(q) * d;
-      // the hop: off the disc and back onto it, as at sea (and one more in the air)
-      if (jumpEdge && st.land >= 1 && (st.hop <= 0 || st.hops < (P.pow && P.pow.hops || 2))) {
+    const hr = hold(), held = !!(hr && st.rho < hr && space.hole.sink), d = st.rho * RS, q = H.r1 / st.rho;
+    // calm: the boat sails where the stick points on the screen (right and left round the hole, up towards it), its bow
+    // turning there as a boat's does; let go, it slows and the disc drifts it round
+    rx.crossVectors(inG, nG); const sr = rx.dot(tG) < 0 ? -1 : 1;              // which way round the hole is the screen's right
+    const ax_ = steer * sr, ay_ = fwd, amt = min(1, Math.hypot(ax_, ay_));
+    let turn = 0;
+    if (amt > 0.12) {
+      let dh = atan2(ay_, ax_) - st.head; dh = atan2(sin(dh), cos(dh));
+      turn = clamp(dh, -2.2 * dt, 2.2 * dt); st.head += turn; st.head = atan2(sin(st.head), cos(st.head));
+      st.v = damp(st.v, amt * max(0, cos(dh)) * RIM_V * d * (boost ? 1.6 : 1), 1.6, dt);
+    } else st.v = damp(st.v, 0, 1.2, dt);
+    st.turnW = dt > 0 ? turn / dt : 0;
+    st.roll = damp(st.roll, 0.18 * clamp(st.turnW / 2, -1, 1) * st.lr, 4, dt);
+    const own = st.v * sin(st.head);                                           // its sailing towards the hole, m/s
+    let vi = held ? RIM_SINK * space.hole.sink(d, clamp(-own / (150 * KM), -1, 1))   // held: the hole's law (diving hastens, sailing out slows)
+      : own + 30 * KM * q * q;                                                 // free: its sailing, and a drift inwards
+    const vt = st.v * cos(st.head) + RIM_TURN * Math.sqrt(q) * d;
+    // the hop: off the disc and back onto it, as at sea (and one more in the air); outside the hold the one in the air leaves the disc
+    let leave = false;
+    if (jumpEdge && st.land >= 1) {
+      if (st.hop > 0 && !held) leave = true;
+      else if (st.hop <= 0 || st.hops < ((P.pow && P.pow.hops) || 2)) {
         st.hv = (boost ? 10.5 : 8.5) * (st.hop > 0 ? 0.9 : 1) * Math.sqrt(P.size || 1); st.hops = st.hop > 0 ? st.hops + 1 : 1; st.hop = max(st.hop, 0.001); api.on.hop?.();
       }
-      if (st.hop > 0) {
-        st.hv -= 24 * dt; st.hop += st.hv * dt;
-        if (st.hop <= 0) { if (st.hv < -3) api.on.land?.(min(1, -st.hv / 14)); st.hop = 0; st.hv = 0; st.hops = 0; }
-      }
-    } else {
-      // the boat's own sailing: the stick turns it (right is right on either side of the disc), forward and the boost sail it
-      st.head += st.side * steer * 1.5 * dt; st.head = atan2(sin(st.head), cos(st.head));
-      st.roll = damp(st.roll, steer * 0.2, 4, dt);
-      st.v = damp(st.v, (boost ? 190 : go > 0.1 ? 80 : 0) * KM, 2.2, dt);
-      const own = st.v * sin(st.head);
-      vi = own + 30 * KM * q * q;                                                // free: its sailing, and a drift inwards
-      vt = st.v * cos(st.head) + 0.09 * Math.pow(q, 1.5) * d;                    // its sailing, and the disc's turn
-      st.hop = 0; st.hv = 0;
+    }
+    if (st.hop > 0) {
+      st.hv -= 24 * dt; st.hop += st.hv * dt;
+      if (st.hop <= 0) { if (st.hv < -3) api.on.land?.(min(1, -st.hv / 14)); st.hop = 0; st.hv = 0; st.hops = 0; }
     }
     if (st.land < 1 && st.rhoT !== st.rho0) { const k = st.land * st.land * (3 - 2 * st.land); st.rho = st.rho0 + (st.rhoT - st.rho0) * k; vi = 0; }   // coming down onto the rim
     else st.rho -= vi * dt / RS;
@@ -120,16 +111,16 @@ export function createDiscSail({ P, player, space, boat, duck, camera, can, hasB
     put(st.v * cos(st.head), vi);   // (the speed shown, and the star streaks: its own way over the disc, without the disc's turn)
     if (st.rho <= H.r0 * 1.02) { end('slip'); return false; }
     if (st.rho >= H.r1) { end('rim'); return false; }
-    if (jumpEdge && !rim) { end('jump'); return false; }
+    if (leave) { end('jump'); return false; }
     return true;
   }
   api.wrapRide = (next) => (dt, onWater) => { const r = ride(dt); return r === null ? (next ? next(dt, onWater) : false) : r; };
   function lean(o) { o.position.sub(P.pos).applyQuaternion(qT).add(P.pos); o.quaternion.premultiply(qT); }
   api.update = (dt = 1 / 60) => {
     const on = st.mode === 'sail';
-    // the calm (P.calm, 0..1, read by the game's camera, post, sound, space dust and speed shown): while the hole holds
-    // the duck, sailing or not, then through its fall and its number; it eases off as the tunnel opens
-    const hs = space.hole ? space.hole.state : 'far', calmT = (hs === 'pull' && space.hole.hold >= 0.999) || hs === 'fall' ? 1 : 0;
+    // the calm (P.calm, 0..1, read by the game's camera, post, sound, space dust and speed shown): on the disc, and while
+    // the hole holds the duck, sailing or not, then through its fall and its number; it eases off as the tunnel opens
+    const hs = space.hole ? space.hole.state : 'far', calmT = on || (hs === 'pull' && space.hole.hold >= 0.999) || hs === 'fall' ? 1 : 0;
     P.calm = (P.calm || 0) + (calmT - (P.calm || 0)) * min(1, dt * 2.5); if (!calmT && P.calm < 0.002) P.calm = 0;
     st.camK = on ? min(1, st.camK + dt * 1.4) : max(0, st.camK - dt * 2.5);
     if (!on && st.camK <= 0) return;
@@ -150,10 +141,9 @@ export function createDiscSail({ P, player, space, boat, duck, camera, can, hasB
       const k = st.camK * st.camK * (3 - 2 * st.camK), S = P.size || 1;
       if (space.spots && space.spots.blackhole) cG.copy(space.spots.blackhole).sub(P.pos).normalize(); else cG.copy(inG);
       cb.copy(P.pos).addScaledVector(nG, -st.hop);   // (from the disc under the boat: a hop rises in the picture)
-      // on the rim the boat slides across the picture as it sails left or right: the camera follows it a little late
-      const hr = hold(), rimNow = on && hr && st.rho < hr;
+      // on the disc the boat slides across the picture as it sails left or right: the camera follows it a little late
       rx.crossVectors(cG, nG).normalize();
-      const lat = rimNow ? P.vel.dot(rx) / max(1, RIM_V * st.rho * RS) : 0;   // its own sailing across the screen, in cruises
+      const lat = on ? P.vel.dot(rx) / max(1, RIM_V * st.rho * RS) : 0;   // its own sailing across the screen, in cruises
       st.camX = damp(st.camX, -clamp(lat, -1.6, 1.6) * 3.4 * S, 1.5, dt);
       to.copy(cb).addScaledVector(cG, -9.5 * S).addScaledVector(nG, 3.4 * S).addScaledVector(tG, -1.5 * S).addScaledVector(rx, st.camX);
       look.copy(cb).addScaledVector(cG, 40 * S).addScaledVector(nG, 7 * S);
