@@ -6,13 +6,11 @@ import { lakeRadius } from './surface.js';
 import { makeMesher, dogTop, breathW, DOG } from './dog.js';
 import { LAKE_GLSL } from './lakewater.js';
 import { createDragon } from './dragon.js';
-import { createFlyers } from './flyers.js';
 import { createUnder } from './under.js';
 import { createGiants } from './sleepers.js';
 import { createReachy } from './reachy.js';
 import { PET_GLSL, PET_VERT, PET_FRAG, petUniforms, createDogPet } from './dogpet.js';
 import { createSecretMesh } from './wampo_secret.js';
-import { pondSD, pondTexture, pondFrame, POND_HALF } from './ponds.js';
 
 const sstep = (a, b, x) => { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
 export const DOG_SIZE = 560;      // metres to one unit of dog.js: 2.4 km from nose to tail, 430 m high at the withers; it fills half of its lake's width
@@ -303,7 +301,6 @@ export function createWampo({ Q }, U, L, F, big, wd) {
   const feathers = new THREE.Mesh(featherGeometry(56), worldMaterial({ vert: FEATHER_VERT, frag: FEATHER_FRAG, side: THREE.DoubleSide, uniforms: air }));
   for (const o of [fish, feathers]) { o.frustumCulled = false; o.visible = false; group.add(o); }
   fish.name = 'wampo fish'; feathers.name = 'wampo feathers';
-  const flyers = createFlyers(air); group.add(flyers); flyers.name = 'wampo flyers';   // whales, rays, jellyfish, turtles, paper birds, puffers in the air (flyers.js)
   const dragon = createDragon(air); group.add(dragon.mesh);   // the sky dragon: rare (dragon.js)
   const giants = createGiants(U, F, wd, m, f0); group.add(giants.group);   // the other sleepers, round the world (sleepers.js)
   const deep = createUnder(air, { floorAt, S, V }); group.add(deep.group);   // what lives in the water (under.js)
@@ -311,8 +308,7 @@ export function createWampo({ Q }, U, L, F, big, wd) {
   // the bar of sand it lies on, for the lake's picture (bodies.js): half sizes along and across the dog, how it is turned
   { const uu = big.uniformsOf('wampo'), e = uu.uVolE.value, e2 = new V3().crossVectors(m, e), c = dogO.clone().addScaledVector(dx, mid[0] * S).addScaledVector(dz, mid[1] * S).sub(dogO);
     uu.uIsle.value.set((DOG.hi[2] - DOG.lo[2]) / 2 * S + 120, (DOG.hi[0] - DOG.lo[0]) / 2 * S + 100, dz.dot(e), dz.dot(e2));
-    uu.uIsleC.value.set(c.dot(e), c.dot(e2), 1);
-    uu.uPondT.value = pondTexture(THREE); uu.uPondB.value.set(1 / (2 * POND_HALF), 1530, 0, 1); }   // its two ponds (ponds.js)
+    uu.uIsleC.value.set(c.dot(e), c.dot(e2), 1); }
   const uIsleC = big.uniformsOf('wampo').uIsleC;
   const ud = { ...U, uAt: { value: new V3() }, uX: { value: new V3() }, uY: { value: new V3() }, uZ: { value: new V3() }, uDog: { value: new THREE.Vector4(S, 0, 0, 0) },
     uSkyL: { value: new THREE.Vector4(...(wd.look.sky || [0.5, 0.6, 0.8, 0.4])) }, ...petUniforms() };
@@ -340,18 +336,13 @@ export function createWampo({ Q }, U, L, F, big, wd) {
     const bowl = (V.Dc - V.lake) - Math.sqrt(Math.max(V.Rc * V.Rc - rho2, 0));
     return Math.max(bowl, Math.min(CONE_H * (1 - barE(X, Z)), lvl + 0.05)) - lvl;
   }
-  const RL2 = lakeRadius(V) ** 2;
   function ground(x, z, g0, TO) {
     let y = g0;
     for (let it = 0; it < 3; it++) {   // (the game's up is not quite the lake's: twice more from where the first try lands)
       F.toUniverse(q.set(x, y, z)).sub(dogO);
       const X = q.dot(dx), Z = q.dot(dz), ly = q.dot(m), lvl = -(X * X + Z * Z) / (2 * V.lake), e = barE(X, Z);
-      // (round the ponds, within the bowl, the land is at the water's level: ponds.js)
-      // In a pond the floor comes up to its shore (1 m for 2 out from it), so the duck walks out of the water there
-      const sdp = X * X + Z * Z < RL2 ? pondSD(Z - mid[1] * S, X - mid[0] * S) : -1e9, land = sdp > 0, slope = sdp > -260;
-      if (e > 1.6 && !slope) return onSleeper(x, z, g0);
-      let top = e > 1.6 ? -1e9 : Math.min(CONE_H * (1 - e), lvl + 0.05);
-      if (slope) top = Math.max(top, lvl + (land ? Math.min(0.3 + 0.05 * sdp, 1.2) : 0.5 * sdp));   // (on land: a little above the water, so no wave reaches it)
+      if (e > 1.6) return onSleeper(x, z, g0);
+      let top = Math.min(CONE_H * (1 - e), lvl + 0.05);
       const lx = X / S, lz = Z / S;
       if (lx > DOG.lo[0] - 0.5 && lx < DOG.hi[0] + 0.5 && lz > DOG.lo[2] - 0.5 && lz < DOG.hi[2] + 0.5) {
         let h = dogTop(lx, lz);
@@ -412,7 +403,7 @@ export function createWampo({ Q }, U, L, F, big, wd) {
     pet.update(dt, camera, time, pU || camU, !!dog && dog.visible);
     uIsleC.value.z = dog && alt < 60e3 ? sstep(25e3, 55e3, alt) : 1;   // from far the dog is painted on its bar of sand
     giants.update(dt, camU, time, alt);
-    fish.visible = alt < 30e3; flyers.visible = fish.visible; feathers.visible = alt < SHELL && uSea.value.w > 0;   // (no feathers in the water)
+    fish.visible = alt < 30e3; feathers.visible = alt < SHELL && uSea.value.w > 0;   // (no feathers in the water)
     dragon.update(dt, time, alt);
     if (fish.visible || dragon.mesh.visible) {
       F.dirToGame(v.copy(dogO).sub(camU)); air.uAt.value.copy(v);
@@ -424,7 +415,7 @@ export function createWampo({ Q }, U, L, F, big, wd) {
     return { open, awake, shellSolid: !(st.open || under) };
   }
   // a good place to stand: on the beach on the side away from the giant, 60 m from the water, looking at the dog
-  const shoreU = pondFrame(V3, wd, V, m, f0, S).beach;   // (the unit direction of the beach, from the world's middle)
-  return { group, update, ground, groundO, reachy, dogO, shoreU, RS, fish, flyers, feathers, dragon, giants, under: deep, secret, S, dx, dz, m, Rl: lakeRadius(V), floorAt, uSea, pet, get dog() { return dog; },
+  const shoreU = (() => { const r = lakeRadius(V) + 60, n = m.clone().multiplyScalar(wd.r).addScaledVector(f0, r).normalize(); return n; })();
+  return { group, update, ground, groundO, reachy, dogO, shoreU, RS, fish, feathers, dragon, giants, under: deep, secret, S, dx, dz, m, Rl: lakeRadius(V), floorAt, uSea, pet, get dog() { return dog; },
     poke() { flick = 1; flickT = 7 + 9 * Math.random(); } };   // (its ear flicks: the one by the secret)
 }

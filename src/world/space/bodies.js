@@ -104,7 +104,6 @@ uniform vec4 uSky;      // rgb, strength: the light of the world's own sky (Lake
 uniform vec4 uPond;     // rgb = the pond's water (w = 0: the Nest's own); w = 1: white sand round it
 uniform vec4 uIsle;     // a bar of sand in the pond (x = 0: none): half sizes along and across, cos and sin of its turn
 uniform vec3 uIsleC;    // its middle in the pond (m along uVolE, across); z = how much of what lies on it is painted (seen from far)
-uniform sampler2D uPondT; uniform vec4 uPondB;   // Lake Wampo's ponds: metres to their shore round the bar (ponds.js); w = 0: none
 uniform vec4 uCars[4];  // vehicles standing on the ground (vehicles.js): centre in the game's coordinates, radius of the shadow
 uniform vec4 uLamp;     // the nearest vehicle's headlamps: where, how strong
 uniform vec3 uLampDir;
@@ -347,12 +346,10 @@ void main() {
       vec3 pv = ((uPh - uCrtH) + (uPl - uCrtL)) + rdu * t;
       vec2 p2 = vec2(dot(pv, uVolE), dot(pv, cross(uVolM, uVolE)));
       float ra = length(p2);                                                 // metres from the axis
-      float sdP = 1e4;   // Lake Wampo: metres to the shore of its ponds (under 0 in the water), round the bar the dog lies on
-      if (uPondB.w > 0.) { vec2 qp = p2 - uIsleC.xy; qp = vec2(qp.x * uIsle.z + qp.y * uIsle.w, qp.y * uIsle.z - qp.x * uIsle.w); sdP = (textureLod(uPondT, qp * uPondB.x + .5, 0.).r - .5) * uPondB.y; }
       if (uPond.w > .5) {
         // Lake Wampo: the whole world is a meadow, from the top of the beach on; wide fields of flowers in it,
         // pink, lilac and butter, that read as soft patches of colour from far
-        float gr = uPondB.w > 0. ? ss(25., 95., sdP + (dt.a - .5) * 60.) : ss(uMeadow.z + 70., uMeadow.z + 190., ra + (dt.a - .5) * 90.);
+        float gr = ss(uMeadow.z + 70., uMeadow.z + 190., ra + (dt.a - .5) * 90.);
         vec4 f1 = tri(uMap, n * 7.3 + .4, w), f2 = tri(uMap, n * 31. + 1.7, w);
         vec3 grass = mix(vec3(.15, .33, .10), vec3(.29, .45, .15), dt.b) * (.7 + .5 * fine);
         vec3 bloom = mix(mix(vec3(.42, .15, .25), vec3(.25, .19, .45), ss(.40, .52, f2.g)), vec3(.47, .36, .10), ss(.56, .68, f2.g));
@@ -371,7 +368,6 @@ void main() {
                            + .9 * afar * exp(-ra * ra / (uVol.x * uVol.x * .35)));
         if (onV && bowl) {
           if (uMeadow.y > .5) {
-            vec3 dryA = alb;   // (what the ground there is: the land round Lake Wampo's ponds)
             if (lava > .5) {
               // a pond: ripples that drift, darker where it is deep, the Earth's light and the sun's glint on it
               float w1 = texture(uMap, p2 * (1. / 19.) + vec2(uTime * .011, 0.)).g, w2 = texture(uMap, p2 * (1. / 7.) - vec2(0., uTime * .017)).a;
@@ -389,7 +385,7 @@ void main() {
               float fr = .2 + .8 * pow(sat(1. - dot(N, -rdu)), 3.);
               // what it mirrors: the Earth (straight down in the universe's axes, wide in this sky) or space
               em = SHINE * (.5 * uShineK * uShineK * fr * ss(.3, .55, -reflect(rdu, N).y)) + uAir.rgb * (.05 * fr);
-              gloss = uPondB.w > 0. ? .4 : 1.5;   // (Lake Wampo: a soft glint, not a white lake)
+              gloss = 1.5;
               if (uSea.x > 0.) {
                 // deep water: what lies under it, seen through it (the game's sea optics, lakewater.js)
                 vec3 pf = oL + dL * tfl; float hpf = min(pf.y + dot(pf.xz, pf.xz) / (2. * uSea.z), 0.), dw = max(tfl - t, 0.);
@@ -398,9 +394,8 @@ void main() {
                 float ry = dot(rdu, n), rw = ry * 1.33 / sqrt(1. + ry * ry * .7689), mu = max(dot(rdu, sunU), 0.);
                 vec3 cw = c0 * exp(-LAKE_SIG * dw * 1.3) + fogW(0., rw, mu, dw) * 2.6;
                 float rz = min(ry, -.05); rz = rz * 1.33 / sqrt(1. + rz * rz * .7689);
-                cw = mix(cw, uPondB.w > 0. ? vec3(.04, .25, .44) * (.85 + .3 * mu) : fogW(0., rz, mu, 400.) * 2.6, .9 * ss(300., 3500., uSea.w));   // (from high, a deep clear blue)
+                cw = mix(cw, fogW(0., rz, mu, 400.) * 2.6, .9 * ss(300., 3500., uSea.w));
                 cw += vec3(.05, .40, .36) * (exp(hpf * .018) * (.5 + .5 * ss(300., 3500., uSea.w)));   // a lagoon: turquoise where the floor is near
-                cw = mix(cw, vec3(.16, .52, .50) * (lakeSun(pf.xz, -4., tfl) * .6 + .5), .75 * ss(-170., -5., sdP));   // by the ponds' shores, shallows
                 alb = vec3(0.); em += (cw * (1. - .6 * fr) + vec3(.40, .58, .95) * (.45 * fr)) * (.86 + .28 * w1);
               }
               if (uIsle.x > 0.) {
@@ -414,15 +409,10 @@ void main() {
                 dry = mix(dry, vec3(.78, .50, .20), uIsleC.z * ss(.80, .62, length(q / (uIsle.xy * vec2(.9, .78)))));
                 alb = mix(alb, dry, sand); em *= 1. - sand; gloss = mix(gloss, .03, sand); N = normalize(mix(N, n, sand));
               }
-              if (uPondB.w > 0.) {
-                // round the ponds the land is at the water's level: a beach, then the meadow
-                float land = ss(-2., 2., sdP + (w1 - .5) * 14.);
-                alb = mix(alb, dryA, land); em *= 1. - land; gloss = mix(gloss, .03, land); N = normalize(mix(N, n, land));
-              }
             } else {
               // its bank: bare earth just above the water (white sand, far up the beach, on Lake Wampo)
               float hb = length(uPh + (uPl + rdu * t)) - r - uVol.z;
-              alb = uPond.w > .5 ? mix(vec3(.62, .51, .37) * (.72 + .28 * tex) * (.75 + .25 * ss(0., 1.2, hb)), alb, max(ss(4., 16., hb + (dt.a - .5) * 6.), uPondB.w * ss(60., 140., sdP))) : mix(vec3(.46, .38, .25) * tex, alb, ss(.1, .8, hb));
+              alb = uPond.w > .5 ? mix(vec3(.62, .51, .37) * (.72 + .28 * tex) * (.75 + .25 * ss(0., 1.2, hb)), alb, ss(4., 16., hb + (dt.a - .5) * 6.)) : mix(vec3(.46, .38, .25) * tex, alb, ss(.1, .8, hb));
             }
           } else if (lava > .5) {
             vec2 fl = p2 * (1. / 520.) + vec2(uTime * .0035, 0.);
@@ -551,8 +541,6 @@ void main() {
         float win = ss(.655, .70, cz);                             // the round window overhead; outside it the water mirrors its own depth
         vec3 above = mix(vec3(.74, .88, 1.06), vec3(.30, .54, 1.), ss(0., .9, dot(sd, n))) * 1.3 + SUNC * 3. * pow(max(dot(sd, sunU), 0.), 90.);
         vec3 c = mix(fogW(0., -.4, mu, 300.) * 1.1 + vec3(.01, .03, .04), above, win);
-        if (uPondB.w > 0.) { vec2 qp = pf.xz - uIsleC.xy; qp = vec2(qp.x * uIsle.z + qp.y * uIsle.w, qp.y * uIsle.z - qp.x * uIsle.w);
-          c = mix(c, vec3(.035, .045, .03), ss(-2., 2., (textureLod(uPondT, qp * uPondB.x + .5, 0.).r - .5) * uPondB.y)); }   // (the land round the ponds, seen from under the water)
         col = c * exp(-LAKE_SIG * t) + fogW(uSea.w, ry, mu, t);
       } else {
         float hpf = min(pf.y + dot(pf.xz, pf.xz) / (2. * uSea.z), 0.);
@@ -736,7 +724,7 @@ export function createBodies({ Q }, U, L) {
     const uAlt = { value: 1e6 }, uPh = { value: new THREE.Vector3() }, uPl = { value: new THREE.Vector3() };
     const m = add(hull, worldMaterial({ vert: VERT, frag: F_WORLD, side: THREE.BackSide, ...over, uniforms: { ...U,
       uBody: seen(wd.c, wd.r, { uAlt, uPh, uPl, far: k.far || 0 }), uAlt, uPh, uPl,
-      uSky: { value: v4(k.sky, 0) }, uPond: { value: v4(k.pond, 0) }, uIsle: { value: new THREE.Vector4() }, uPondT: { value: null }, uPondB: { value: new THREE.Vector4() }, uIsleC: { value: new THREE.Vector3() }, uSea: { value: new THREE.Vector4() }, uAxes: { value: new THREE.Matrix3().multiplyScalar(wd.r * (k.air ? 1.62 : 1.27)) },
+      uSky: { value: v4(k.sky, 0) }, uPond: { value: v4(k.pond, 0) }, uIsle: { value: new THREE.Vector4() }, uIsleC: { value: new THREE.Vector3() }, uSea: { value: new THREE.Vector4() }, uAxes: { value: new THREE.Matrix3().multiplyScalar(wd.r * (k.air ? 1.62 : 1.27)) },
       uShineK: { value: RE / (RE + Math.max(wd.c.y, 0)) },
       uTint: { value: v4(k.tint, 0) }, uTint2: { value: v4((k.tint2 || [0, 0, 0]).slice(0, 3).concat(k.snow || 0), 0) }, uCap: { value: v4(k.cap || [0, 0, 0, 2], 2) }, uGlow: { value: v4(k.glow, 0) },
       uAir: { value: v4(k.air, 0) }, uLook: { value: v4(k.bands || [0, 0, 0, 1], 1) }, uFloor: { value: v4(k.floor || [0.75, 0.75, 0.75], 0) },

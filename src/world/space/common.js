@@ -94,11 +94,10 @@ export function layout() {
   { const r = 48 * KM, c = reachy.c.clone().addScaledVector(sunAz, 300 * KM).addScaledVector(up, 80 * KM);
     const m = up.clone().multiplyScalar(Math.cos(0.14)).addScaledVector(sunAz, -Math.sin(0.14)).normalize();
     const lat = lattice(r, { seed: 9, dens1: 0, dens2: 0 });
-    // the lake's bowl: 5.6 km in radius and 340 m deep in its middle (a lake to go down into), a bank 350 m wide that
-    // rises 50 m, then a very gentle hill down to the plain, 15 km out. The bowl sits on that rise, its floor 4 m above
-    // the ball: all of its water is above the ball's own ground. Its water is two ponds, a big one and a small one,
-    // with land at the water's level round them (ponds.js)
-    lat.volc = volcano(r, m, { h: 520, foot: 15000, bowl: 1e6, bottom: 4, lake: 340, sink: 0.35, round: true, deep: true });
+    // the lake: 2.7 km in radius and 200 m deep in its middle (a lake to go down
+    // into), a beach 350 m wide that rises 55 m, then a very gentle hill down to the plain, 9.5 km out. The lake sits
+    // on that rise, its floor 4 m above the ball: all of its water is above the ball's own ground.
+    lat.volc = volcano(r, m, { h: 289, foot: 9500, bowl: 29300, bottom: 4, lake: 200, sink: 0.35, round: true, deep: true });
     // look.sky: the light of its own sky (rgb, strength); pond: its water (rgb; w = 1: white sand round it, and a bar
     // of sand in its middle); far: not drawn from farther than this (m); locked: closed until the game opens it
     worlds.push({ id: 'wampo', name: 'Lake Wampo', c, r, g: 0.3, lat, locked: true,
