@@ -232,7 +232,8 @@ function tortoise() {
     },
   };
 }
-export const MAKERS = [cat, rabbit, tortoise];
+// (named here, not by make.name: the release build renames functions, and PLACES[make.name] was undefined there)
+export const MAKERS = [['cat', cat], ['rabbit', rabbit], ['tortoise', tortoise]];
 
 // ---------------------------------------------------------------- working one out, a little at a time
 // The marks of a face, laid on the skin: each point is carried along `dir` of the head's frame until it meets the skin
@@ -432,8 +433,8 @@ export function createGiants(U, F, wd, m, f0) {
   const group = new THREE.Group(); group.name = 'lake giants';
   const s0 = new V3().crossVectors(m, f0), sunU = F.dirToUniverse(G.uSun.value.clone()).normalize();   // (the sun never moves in the universe)
   const sky = { value: new THREE.Vector4(...(wd.look.sky || [0.5, 0.6, 0.8, 0.4])) }, air = { value: 1 };
-  const list = MAKERS.map((make) => {
-    const name = make.name, [far, way, nose] = PLACES[name], a = far / wd.r;
+  const list = MAKERS.map(([name, make]) => {
+    const [far, way, nose] = PLACES[name], a = far / wd.r;
     const go = f0.clone().multiplyScalar(cos(way)).addScaledVector(s0, sin(way)), up = m.clone().multiplyScalar(cos(a)).addScaledVector(go, sin(a)).normalize();
     const back = m.clone().multiplyScalar(sin(a)).addScaledVector(go, -cos(a)).normalize(), side = new V3().crossVectors(up, back);
     const z = back.clone().multiplyScalar(cos(nose)).addScaledVector(side, sin(nose)).normalize(), x = new V3().crossVectors(up, z).normalize();

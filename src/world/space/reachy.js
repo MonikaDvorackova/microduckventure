@@ -121,12 +121,12 @@ export function createReachy(U, L, tier) {
   const v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   let awake = 0, rev = -1;
   const ease = (x) => x * x * (3 - 2 * x);
-  // open: the lake is open (it wakes then, seen from home); sunG: towards the sun, in the game's axes
+  // open: the lake is open (it wakes once the duck is within 1,600 km); sunG: towards the sun, in the game's axes
   function update(F, camU, dt, time, open, sunG, fovK, haze = 0) {
     u.uHaze.value.w = haze;
     const d = camU.distanceTo(mid); v.copy(camU).sub(R.c);
     u.uRo.value.set(v.dot(X) / KM, v.dot(Y) / KM, v.dot(Z) / KM);
-    awake = Math.max(0, Math.min(1, awake + (open ? dt / 7 : -dt / 4)));
+    awake = Math.max(0, Math.min(1, awake + (open && d < 1.6e6 ? dt / 7 : open ? 0 : -dt / 4)));
     const w = ease(awake), wig = w * 0.16 * Math.sin(time * 0.7) * (0.6 + 0.4 * Math.sin(time * 0.23));
     // asleep: the head down in its collar, the antennas hanging behind; awake: it looks down at its lake
     u.uPose.value.set(0.52 - 0.22 * ease(Math.min(1, awake * 1.6)) + 0.03 * w * Math.sin(time * 0.31), 17 - 27 * ease(Math.min(1, awake * 1.4)), 3.0 * (1 - ease(Math.max(0, awake * 1.5 - 0.5))) + wig, w);

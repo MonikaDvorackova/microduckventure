@@ -40,7 +40,7 @@ void main() {
     float drift = uTime * .0012;
     vec4 c1 = tri(n * .41 + vec3(drift, .13, .3), w), c2 = tri(n * 1.37 - vec3(.2, drift * 2., 0.), w), c3 = tri(n * 4.3 + vec3(.5, .1, drift), w);
     float bank = c1.b * .5 + c2.b * .33 + c3.b * .17;
-    float al = mix(1., ss(.56, .72, bank) * .85, uShell.y) * ss(0., 2500., uShell.x);   // (open: a few banks, the meadows and the lake between them)
+    float al = mix(1., ss(.46, .58, bank), uShell.y) * ss(0., 2500., uShell.x);
     float ndl = dot(n, sunU), lit = .16 + .84 * sat(ndl * .8 + .32);
     vec3 col = mix(vec3(.40, .50, .74), vec3(.82, .84, .88), sat((bank - .3) * 3.2)) * (SUNC * 1.35 * lit + vec3(.05, .06, .09));
     col += vec3(1., .80, .52) * (.30 + .12 * sin(uTime * .5)) * (1. - uShell.y) * ss(.52, .30, bank);   // closed, a warm light glows in its folds
@@ -371,7 +371,7 @@ export function createWampo({ Q }, U, L, F, big, wd) {
     const under = dW < RS - 30;
     open = under ? 1 : Math.max(0, Math.min(1, open + (st.open && awake > 0.6 ? dt / 5 : st.open ? 0 : -dt / 3)));
     uShell.value.set(dW - RS, open * open * (3 - 2 * open), wd.r, 0);
-    shell.visible = dW < (st.open ? 9e6 : 2.6e6);
+    shell.visible = dW < 2.6e6;
     // the dog: worked out within 150 km, shown within 60
     if (!dog && alt < 150e3) buildDog(alt < 20e3 ? 30 : 4);
     if (dog) {
