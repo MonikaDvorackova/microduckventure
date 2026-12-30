@@ -318,13 +318,12 @@ void main() {
   float sp = length(uCamVel);
   // at speed each speck becomes a thin streak along the way the water rushes past (same light, spread out)
   float st = .02 * ss(6., 30., sp) * sp;
-  float wd = max(sz, d * .0014); // sea pass (about a pixel: a far speck grows and dims, never flickers)
+  float wd = max(sz, d * .0011);
   vec3 w = p + (r * q.x + up * q.y) * wd - normalize(uCamVel + vec3(1e-4)) * ((q.y * .5 + .5) * st);
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); vUv = q; vWp = p;
-  float fade = ss(B * .5, B * .32, d) * ss(1.2, 4., d) * min(1., sz / (d * .0014)) * ss(-.3, -1.5, p.y); // sea pass
-  float bm = .7 + 2.4 * ss(.8, 1., textureLod(uWaterTex, cuv(p) / 4.1, 0.).r); // sea pass: brighter where it drifts through a caustic beam
+  float fade = ss(B * .5, B * .32, d) * ss(1.2, 4., d) * min(1., sz / (d * .0011)) * ss(-.3, -1.5, p.y);
   float tw = .6 + .4 * sin(t * (1. + iP.w * 2.) + iP.x * 100.);
-  vPr = vec4(fade * tw * (1. + 2.5 * ss(10., 40., sp)) / (1. + st / (wd * 6.)), bm, iP.w, d); // sea pass
+  vPr = vec4(fade * tw * (1. + 2.5 * ss(10., 40., sp)) / (1. + st / (wd * 6.)), 1., iP.w, d);
 }`;
 const F_SNOW = /* glsl */`
 ${GLSL_COMMON}${OUT}
@@ -332,7 +331,7 @@ in vec2 vUv; flat in vec4 vPr; in vec3 vWp;
 void main() {
   float r = length(vUv);
   float m = ss(1., .2, r);
-  vec3 c = (sunE(vWp.y) * vPr.y * .8 + amb(vWp, vec3(0., 1., 0.), 1.) * .3) * mix(vec3(1.), vec3(.7, 1., .9), vPr.z) * 1.6; // sea pass
+  vec3 c = (sunE(vWp.y) * vPr.y * .8 + amb(vWp, vec3(0., 1., 0.), 1.) * .3) * mix(vec3(1.), vec3(.7, 1., .9), vPr.z);
   fragColor = vec4(min(max(c * m * m * vPr.x * exp(-SIG.g * vPr.w), vec3(0.)), vec3(8.)), 0.);
 }`;
 
@@ -476,7 +475,7 @@ export function createSea(ctx) {
   }
 
   // ---- drifting particles
-  const NSNOW = Q.tier > 1 ? 1800 : Q.tier ? 4500 : 9000; // sea pass (Abyssal Garden's own count on High)
+  const NSNOW = Q.tier > 1 ? 1500 : Q.tier ? 3000 : 6000;
   const sp = new Float32Array(NSNOW * 4); rseed(9); for (let i = 0; i < sp.length; i++) sp[i] = rnd();
   const snowGeo = new THREE.InstancedBufferGeometry();
   snowGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
