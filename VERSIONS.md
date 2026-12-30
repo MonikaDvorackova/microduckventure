@@ -85,3 +85,16 @@ Everything else is yours to change: menus, music, colours, rules.
 - Each version is served from its own address beside the game, and keeps its progress apart from the official game
   and the other versions.
 - Each card says what the version is built on: the official game as of a date, or another version.
+
+## Security of the builder
+
+- Only people with write access to this repository start it: the label **build**, or a `/build` comment.
+- The coding agent reads the issue's title and text as they were when the label was put on, and comments from people
+  with write access. Nothing else from the issue reaches it.
+- It runs with a read-only GitHub token, its commands run without any token in their environment, and it cannot push.
+  A separate job checks its commits (nothing under `.github/`, exactly one card) and pushes them to the version's
+  branch, `v/issue-<number>`. Only the maintainer can push to `main`.
+- The version's own code (`npm ci`, the build, the agent's tests) runs only in jobs that hold no secret and cannot
+  push. The official game's check then runs on the built page from `main`'s own files, and the publishing job runs
+  nothing from the version: it checks the card, sets every link itself and uploads the page.
+- It runs at most 20 times a day.
