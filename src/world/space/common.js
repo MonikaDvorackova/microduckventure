@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { G } from '../../core/shaderlib.js';
 import { makeNoiseTextures, WORLD } from '../terrain.js';
 import { lattice, volcano, radiusAt } from './surface.js';
+import { GIANTS } from '../../game/giants.js';
 
 export const OUT = /* glsl */`layout(location = 0) out highp vec4 fragColor;`;
 export const KM = 1000;
@@ -75,6 +76,12 @@ export function layout() {
     lat.volc = volcano(r, m, { h: 8, foot: 160, bowl: 140, bottom: 3, lake: 3, sink: 0.32, round: true });
     worlds.push({ id: 'nest', name: 'The Nest', c, r, g: 0.25, lat,
       look: { tint: [0.24, 0.46, 0.15, 0.75], tint2: [1.35, 1.2, 0.7], air: [0.5, 0.78, 1, 0.6], bands: [0, 0, 0, 0], floor: [0.82, 1.05, 0.74], stoneTint: [0.62, 0.6, 0.56], rocks: [60, 36], meadow: [1, 1] } }); }
+  // Bramble: a small green world where everything is too big for the duck (bramble.js puts the giant trees, flowers,
+  // mushrooms, grass and acorns on it). The Amount gem waits there: it makes the duck a giant. Gentle dells, a meadow.
+  // (After the Nest: the others are counted on by their place in the list.)
+  if (GIANTS) { const c = at(-38, 62, 26), r = 600;
+    worlds.push({ id: 'bramble', name: 'Bramble', c, r, g: 0.3, lat: lattice(r, { seed: 11, dens1: 46, dens2: 0, q0: 0.035, q1: 0.06 }),
+      look: { tint: [0.19, 0.48, 0.11, 0.7], tint2: [1.25, 1.3, 0.55], air: [0.55, 0.85, 1, 0.55], bands: [0, 0, 0, 0], floor: [0.85, 1.05, 0.7], stoneTint: [0.6, 0.58, 0.55], rocks: [24, 14], meadow: [1, 1] } }); }
   const hc = at(-6000, 11400, 7800), hh = hc.clone().multiplyScalar(-1).normalize();
   const hole = { c: hc, rs: 300 * KM, n: new THREE.Vector3().crossVectors(hh, p).normalize().addScaledVector(hh, 0.27).normalize(), r0: 1.6, r1: 5 };
   return { sunAz, a, p, at, moon, ring, goal, moon2, giant, worlds, hole };

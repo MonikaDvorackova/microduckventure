@@ -83,7 +83,7 @@ void main() {
   vec3 E = sunE(p.y) * (1. - sh) * (1. - .45 * kel);
   float ndl = sat(dot(N, L));
   vec3 am = (amb(p, N, 1.) + sideLight(p, N, .6)) * ao * (1. - sh * .5);
-  vec3 dl = p.y > 0. ? E * ndl : E * ndl * (.12 + mix(vec3(.5), ca, ss(.1, .45, dot(n0, L))) * 1.25);
+  vec3 dl = p.y > 0. ? E * ndl : E * ndl * (.12 + mix(vec3(.5), ca, ss(.1, .45, dot(n0, L))) * 1.05); // sea pass: the floor's caustics a little softer now that more light comes down
   vec3 c = alb * (dl + am) + alb * flu * dot(dl + am, vec3(.1, .5, .5));
   float gloss = .1;
   c += E * (.25 + ca) * pow(sat(dot(N, normalize(V + L))), 10.) * gloss * ndl * 1.8 * ss(.3, -.3, p.y); // wet shine: under water only
@@ -236,6 +236,7 @@ void main() {
   else if (ty == 5) { col = mix(vec3(.85, .05, .40), vec3(.60, .10, .80), step(.7, s1)); col = mix(col, vec3(.95, .25, .55), step(.75, s2)); pr = vec4(.22, .8, 0., .30); spc = vec3(1., .35, .8); shp = vec2(.6, .6); fls = 2.; }
   else if (ty == 6) { col = mix(vec3(.80, .16, .16), vec3(.92, .36, .42), s1); pr = vec4(.06, 1., 0., .10); spc = vec3(1., .5, .5); shp = vec2(.4, .3); wav = 2.; }
   else { col = mix(vec3(.05, .40, .36), vec3(.10, .52, .58), s1); pr = vec4(.1, .9, .2, .04); spc = vec3(.3, 1., .9); shp = vec2(.6, .5); }
+  if (ty == 0 || ty == 4) col *= vec3(1.55, 1.7, 1.25); // brighter, greener-gold kelp leaves, as in Abyssal Garden's forests // sea pass
   pr.x = step(hs(s1 * 91.7 + s2 * 37.1 + iB.x), pr.x);
   float k = (iC.w - .3) * 2.0 + sin(t * (.8 + s1) * fls + s2 * 40. + hA * .25) * .10 * fls;
   float wph = v * (3. + 5. * s2) + s1 * 30. + t * 1.1;

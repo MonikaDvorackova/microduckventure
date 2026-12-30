@@ -54,7 +54,7 @@ void main() {
   float d = distance(p, uCam);
   if (p.y > -.4 || d < .3 || fade <= 0.) { gl_Position = vec4(2., 2., 2., 1.); return; }
   // never smaller than a few pixels: a far speck grows and dims instead of flickering
-  float px = d * 2. * length(uCU) * uRes.w, wd = min(max(sz, px * 2.5), px * 4.), e = min(sz / wd, 2.);
+  float px = d * 2. * length(uCU) * uRes.w, wd = min(max(sz, px * 2.5), px * 4.), e = sz / wd;
   vec3 w = p + (normalize(uCR) * q.x + normalize(uCU) * q.y) * wd;
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); vUv = q;
   float tw = pow(.5 + .5 * sin(t * (.35 + .9 * hs(s * 3.1)) + s * 100.), 4.);
@@ -87,22 +87,20 @@ export function createMotes({ Q, scene, camU, G, sea }) {
 
   // the kelp columns sea.js has just put in its draw lists (those in view), nearest first
   let kelpAttrs = null, nCols = 0;
-  const best = new Float32Array(M * 5); // (distance squared, x, y, z, height), nearest first: no allocation per frame
+  const cand = [], dist = new Float32Array(4096);
   function gatherColumns(cp, reach) {
     if (!kelpAttrs) { kelpAttrs = []; if (sea) sea.group.traverse((o) => { const g = o.geometry; if (g && g.attributes && g.attributes.iCol) kelpAttrs.push(g); }); }
-    let nb = 0;
+    let n = 0; cand.length = 0;
     for (const g of kelpAttrs) {
       const a = g.attributes.iCol.array, cnt = g.instanceCount;
-      for (let i = 0; i < cnt; i++) {
-        const o = i * 4, dx = a[o] - cp.x, dz = a[o + 2] - cp.z, d2 = dx * dx + dz * dz;
-        if (d2 >= reach * reach || a[o + 3] <= 0 || (nb === M && d2 >= best[(M - 1) * 5])) continue;
-        let j = nb < M ? nb++ : M - 1;
-        for (; j > 0 && best[(j - 1) * 5] > d2; j--) for (let k = 0; k < 5; k++) best[j * 5 + k] = best[(j - 1) * 5 + k];
-        best[j * 5] = d2; best[j * 5 + 1] = a[o]; best[j * 5 + 2] = a[o + 1]; best[j * 5 + 3] = a[o + 2]; best[j * 5 + 4] = a[o + 3];
+      for (let i = 0; i < cnt && n < 4096; i++) {
+        const dx = a[i * 4] - cp.x, dz = a[i * 4 + 2] - cp.z, d2 = dx * dx + dz * dz;
+        if (d2 < reach * reach && a[i * 4 + 3] > 0) { dist[n] = d2; cand.push(a, i * 4); n++; }
       }
     }
-    nCols = nb;
-    for (let j = 0; j < nb; j++) for (let k = 0; k < 4; k++) cols[j * 4 + k] = best[j * 5 + 1 + k];
+    const idx = Array.from({ length: n }, (_, i) => i); if (n > M) idx.sort((x, y) => dist[x] - dist[y]);
+    nCols = min(n, M);
+    for (let j = 0; j < nCols; j++) { const a = cand[idx[j] * 2], o = cand[idx[j] * 2 + 1]; cols[j * 4] = a[o]; cols[j * 4 + 1] = a[o + 1]; cols[j * 4 + 2] = a[o + 2]; cols[j * 4 + 3] = a[o + 3]; }
     tex.needsUpdate = true;
   }
 

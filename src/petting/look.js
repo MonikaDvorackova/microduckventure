@@ -20,7 +20,7 @@ export const LOOK_KEY = 'duckventure.look.v1', PAINT_KEY = 'duckventure.paint.v1
 const KEPT_LOOK = 'duckventure.kept.look.v1', KEPT_PAINT = 'duckventure.kept.paint.v1';     // the player's own last duck, kept when a random one replaces it
 /** The room's sixteen colours (paint, coats, parts). */
 export const PALETTE = ['#f2c230', '#ffffff', '#1d1f26', '#e8283c', '#ff7a1a', '#ff8fb1', '#b36bff', '#2b6cff', '#22c1dc', '#2fbf6b', '#8a5a3c', '#9aa3ad',
-  '#ff2fa3', '#b6ee2e', '#8fd3ff', '#22308f'];        // magenta, lime, sky blue, navy (magenta and lime are bonus colours, won in the adventure)
+  '#ff2fa3', '#b6ee2e', '#8fd3ff', '#22308f', '#ffe9a0'];        // magenta, lime, sky blue, navy, candle (magenta and lime are bonus colours, won in the adventure; candle comes with the Light gem)
 export const ZONES = ['shell', 'beak', 'feet', 'eyes', 'parts'];
 const NODES = ['trunk_base', 'yaw2roll', 'hip_l', 'upper_leg_left', 'leg', 'ankle_left', 'neck', 'neck_pitch', 'yaw_roll_motion', 'jaw_soft',
   'bearing_roll', 'hip_l_2', 'upper_leg_right', 'leg_2', 'ankle_right'];
@@ -83,11 +83,14 @@ export const UNLOCKS = [
   { kind: 'pattern', id: 'tiger', at: 5, label: 'Tiger' }, { kind: 'accessory', id: 'propeller', at: 8 },
   { kind: 'colour', id: '#b6ee2e', at: 11, label: 'Lime' }, { kind: 'pattern', id: 'zigzag', at: 14, label: 'Zigzag' },
   { kind: 'accessory', id: 'antennae', at: 17 }, { kind: 'accessory', id: 'crown', at: 20 },
+  // won with a gem, not with finds (gem: its id, gemName: as the gem list names it)
+  { kind: 'accessory', id: 'lantern', gem: 'light', gemName: 'Light' }, { kind: 'colour', id: '#ffe9a0', label: 'Candle', gem: 'light', gemName: 'Light' },
 ];
-const rewards = { found: null, total: 40, noun: ['treasure', 'treasures'], how: '', fresh: new Set() };
+const rewards = { found: null, total: 40, noun: ['treasure', 'treasures'], how: '', fresh: new Set(), gems: {}, inGame: {} };
+const byGem = (u) => !!u.gem, byFinds = (u) => !u.gem;
 const rewardKey = (kind, id) => kind + ':' + String(id).toLowerCase();
-const need = (u) => Math.max(1, Math.min(rewards.total, Math.round(u.at * rewards.total / 40)));
-const describe = (u) => ({ id: u.id, kind: u.kind, label: u.label || (ACCESSORIES[u.id] && ACCESSORIES[u.id].label) || u.id, at: need(u), left: Math.max(0, need(u) - (rewards.found || 0)) });
+const need = (u) => (u.gem ? (rewards.gems[u.gem] ? 0 : Infinity) : Math.max(1, Math.min(rewards.total, Math.round(u.at * rewards.total / 40))));
+const describe = (u) => ({ id: u.id, kind: u.kind, label: u.label || (ACCESSORIES[u.id] && ACCESSORIES[u.id].label) || u.id, at: need(u), left: u.gem ? 0 : Math.max(0, need(u) - (rewards.found || 0)), gem: u.gemName || null, hidden: !!u.gem && !rewards.inGame[u.gem] });
 
 const store = {
   get(k) { const v = sget(k); return v === null || v === '' ? null : v; },
@@ -145,7 +148,19 @@ export const lookStore = {
     rewards.found = n;
     if (was === null) return [];
     if (n < was) { rewards.fresh.clear(); return []; }                 // another game: nothing to announce
-    const news = UNLOCKS.filter((u) => need(u) > was && need(u) <= n);
+    const news = UNLOCKS.filter((u) => byFinds(u) && need(u) > was && need(u) <= n);
+    for (const u of news) rewards.fresh.add(rewardKey(u.kind, u.id));
+    return news.map(describe);
+  },
+  /**
+   * The game says which gems the player holds ({ id: 1 }) and which the game has (ids): call it at load and at each
+   * new gem. The looks of a gem the game does not have are hidden. Returns the looks this call unlocked, as setFound
+   * does; the first call returns [].
+   */
+  setGems(got = {}, ids = []) {
+    const was = rewards.gems, first = !rewards.gemsSet; rewards.gemsSet = true;
+    rewards.gems = { ...got }; rewards.inGame = Object.fromEntries(ids.map((id) => [id, 1]));
+    const news = first ? [] : UNLOCKS.filter((u) => byGem(u) && !was[u.gem] && rewards.gems[u.gem]);
     for (const u of news) rewards.fresh.add(rewardKey(u.kind, u.id));
     return news.map(describe);
   },
@@ -153,12 +168,13 @@ export const lookStore = {
   rewards() { return rewards.found === null ? null : { n: rewards.found, total: rewards.total, noun: rewards.noun, how: rewards.how, next: lookStore.nextUnlock() }; },
   /** null when the item can be used, else { label, at, left }: `left` more finds are needed. */
   locked(kind, id) {
-    if (rewards.found === null) return null;
     const k = rewardKey(kind, id), u = UNLOCKS.find((x) => rewardKey(x.kind, x.id) === k);
+    if (u && u.gem) return rewards.gems[u.gem] && rewards.inGame[u.gem] ? null : describe(u);   // (a gem's look: hidden until the game has that gem)
+    if (rewards.found === null) return null;
     return u && need(u) > rewards.found ? describe(u) : null;
   },
   /** The next thing to unlock: { id, kind, label, at, left }, or null when nothing is left (or nothing is locked). */
-  nextUnlock() { if (rewards.found === null) return null; const u = UNLOCKS.find((x) => need(x) > rewards.found); return u ? describe(u) : null; },
+  nextUnlock() { if (rewards.found === null) return null; const u = UNLOCKS.find((x) => byFinds(x) && need(x) > rewards.found); return u ? describe(u) : null; },
   /** The items unlocked since the room was last opened (the room shows them as new, then calls seenFresh). */
   fresh() { return UNLOCKS.filter((u) => rewards.fresh.has(rewardKey(u.kind, u.id))).map(describe); },
   seenFresh() { rewards.fresh.clear(); },

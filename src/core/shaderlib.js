@@ -62,6 +62,7 @@ vec3 qrot(vec4 q, vec3 v) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w *
 // ---- water optics (Abyssal Garden)
 const vec3 SIG = vec3(.058, .0235, .0195);   // extinction per metre
 const vec3 KD = vec3(.056, .0245, .0170);    // downwelling attenuation per metre
+const vec3 KDL = KD * vec3(.72, .8, .85);       // the same for what lights things: a little more light and colour reaches the deep floor // sea pass
 const vec3 WCOL = vec3(.16, .58, .90);
 const vec3 SUNC = vec3(1.7, 1.6, 1.45);
 // light scattered into an underwater ray of length d that starts at ro (ro.y <= 0)
@@ -84,7 +85,7 @@ vec3 seaDeep(vec3 rd) {
 vec3 applyMedium(vec3 c, vec3 wp) {
   vec3 v = wp - uCam; float d = length(v); vec3 rd = v / max(d, 1e-4);
   if (uCam.y <= 0.) {
-    return c * exp(-SIG * d) * ss(uFar, uFar * .8, d) + fogIn(uCam, rd, d);
+    return c * exp(-SIG * d) * ss(uFar, uFar * .8, d) + fogIn(uCam, rd, d) * vec3(.9, 1.05, .93); // a little more teal in the water seen from inside // sea pass
   }
   float da = d;
   if (wp.y < 0.) {
@@ -117,13 +118,13 @@ float caus2(vec3 p, float d) {
 // sun irradiance at a point: dimmed by the water above it; full in the air
 vec3 sunE(float y) {
   if (y > 0.) return SUNC * 2.4;
-  return SUNC * exp(KD * (y / uSun.y)) * (.5 + .5 * sat(-y / 30.));
+  return SUNC * exp(KDL * (y / uSun.y)) * (.5 + .5 * sat(-y / 30.)); // sea pass
 }
 // ambient light on a normal n: the blue-green glow of the water, or the sky
 vec3 amb(vec3 p, vec3 n, float sky) {
   float up = n.y * .5 + .5;
   if (p.y > 0.) return mix(vec3(.30, .28, .24), vec3(.55, .75, 1.), up) * 1.5 * (.3 + .7 * sky);
-  return vec3(.22, .60, .80) * exp(KD * p.y * 1.2) * (.3 + .7 * sky) * (.24 + .76 * up * up) * 1.3 * (.55 + .45 * sat(-p.y / 30.)) + vec3(.003, .010, .016);
+  return vec3(.22, .60, .80) * exp(KDL * p.y * 1.2) /* sea pass */ * (.3 + .7 * sky) * (.24 + .76 * up * up) * 1.3 * (.55 + .45 * sat(-p.y / 30.)) + vec3(.003, .010, .016);
 }
 vec3 sideLight(vec3 p, vec3 n, float open) {
   if (p.y > 0.) return vec3(0.);

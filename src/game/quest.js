@@ -1,11 +1,13 @@
 // ============================================================================
 // The quest: one goal at a time. Each body part waits in a glowing beacon; finding it opens the next world.
 //   webbed feet (swim)  ->  wings (fly)  ->  jetpack (space)  ->  the star (giant)  ->  home, as a giant
+//   (with the Lab's giants' world, giants.js: the Amount gem on Bramble instead of the star)
 // ============================================================================
 import * as THREE from 'three';
 import { G } from '../core/shaderlib.js';
 import { terrain, O as TO , WORLD } from '../world/terrain.js';
 import { sin, cos, hypot, PI, TAU, max, min, damp } from '../core/math.js';
+import { GIANTS } from './giants.js';
 
 const V_BEAM = /* glsl */`
 out vec3 vP; out vec3 vW;
@@ -39,7 +41,10 @@ export const PARTS = [
   { id: 'boat', label: 'boat', can: 'boat', color: [1.0, 0.8, 0.45], hint: 'A chain hangs down from the surface', got: 'A boat! All aboard', how: ['Tap the stick to sail fast · HOP to jump', 'Shift sails fast · Space hops'], r: 3.8 },
   { id: 'wings', label: 'wings', can: 'fly', beacon: true, farCol: [0.0, 0.6, 1.0], color: [0.55, 0.95, 1.0], hint: 'Something glows above the waves', got: 'Wings! Up you go', how: ['Push up to climb · tap the stick to fly fast', 'Up climbs · Shift flies fast'], r: 4.2, mag: 26 },
   { id: 'jet', label: 'jetpack', can: 'jet', beacon: true, farCol: [1.0, 0.1, 0.05], color: [1.0, 0.35, 0.3], hint: 'Something waits on the island peak', got: 'Jetpack! The sky is not the limit', how: ['Tap the stick in the air to rocket up', 'Hold Shift in the air to rocket up'], r: 9, mag: 60 },
-  { id: 'giant', label: 'star', can: 'giant', color: [1.0, 0.85, 0.3], hint: 'A star hums far above the sky', got: 'The star! You are a GIANT', how: ['Dive home and walk on the islands · the Giant button, above JUMP, makes you tiny or giant at will', 'Dive home and walk on the islands · G makes you tiny or giant at will'], r: 1500, mag: 14000, far: true },
+  // what makes the duck a giant: the Amount gem (the mole), on Bramble, the little world where everything is too big
+  // (the Lab's giants' world, giants.js; otherwise the star). Drawn by the gems, not here: this goal only points the way, and the gem gives it
+  GIANTS ? { id: 'giant', label: 'Amount gem', can: 'giant', color: [1.0, 0.3, 0.68], hint: 'Something glows on Bramble, where everything is too big', got: 'You are a GIANT', how: ['Dive home and walk on the islands · the Giant button, above JUMP, makes you tiny or giant at will', 'Dive home and walk on the islands · G makes you tiny or giant at will'], r: 0.001, bare: true }
+    : { id: 'giant', label: 'star', can: 'giant', color: [1.0, 0.85, 0.3], hint: 'A star hums far above the sky', got: 'The star! You are a GIANT', how: ['Dive home and walk on the islands · the Giant button, above JUMP, makes you tiny or giant at will', 'Dive home and walk on the islands · G makes you tiny or giant at will'], r: 1500, mag: 14000, far: true },
   { id: 'home', label: 'home', can: 'home', color: [0.6, 1.0, 0.5], hint: 'Dive home and walk on the islands', got: 'A giant among tiny houses', how: ['Tap Tiny, above JUMP, to be tiny again', 'Press G to be tiny again'], r: 340, bare: true },
   { id: 'reactor', label: 'reactor', can: 'reactor', color: [0.45, 0.75, 1.0], hint: 'A reactor hums on the Ring Moon', got: 'The reactor! Two more gears', how: ['In space, tap the stick again and again: up to gear 5', 'In space, tap Shift again and again: up to gear 5'], r: 30, mag: 120, far: true, grow: true },
 ];
