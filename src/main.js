@@ -20,6 +20,7 @@ import { createNest } from './game/nest.js';
 import { createSea } from './world/sea.js';
 import { createSeaLife } from './world/sealife.js';
 import { createFlora } from './sea/flora.js'; // sea pass
+import { createMotes } from './sea/motes.js'; // sea pass
 import { createSky } from './world/sky/index.js';
 import { createLand } from './world/land/index.js';
 import * as realWalk from './world/land/gait.js';
@@ -79,6 +80,7 @@ async function boot() {
   const wctx = { Q, scene, gl, camU: sea.camU, G, lightUniforms };
   const sky = createSky(wctx), land = createLand(wctx), space = createSpace(wctx);
   const flora = createFlora(wctx); // sea pass
+  const motes = createMotes({ ...wctx, sea }); // sea pass
   const env = { alt: 0, under: true, space: 0, size: 1, mode: 'walk', dt: 0, home: new THREE.Vector3() };
   const solidList = []; let nFixed = 0; // the first nFixed are the landmarks; the big rocks near the duck follow
   await say('Growing kelp', 0.6);
@@ -1123,6 +1125,7 @@ async function boot() {
     if (dress && dress.update) dress.update(dt, G.uTime.value, 0);
     if (boingN && time >= boingAt) { audio.boing(boingN); boingN = 0; }
     env.alt = away ? space.earthAlt : camera.position.y + (space.earthAlt - P.pos.y); env.under = under; env.size = P.size; env.mode = P.mode; env.dt = dt;
+    motes.update(dt, camera, P, env); // sea pass
     env.space = sstep(9000, 30000, env.alt); G.uSpace.value = env.space;
     G.uCurve.value = 1 / (2 * 600000) * sstep(1500, 12000, env.alt); // the horizon starts to curve high up
     sky.update(dt, camera, P, env); if (!away) land.update(dt, camera, P, env); space.update(dt, camera, P, env);
@@ -1445,6 +1448,7 @@ async function boot() {
 
   const DV = window.DV;
   DV.guide = guide; DV.light = light; DV.lookShop = lookShop;
+  DV.motes = motes; // sea pass
   if (soundOn) audio.prepare(); // (the sound's graph is built here, behind the loading screen; the first tap only resumes it)
   await say('Letting the light in', 0.95);
   // draw the first frames behind the menu so shaders are compiled before the reveal
