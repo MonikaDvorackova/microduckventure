@@ -246,6 +246,10 @@ export function createLab(ctx) {
     downTap = false;
     const r = rideOf(sv); shownWas = P.veh ? -1 : sv.sky && r >= 3 ? 2 : r;
     if (!merged() || r < 3) { zoneWas = null; return; }
+    // wings in the air, the jetpack beyond it: low over the Earth (under 600 m) Shift is the wings' own boost, and the
+    // rockets light only when climbing steeply, so a gem or the sea just ahead is not overshot at 900 km/h; already a
+    // jetpack (coming down from space, diving for the sea) it stays one. (Runs just before the player's own step.)
+    if (sv.got.jet) { const earth = !(ctx.space && ctx.space.world), h = P.pos.y - Math.max(terrain(P.pos.x, P.pos.z), 0); P.can.jet = !earth || P.mode === 'jet' || h > 600 || P.pitch > 0.45; }
     if (!P.labForm) { // (the released way: one name, Rocket wings, and its card for the game's Wings and Jetpack cards)
       const nm0 = $('rideName'); if (nm0 && nm0.textContent !== 'Rocket wings') nm0.textContent = 'Rocket wings';
       const t = $('toast'), w = t && t.classList.contains('on') && t.firstChild && t.firstChild.nodeType === 3 ? t.firstChild.textContent : '';
@@ -275,6 +279,7 @@ export function createLab(ctx) {
   const setHoleEnd = (on) => { if (ctx.space) (ctx.space.labs || (ctx.space.labs = {})).holeEnd = !!on; try { localStorage.setItem('dvLabHoleEnd', on ? '1' : '0'); } catch {} };
   const holeEnd = () => !!(ctx.space && ctx.space.labs && ctx.space.labs.holeEnd);
   { let v = null; try { v = localStorage.getItem('dvLabHoleEnd'); } catch {} if (v === '1') setHoleEnd(true); }
+  const COMETS_IN = false; // (true once space's comets code is in main)
   const setComets = (on) => { if (ctx.space) (ctx.space.labs || (ctx.space.labs = {})).comets = !!on; try { localStorage.setItem('dvLabComets', on ? '1' : '0'); } catch {} };
   const comets = () => !!(ctx.space && ctx.space.labs && ctx.space.labs.comets);
   { let v = null; try { v = localStorage.getItem('dvLabComets'); } catch {} if (v === '1') setComets(true); }
@@ -377,9 +382,9 @@ export function createLab(ctx) {
     { id: 'holeend', group: 'New, not tested yet', toggle: true, get name() { return 'Black hole: a longer end, and 42: ' + (holeEnd() ? 'on' : 'off'); },
       note: 'Within 3 of its radii nothing gets out: a slow spiral, the camera turns to the hole, a 42 before the tunnel. Off by default until tested.',
       go() { setHoleEnd(!holeEnd()); } },
-    { id: 'comets', group: 'New, not tested yet', toggle: true, get name() { return 'Comets: the view looks ahead, and a comet to the Black Hole: ' + (comets() ? 'on' : 'off'); },
+    ...(COMETS_IN ? [{ id: 'comets', group: 'New, not tested yet', toggle: true, get name() { return 'Comets: the view looks ahead, and a comet to the Black Hole: ' + (comets() ? 'on' : 'off'); },
       note: 'Riding a comet, the view looks where it goes, and one comet heads for the Black Hole. Off by default until tested.',
-      go() { setComets(!comets()); } },
+      go() { setComets(!comets()); } }] : []),
     { id: 'flipinv', group: 'Switches', toggle: true, get name() { return 'Stunt flips follow reversed up and down: ' + (P.labFlipInv ? 'on' : 'off'); },
       note: 'With up and down reversed in the options, a vehicle\'s flip in the air turns the other way, as the arrows do in flight.',
       go() { setFlipInv(!P.labFlipInv); } },
