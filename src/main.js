@@ -1212,8 +1212,9 @@ async function boot() {
       let gm = '';
       if (gOn) {
         let pips = ''; for (let i = 0; i <= gTop; i++) pips += `<i class="${i === 0 ? 'z' : ''}${i <= gNow ? ' on' : ''}${i === gNow ? ' at' : ''}"></i>`;
-        const next = gNow < gTop ? (tUI ? 'Tap the stick' : gNow === 0 ? 'Shift' : 'Shift again') + ' ▸ gear ' + (gNow + 1) : 'Top gear';
-        gm = `<span class="gm${performance.now() - gearPop < 600 ? ' pop' : ''}"><span class="gw">Gear <b>${gNow}</b></span><span class="gp">${pips}</span><span class="gh${gNow < gTop && P.speed > 1 ? ' go' : ''}">${next}</span></span>`;
+        const next = gNow < gTop ? (tUI ? 'Tap again to go faster' : (gNow === 0 ? 'Shift' : 'Shift again') + ' ▸ gear ' + (gNow + 1)) : tUI ? 'Top speed' : 'Top gear';
+        const num = tUI ? `${gNow + 1}</b><small>/${gTop + 1}</small>` : `${gNow}</b>`;
+        gm = `<span class="gm${performance.now() - gearPop < 600 ? ' pop' : ''}"><span class="gw">Gear <b>${num}</span><span class="gp">${pips}</span><span class="gh${gNow < gTop && P.speed > 1 ? ' go' : ''}">${next}</span></span>`;
       }
       if (tUI) { if (gm !== gearMWas) { gearMWas = gm; gearM.innerHTML = gm; } } else if (gearMWas) { gearMWas = ''; gearM.innerHTML = ''; }
       spd.innerHTML = (tUI ? '' : gm) + (tUI ? '' : '<span class="kh"><kbd>Shift</kbd>boost</span>') + (P.speed > 2778 ? `<b>${(P.speed / 1000).toFixed(P.speed < 99500 ? 1 : 0)}</b> km/s` : `<b>${round(P.speed * 3.6)}</b> km/h`) + (touchUI() ? '' /* (on a phone the stick's gauge says the level) */ : '') /* (the gear: the meter above) */ + (rings.total ? ` &nbsp;<b>${rings.total}</b> ring${rings.total > 1 ? 's' : ''}` : '') + (featherN ? ` &nbsp;<b>${featherN}</b> feather${featherN > 1 ? 's' : ''}` : '');
@@ -1354,7 +1355,7 @@ async function boot() {
     if ((s.on || s.wait) && s.thumb) {
       const n = stickTop(), k = stickK();
       if (n !== lvShown.n) { lvShown.n = n; lvShown.k = -1; stickLv.innerHTML = '<i></i>'.repeat(n) + '<span></span>'; }
-      if (k !== lvShown.k) { if (k > lvShown.k && lvShown.k > 0 && n === 4) shiftTip.until = Math.max(shiftTip.until, performance.now() + 1500); lvShown.k = k; for (let i = 0; i < n; i++) stickLv.children[i].className = i < k ? 'on' : ''; stickLv.lastChild.textContent = 'gear ' + (k - 1); } // (counted as the meter on the left counts: 0 the cruise)
+      if (k !== lvShown.k) { if (k > lvShown.k && lvShown.k > 0 && n === 4) shiftTip.until = Math.max(shiftTip.until, performance.now() + 1500); lvShown.k = k; for (let i = 0; i < n; i++) stickLv.children[i].className = i < k ? 'on' : ''; stickLv.lastChild.textContent = k + '/' + n; } // (1 to 4, as the meter on the left counts on a phone)
     }
     const rest = !s.on && !s.wait; if (rest !== lvShown.rest) { lvShown.rest = rest; stickRest.classList.toggle('off', !rest); }
   }

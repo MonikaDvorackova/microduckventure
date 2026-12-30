@@ -207,8 +207,13 @@ body.scene :is(#arrow, #arrowD, #goal, #gems, #snd, #shot, #jrn, #nest, #sizeBtn
 .gm .gh.go { color: #2a1600; background: #ffd27a; animation: gearGo 1.1s ease-in-out infinite alternate; }
 @keyframes gearGo { from { box-shadow: 0 0 2px #ffb23866; filter: brightness(.85); } to { box-shadow: 0 0 16px #ffb238; filter: brightness(1.15); } }
 .gm.pop .gw b { color: #fff; text-shadow: 0 0 10px #ffd27a; }
-#gearM { position: absolute; left: calc(max(1em, env(safe-area-inset-left)) + 4px); bottom: calc(max(.8em, env(safe-area-inset-bottom)) + 5.6em + 132px); max-width: 62vw; pointer-events: none; }
-#gearM .gm { margin: 0; }
+.gm .gw small { font-size: 1em; color: #ffd27a; opacity: .8; }
+#gearM .gh { font-size: .82em; }
+#gearM { position: absolute; left: calc(max(1em, env(safe-area-inset-left)) + 4px); bottom: calc(max(.8em, env(safe-area-inset-bottom)) + 5.6em + 226px); max-width: 62vw; pointer-events: none; }
+/* (above the thumb's circle and the stick's own gauge over the thumb; on a short screen, beside the circle) */
+@media (max-height: 520px) { #gearM { left: calc(max(1em, env(safe-area-inset-left)) + 158px); bottom: calc(max(.8em, env(safe-area-inset-bottom)) + 5.6em + 8px); max-width: 44vw; } }
+#gearM .gm { margin: 0; font-size: max(10px, .84em); gap: .4em .5em; }
+#gearM .gp i { width: 1.3em; height: .9em; }
 /* the boost key, always shown on a keyboard, over the speed */
 #spd .kh { display: block; margin-bottom: .55em; font: 700 max(10px, .9em)/1 system-ui, sans-serif; letter-spacing: .05em; text-transform: uppercase; color: #eefbffcc; }
 #spd kbd { display: inline-block; margin-right: .5em; padding: .22em .5em; border-radius: .35em; font: 800 1em/1 system-ui, sans-serif; letter-spacing: .03em; text-transform: none; color: #fff; background: #03131c73; box-shadow: inset 0 0 0 1.5px #ffffffa6; }

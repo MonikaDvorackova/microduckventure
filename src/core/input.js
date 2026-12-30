@@ -1,20 +1,3 @@
-// ============================================================================
-// Input: one small state for every device.
-//   steer.x  -1..1  turn left / right          steer.y  -1..1  down / up (or back / forward when walking)
-//   go       0..1   swim, fly or walk forward   boost    0/1
-// Phone: one stick, and the JUMP button. The stick is where the left thumb lands in the lower left of the screen (a
-// faint ring shows the place); a touch anywhere else steers nothing, so the thumb never hides the middle of the view.
-// The duck goes while the thumb is down. A tap on the stick (down and up again within 0.3 s, without steering) goes
-// one level faster, counted when the tap ends: level 1 is the cruise, levels 2, 3 and 4 are the boost's gears 1, 2 and
-// 3 (lvl, and sg for the player; in space, up to the top space gear: setTop). A touch held longer never shifts, however
-// short the lift before it: steering in short pushes, the thumb lifted for a blink between them, climbed to full boost
-// and threw a landing duck into the sea. The thumb lifted for more than 1.5 s, or a brake (dropGear), brings the
-// level back to 1.
-// Keyboard: arrows or WASD steer and go, Shift boosts, Space is the second action: a jump on the ground, the brake in
-// water and air (hold to stop; the duck then stays put until it is told to go). Mouse: drag like a thumb, right button
-// boosts. Gamepad: left stick, A or the right trigger boosts, B, X or Y is the second action. jump is 1 for the one
-// frame after the press, brake while held.
-// ============================================================================
 import { hypot, min, max, abs, clamp } from './math.js';
 
 export function createInput(el, opts = {}) {
@@ -22,7 +5,7 @@ export function createInput(el, opts = {}) {
   const keys = new Set();
   let ptr = -1, padBoost = 0, jumpAt = 0, padJump = 0, btnBrake = 0, btnBoost = 0;
   // the stick's level (1 to top), kept while the thumb is up; when the thumb came down and how far it went (a tap)
-  let lvl = 1, top = 4, liftAt = -1e9, downAt = 0, far = 0;
+  let lvl = 1, top = 4, liftAt = -1e9, downAt = 0, far = 0; const RETAP = 1000; // (ms: a touch again within it, one level up)
   const R = () => clamp(min(innerWidth, innerHeight) * 0.16, 44, 84);
   // where a thumb may start the stick: the left half of the screen, below its top 40 %. A thumb put in the middle of
   // the screen covered what it was steering towards, and felt like "go to that point", which the stick is not.
@@ -33,8 +16,8 @@ export function createInput(el, opts = {}) {
   const stickAt = (e) => {
     ptr = e.pointerId; S.stick.on = true; S.stick.x0 = S.stick.x = S.stick.lx = e.clientX; S.stick.y0 = S.stick.y = S.stick.ly = e.clientY; S.stick.r = R();
     S.stick.thumb = e.pointerType !== 'mouse';
-    // back within 1.5 s of lifting: the same level; later: the cruise
-    if (S.stick.thumb) { const now = performance.now(); if (now - liftAt > 1500) lvl = 1; downAt = now; far = 0; }
+    // back within RETAP of lifting: one level up; later: the cruise
+    if (S.stick.thumb) { const now = performance.now(); lvl = now - liftAt <= RETAP ? min(top, lvl + 1) : 1; downAt = now; far = 0; }
   };
   el.addEventListener('pointerdown', (e) => {
     onAny(); S.any = true;
@@ -66,7 +49,7 @@ export function createInput(el, opts = {}) {
     if (e.pointerId === ptr) {
       ptr = -1; S.stick.on = false;
       // a tap: up within 0.3 s, the thumb hardly moved (a quick flick to steer is not one)
-      if (S.stick.thumb) { const now = performance.now(); if (now - downAt < 300 && far < 0.5 * S.stick.r) lvl = min(top, lvl + 1); liftAt = now; }
+      if (S.stick.thumb) liftAt = performance.now();
     }
   };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
@@ -99,10 +82,10 @@ export function createInput(el, opts = {}) {
       }
     }
     // the thumb up for more than 1.5 s: the next press starts at the cruise again
-    if (!S.stick.on && lvl > 1 && performance.now() - liftAt > 1500) lvl = 1;
+    if (!S.stick.on && lvl > 1 && performance.now() - liftAt > RETAP) lvl = 1;
     S.lvl = S.stick.on && S.stick.thumb ? lvl : 0; S.sg = S.lvl >= 2 ? S.lvl - 1 : 0; S.stick.lvl = lvl;
-    // (up: the thumb is off but its level still waits for it, as after a tap)
-    S.stick.wait = !S.stick.on && S.stick.thumb && lvl > 1 && performance.now() - liftAt <= 1500;
+    // (up: the level shown is 1; the next touch within RETAP takes the one above the last)
+    S.stick.wait = false;
     const tx = K('ArrowRight', 'KeyD') - K('ArrowLeft', 'KeyA'), ty = K('ArrowUp', 'KeyW') - K('ArrowDown', 'KeyS');
     const k = 1 - Math.exp(-dt * 9); kx += (tx - kx) * k; ky += (ty - ky) * k;
     if (abs(kx) > 0.01 || abs(ky) > 0.01) { x += kx; y += ky; }
