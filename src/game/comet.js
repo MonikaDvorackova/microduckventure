@@ -26,21 +26,13 @@ void main() { vec2 q = clamp(vUv, 0., 1.); float u = q.x * 2. - 1.; float a = ma
 
 export function createCometSurf({ scene, P, space, player, can, hasBoat, boat, duck }) {
   const comets = space.comets || [];
-  const st = { mode: 'free', rides: 0, best: 0, which: -1, x: 0, ox: 0, oy: 0, v: 0, cool: 0, km: 0, saidNear: -1, jumpEdge: false, camK: 0, cx: 0, cy: 0 };
+  const st = { mode: 'free', rides: 0, best: 0, which: -1, x: 0, ox: 0, oy: 0, v: 0, cool: 0, km: 0, saidNear: -1, jumpEdge: false, camK: 0 };
   const api = { st, on: {}, comets };
-  // space.labs.comets (the Lab's switch, off; read each frame): the camera on the way ahead, and in space.comets two
-  // more comets, that lead somewhere (the list grows and shrinks with it). Off, the ride is as it always was.
-  const lab = () => !!(space.labs && space.labs.comets);
-  const head = Array.from({ length: 8 }, () => new THREE.Vector3());
-  // the ridden comet's head and way in the universe's coordinates: the game may move its own under the boat between
-  // two frames (each 131 km of height, near 240 km), and the ride then put the boat where the comet was in the old
-  // ones: for one frame the picture jumped to the Earth 130 km below, and the ride ended and began again
-  const F = space.frame, hU = new THREE.Vector3(), dU = new THREE.Vector3(), dG = new THREE.Vector3();
-  const keep = () => { F.toUniverse(hU.copy(head[st.which])); F.dirToUniverse(dU.copy(comets[st.which].dir)); };
+  const head = comets.map(() => new THREE.Vector3());
   const tmp = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
   // the frame across a tail: two directions square to it
   const across = (d) => { side.crossVectors(d, Math.abs(d.y) > 0.95 ? tmp.set(1, 0, 0) : Y).normalize(); up.crossVectors(side, d).normalize(); };
-  const halfW = (c, x) => c.hw * 2 + (c.wide - c.hw * 2) * clamp(x / c.len, 0, 1);  // the tail's half width, x from the head
+  const halfW = (c, x) => c.hw * 2 + (c.len * 0.15 - c.hw * 2) * clamp(x / c.len, 0, 1);  // the tail's half width, x from the head
 
   // glitter
   const g = new THREE.InstancedBufferGeometry(), pos = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0]);
@@ -53,14 +45,11 @@ export function createCometSurf({ scene, P, space, player, can, hasBoat, boat, d
 
   // where each comet's head is now, in the game's coordinates (space.update has run this frame)
   function heads(camera) { for (let i = 0; i < comets.length; i++) head[i].copy(camera.position).add(comets[i].rel); }
-  // how far down its tail a comet can be taken (a comet that leads somewhere, c.name: nearly to the tail's end)
-  const reach = (c) => c.len * (c.name ? 0.97 : 0.8);
   // the duck in a tail: which comet, how far from its head along it, and its place across it (or null)
   function inTail(p) {
     for (let i = 0; i < comets.length; i++) {
       const c = comets[i], d = c.dir; tmp.copy(p).sub(head[i]);
-      const x = tmp.dot(d); if (x < 0 || x > reach(c)) continue;
-      if (c.v && P.speed > c.v) continue;   // (one that flies faster than the ride is not slowed by it)
+      const x = tmp.dot(d); if (x < 0 || x > c.len * 0.8) continue;
       const r2 = tmp.lengthSq() - x * x, w = halfW(c, x) * 0.55;
       if (r2 < w * w) return { i, x, r: Math.sqrt(r2) };
     }
@@ -69,20 +58,15 @@ export function createCometSurf({ scene, P, space, player, can, hasBoat, boat, d
 
   function ride(dt) {
     if (st.mode !== 'surf') return null;
-    const L = lab(), c = comets[st.which], d = L ? F.dirToGame(dG.copy(dU)) : c.dir, pos = P.pos, vel = P.vel; if (L) F.toGame(head[st.which].copy(hU));
+    const c = comets[st.which], d = c.dir, pos = P.pos, vel = P.vel;
     across(d);
     // faster and faster up the tail; steering carves across it (the stick: left and right, up and down)
-    st.v = c.v ? min(st.v + dt * c.v / 3, c.v) : min(st.v + dt * 3000, 16000); st.x -= st.v * dt;
-    const w = halfW(c, st.x) * 0.45, I = st.I || {}, ox = st.ox, oy = st.oy;
+    st.v = min(st.v + dt * 3000, 16000); st.x -= st.v * dt;
+    const w = halfW(c, st.x) * 0.45, I = st.I || {};
     st.ox = clamp(st.ox + (I.x || 0) * w * 0.9 * dt, -w, w); st.oy = clamp(st.oy + (I.y || 0) * w * 0.9 * dt, -w, w);
     const k = Math.hypot(st.ox, st.oy); if (k > w) { st.ox *= w / k; st.oy *= w / k; }
-    st.cx = damp(st.cx, (st.ox - ox) / dt, 3, dt); st.cy = damp(st.cy, (st.oy - oy) / dt, 3, dt);   // how fast it carves (the camera)
     tmp.copy(head[st.which]).addScaledVector(d, st.x).addScaledVector(side, st.ox).addScaledVector(up, st.oy);
-    if (!L) vel.copy(tmp).sub(pos).multiplyScalar(1 / dt);
-    pos.copy(tmp);
-    // (its velocity, for the star dust's streaks and the speed shown: the boat's driving has already moved pos by the last
-    // one, so the step from pos to here was only what that left over, pointing anywhere)
-    if (L) vel.copy(d).multiplyScalar(-st.v).addScaledVector(side, (st.ox - ox) / dt).addScaledVector(up, (st.oy - oy) / dt);
+    vel.copy(tmp).sub(pos).multiplyScalar(1 / dt); pos.copy(tmp);
     P.yaw = atan2(-d.x, d.z);                                  // the bow along the way to the head, seen from above
     P.hops = 9; P.water = P.swell = P.pop = 0; P.restT = -10;   // (no hop, no "shore" from the land far below)
     P.cam.shake = max(P.cam.shake, 0.3); st.km = (st.x0 - st.x) / 1000;
@@ -90,11 +74,11 @@ export function createCometSurf({ scene, P, space, player, can, hasBoat, boat, d
     return true;
   }
   function start(hit) {
-    st.mode = 'surf'; st.which = hit.i; st.x = hit.x; st.x0 = hit.x; st.v = max(P.speed, 3000); st.cx = st.cy = 0; st.rides++;
+    st.mode = 'surf'; st.which = hit.i; st.x = hit.x; st.x0 = hit.x; st.v = max(P.speed, 3000); st.rides++;
     const c = comets[hit.i]; across(c.dir); tmp.copy(P.pos).sub(head[hit.i]); st.ox = tmp.dot(side); st.oy = tmp.dot(up);
     U.uCol.value.setRGB(c.col[0], c.col[1], c.col[2]);
     can(true); player.setMode('boat'); P.spin = 0; P.spinRate = 0; P.hops = 9;
-    keep(); api.on.start?.(c);
+    api.on.start?.(c);
   }
   function end() {
     const c = comets[st.which], d = c.dir, turns = Math.floor(Math.abs(P.spin) / (2 * PI) + 0.18);
@@ -104,7 +88,6 @@ export function createCometSurf({ scene, P, space, player, can, hasBoat, boat, d
     // thrown on past the head, faster than it came
     P.vel.copy(d).multiplyScalar(-Math.max(st.v, 8000) * 1.25); P.surge = 1.5; P.cam.lag += 1.5;
     tmp.copy(d).multiplyScalar(-1); P.yaw = atan2(tmp.x, -tmp.z); P.pitch = clamp(Math.asin(clamp(tmp.y, -1, 1)), -1.5, 1.5);
-    if (lab()) P.cam.pitch = P.pitch * 0.85 - 0.1;                        // (the chase camera takes over from where the ride's looked)
     st.ended = true; api.on.end?.(turns, Math.round(st.km));
   }
   api.wrapRide = (next) => (dt, onWater) => { const r = ride(dt); return r === null ? (next ? next(dt, onWater) : false) : r; };
@@ -113,10 +96,6 @@ export function createCometSurf({ scene, P, space, player, can, hasBoat, boat, d
   api.update = (dt, camera, away) => {
     U.uT.value = G.uTime.value; st.cool = max(0, st.cool - dt);
     const live = comets.length && space.group.visible && !away && P.pos.y > 20000;
-    if (st.which >= comets.length) {                           // the comet it rides was just switched off: the boat is put away, as at a ride's end
-      if (st.mode === 'surf') { st.mode = 'free'; st.cool = 4; P.spin = 0; can(false); if (P.mode === 'boat') player.setMode(P.can.jet ? 'jet' : P.can.fly ? 'fly' : 'swim'); st.ended = true; }
-      st.which = -1;
-    }
     if (live) heads(camera);
     if (st.mode === 'surf' && (!live || P.mode !== 'boat')) { st.mode = 'free'; can(false); }
     if (st.mode === 'free' && live && st.cool <= 0 && (P.mode === 'jet' || P.mode === 'fly')) {
@@ -125,35 +104,21 @@ export function createCometSurf({ scene, P, space, player, can, hasBoat, boat, d
       else {
         // a comet close by (its head within 60 km, or its tail within 25 km): say what to do, once
         for (let i = 0; i < comets.length; i++) {
-          const c = comets[i]; tmp.copy(P.pos).sub(head[i]); const x = clamp(tmp.dot(c.dir), 0, reach(c)), r = Math.sqrt(max(0, tmp.lengthSq() - x * x)) - halfW(c, x) * 0.55;
-          if (r < (c.name ? 120000 : 25000) && st.saidNear !== i) { st.saidNear = i; api.on.offer?.(c); break; }
+          const c = comets[i]; tmp.copy(P.pos).sub(head[i]); const x = clamp(tmp.dot(c.dir), 0, c.len * 0.8), r = Math.sqrt(max(0, tmp.lengthSq() - x * x)) - halfW(c, x) * 0.55;
+          if (r < 25000 && st.saidNear !== i) { st.saidNear = i; api.on.offer?.(c); break; }
         }
       }
     }
     // glitter and the camera, while surfing
-    const on = st.mode === 'surf'; if (on) keep();
+    const on = st.mode === 'surf';
     st.camK = on ? min(1, st.camK + dt * 1.5) : max(0, st.camK - dt * 1.2);
     U.uOn.value = damp(U.uOn.value, on ? 1 : 0, 6, dt); glitter.visible = U.uOn.value > 0.01;
     if (glitter.visible && st.which >= 0) { const d = comets[st.which].dir; across(d); U.uC.value.copy(P.pos); U.uD.value.copy(d); U.uS.value.copy(side); U.uU.value.copy(up); U.uRate.value = 1.2 + st.v / 12000; }
-    const A = P.cam.aim, X = P.cam.fx;
-    if (lab()) {
-      // the camera looks where the boat goes: up the tail at the head, from behind and a little above the boat's own
-      // line, so that the way ahead is in the middle of the picture and the boat below it. It turns three quarters of
-      // the way into a carve.
-      if (st.camWas) { X.pitch = 0; X.dist = 1; st.camWas = false; }
-      if (on) {
-        tmp.copy(comets[st.which].dir).multiplyScalar(-max(st.v, 1)).addScaledVector(side, st.cx * 0.75).addScaledVector(up, st.cy * 0.75).normalize();
-        A.yaw = atan2(tmp.x, -tmp.z); A.pitch = Math.asin(clamp(tmp.y, -1, 1));
-      }
-      A.k = st.camK * st.camK * (3 - 2 * st.camK);
-    } else {
-      A.k = 0;
-      if (st.camK > 0 || st.camWas) {
-        // the camera looks up the tail at the head (it is above the boat), from behind and below
-        const el = st.which >= 0 ? Math.asin(clamp(-comets[st.which].dir.y, -1, 1)) : 0;
-        X.pitch = clamp(el * 0.4 + 0.1, -1.2, 1.2) * st.camK; X.dist = 1 + 0.6 * st.camK; st.camWas = st.camK > 0;
-        if (!st.camWas) { X.pitch = 0; X.dist = 1; }
-      }
+    if (st.camK > 0 || st.camWas) {
+      // the camera looks up the tail at the head (it is above the boat), from behind and below
+      const X = P.cam.fx, el = st.which >= 0 ? Math.asin(clamp(-comets[st.which].dir.y, -1, 1)) : 0;
+      X.pitch = clamp(el * 0.4 + 0.1, -1.2, 1.2) * st.camK; X.dist = 1 + 0.6 * st.camK; st.camWas = st.camK > 0;
+      if (!st.camWas) { X.pitch = 0; X.dist = 1; }
     }
   };
   // the boat and the duck on it lean back along the tail, nose up the wave (turned about the duck, after the game
@@ -164,7 +129,7 @@ export function createCometSurf({ scene, P, space, player, can, hasBoat, boat, d
     if (st.mode !== 'surf' || !boat || !duck) return;
     const d = comets[st.which].dir, el = Math.asin(clamp(-d.y, -1, 1));
     ax.set(cos(P.yaw), 0, sin(P.yaw));                         // the boat's right (its forward is (sin yaw, 0, -cos yaw))
-    qT.setFromAxisAngle(ax, (lab() ? el * 0.92 : clamp(el, -1, 1) * 0.75) * min(1, st.camK * 2));
+    qT.setFromAxisAngle(ax, clamp(el, -1, 1) * 0.75 * min(1, st.camK * 2));
     lean(boat.group); lean(duck.root);
   };
   api.stats = () => ({ tris: NG * 2, calls: 1 });

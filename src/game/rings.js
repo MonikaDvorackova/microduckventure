@@ -164,51 +164,6 @@ export function createRings({ scene, Q, on = {} }) {
   }
   function hideGuide() { if (!gtr.built) return; for (let i = 0; i < MAXR; i++) a[(gtr.i * MAXR + i) * 12 + 11] = 0; gtr.on = false; gtr.built = false; gtr.id = null; dirty = true; }
 
-  // one trail: which ring is next, and which ones the duck has passed through on its way from `from` to where it is.
-  // Its rings are the instances base0... of the buffer A; true when A has changed
-  function thread(t, base0, A, from, P, now) {
-    const f = t.f, px = P.pos.x, py = P.pos.y, pz = P.pos.z; let ch = false;
-    // which ring is next (the first not yet threaded) glows brighter
-    let next = -1;
-    for (let i = 0; i < f.n; i++) {
-      const o = (base0 + i) * 12;
-      if (t.got[i]) { if (A[o + 9]) { A[o + 9] = 0; ch = true; } continue; }
-      if (next < 0) next = i;
-      const isNext = next === i ? 1 : 0; if (A[o + 9] !== isNext) { A[o + 9] = isNext; ch = true; }
-      // did the duck pass through it this frame? (the path from the last frame crosses the ring's disc)
-      const cx = A[o], cy = A[o + 1], cz = A[o + 2], nx = A[o + 4], ny = A[o + 5], nz = A[o + 6], R = (A[o + 3] * 1.12 + 0.7 * P.size) * ((P.pow && P.pow.magnet) || 1); // (the Current gem: a ring catches the duck from further)
-      const d0 = (from.x - cx) * nx + (from.y - cy) * ny + (from.z - cz) * nz, d1 = (px - cx) * nx + (py - cy) * ny + (pz - cz) * nz;
-      let hit = false;
-      if (d0 * d1 <= 0 && d0 !== d1) { const k = d0 / (d0 - d1), hx = from.x + (px - from.x) * k - cx, hy = from.y + (py - from.y) * k - cy, hz = from.z + (pz - from.z) * k - cz; hit = hx * hx + hy * hy + hz * hz < R * R; }
-      if (!hit) continue;
-      t.got[i] = 1; t.left--; A[o + 7] = now; ch = true; total++;
-      combo = comboT > 0 ? combo + 1 : 1; comboT = f.sky > 1 ? 5 : f.sky ? 3.2 : 2.6;
-      on.ring?.(combo, f.sky, total);
-      if (t.left === 0) { on.trail?.(f.n, f.sky, total); t.on = false; }
-    }
-    return ch;
-  }
-  // ---- a row of the boat's rings on another world (Ember's rivers of lava, lab/lava.js), in a small mesh of its own:
-  // the rest of the rings is put away there. pts: [{ x, y, z, nx, ny, nz }] (at most 9; the game's coordinates) lays
-  // them, fresh = false keeps which ones are threaded (they have only moved); null takes them away
-  const LAVA = { n: 9, step: 26, rad: 4.8, sky: 3, fixed: true }, ltr = { f: LAVA, got: new Uint8Array(MAXR), left: 0, on: false }, lLast = new THREE.Vector3(); let lHas = false;
-  const lGeo = new THREE.InstancedBufferGeometry(), lBuf = new THREE.InstancedInterleavedBuffer(new Float32Array(LAVA.n * 12), 12); lGeo.index = torus.index;
-  lGeo.setAttribute('position', torus.attributes.position); lGeo.setAttribute('normal', torus.attributes.normal);
-  ['iA', 'iB', 'iC'].forEach((k, i) => lGeo.setAttribute(k, new THREE.InterleavedBufferAttribute(lBuf, 4, 4 * i))); lGeo.boundingSphere = geo.boundingSphere;
-  const lMesh = new THREE.Mesh(lGeo, mesh.material); lMesh.frustumCulled = false; lMesh.renderOrder = 28; lMesh.visible = false; scene.add(lMesh);
-  function layRow(pts, fresh) {
-    lMesh.visible = ltr.on = !!pts; lHas = false; if (!pts) return;
-    const A = lBuf.array; if (fresh) { ltr.got.fill(0); ltr.left = LAVA.n; }
-    pts.forEach((p, i) => { const o = i * 12; A[o] = p.x; A[o + 1] = p.y; A[o + 2] = p.z; A[o + 3] = LAVA.rad; A[o + 4] = p.nx; A[o + 5] = p.ny; A[o + 6] = p.nz; if (fresh) A[o + 7] = 0; A[o + 8] = i / (LAVA.n - 1); A[o + 9] = 0; A[o + 10] = 1; A[o + 11] = 1; });
-    lBuf.needsUpdate = true;
-  }
-  // each frame there; true while some of the row is left
-  function updateRow(dt, P) {
-    if (!ltr.on) return false; comboT -= dt; if (comboT <= 0) combo = 0;
-    if (lHas && P.size < 1.5) { if (thread(ltr, 0, lBuf.array, lLast, P, G.uTime.value)) lBuf.needsUpdate = true; if (!ltr.left) ltr.on = false; }
-    lLast.copy(P.pos); lHas = true; return ltr.on;
-  }
-
   // goal: the quest's current item ({ id, pos }) or null; guide: the space guide's target ({ id, pos, dist }, the
   // game's coordinates) or null
   function update(dt, P, camera, goalItem, guide) {
@@ -241,7 +196,24 @@ export function createRings({ scene, Q, on = {} }) {
       if (!t.on || (f.sky === 3 && P.mode !== 'boat')) continue; // (any duck that passes through one threads it)
       const reach = f.n * f.step * 0.75 + 30 + f.rad * 4;
       if (hypot(px - t.cx, py - t.cy, pz - t.cz) > reach) continue;
-      if (thread(t, t.i * MAXR, a, last, P, now)) dirty = true;
+      // which ring is next (the first not yet threaded) glows brighter
+      let next = -1;
+      for (let i = 0; i < f.n; i++) {
+        const o = (t.i * MAXR + i) * 12;
+        if (t.got[i]) { if (a[o + 9]) { a[o + 9] = 0; dirty = true; } continue; }
+        if (next < 0) next = i;
+        const isNext = next === i ? 1 : 0; if (a[o + 9] !== isNext) { a[o + 9] = isNext; dirty = true; }
+        // did the duck pass through it this frame? (the path from the last frame crosses the ring's disc)
+        const cx = a[o], cy = a[o + 1], cz = a[o + 2], nx = a[o + 4], ny = a[o + 5], nz = a[o + 6], R = (a[o + 3] * 1.12 + 0.7 * P.size) * ((P.pow && P.pow.magnet) || 1); // (the Current gem: a ring catches the duck from further)
+        const d0 = (last.x - cx) * nx + (last.y - cy) * ny + (last.z - cz) * nz, d1 = (px - cx) * nx + (py - cy) * ny + (pz - cz) * nz;
+        let hit = false;
+        if (d0 * d1 <= 0 && d0 !== d1) { const k = d0 / (d0 - d1), hx = last.x + (px - last.x) * k - cx, hy = last.y + (py - last.y) * k - cy, hz = last.z + (pz - last.z) * k - cz; hit = hx * hx + hy * hy + hz * hz < R * R; }
+        if (!hit) continue;
+        t.got[i] = 1; t.left--; a[o + 7] = now; dirty = true; total++;
+        combo = comboT > 0 ? combo + 1 : 1; comboT = f.sky > 1 ? 5 : f.sky ? 3.2 : 2.6;
+        on.ring?.(combo, f.sky, total);
+        if (t.left === 0) { on.trail?.(f.n, f.sky, total); t.on = false; }
+      }
     }
     last.copy(P.pos);
     if (dirty) { buf.needsUpdate = true; dirty = false; }
@@ -285,5 +257,5 @@ export function createRings({ scene, Q, on = {} }) {
   }
   // boxes: [left, top, right, bottom] in CSS pixels, W x H the window (the first 6 are used)
   function setHud(boxes, W, H) { uHud.value.forEach((v, i) => { const b = boxes[i]; if (b) v.set(b[0] / W, 1 - b[3] / H, b[2] / W, 1 - b[1] / H); else v.set(2, 2, 2, 2); }); }
-  return { mesh, layRow, updateRow, update, shift, warped, trails, nearestAhead, setHud, note: (i) => 523.25 * Math.pow(2, (PENTA[(i - 1) % 5] + 12 * floor((i - 1) / 5)) / 12), get total() { return total; }, set total(v) { total = v; } };
+  return { mesh, update, shift, warped, trails, nearestAhead, setHud, note: (i) => 523.25 * Math.pow(2, (PENTA[(i - 1) % 5] + 12 * floor((i - 1) / 5)) / 12), get total() { return total; }, set total(v) { total = v; } };
 }
