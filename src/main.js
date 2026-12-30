@@ -2,6 +2,7 @@
 // MicroDuckventure: boot, the frame loop, and the glue between the worlds, the duck, the quest, the HUD and the room.
 // ============================================================================
 import * as THREE from 'three';
+import { sget, sset } from './core/store.js';   // (first: it takes in what a link hands over before anything reads it)
 import { pickQuality, createGL } from './core/gl.js';
 import { browserName, measureRefresh, snapRefresh, recheckRefresh } from './core/quality.js';
 import { G, lightUniforms } from './core/shaderlib.js';
@@ -10,7 +11,6 @@ import { createAudio } from './core/audio.js';
 import { makeNoiseTextures, chooseOrigin, terrain, O as TO, HALFW, wrapW, deltaW, setGround, pitDark, PIT } from './world/terrain.js';
 import { createGems, GEMS } from './game/gems.js';
 import { createLight } from './game/light.js';
-import { createSecret } from './game/secret.js';
 import { createPostcard } from './game/postcard.js';
 import { createTricks } from './game/tricks.js';
 import { createCreatures } from './game/creatures.js';
@@ -29,7 +29,7 @@ import { createSpace } from './world/space/index.js';
 import { loadDuckAsset, createDuck, makePartIcon } from './duck/duck.js';
 import { createPlayer, SPEED, GIANT } from './game/player.js';
 import { createQuest, PARTS } from './game/quest.js';
-import { sget, sset } from './core/store.js';
+import { INV_KEY } from './core/settings.js';
 import { saves } from './game/saves.js';
 import { createPortrait, createSlots } from './game/slots.js';
 import { createRings } from './game/rings.js';
@@ -97,7 +97,7 @@ async function boot() {
 
   let sceneHold = false; // (through the black hole's scene and 5 s after its gem, words wait their turn: see 'scene' below)
   const toast = (t, sub, ms = 3600) => {
-    if (sceneHold) { laterQ.push([t, sub, ms]); return; }
+    if (sceneHold) { laterQ.push([t, sub, ms, null, performance.now() + 12000]); return; }
     // (toast.poke: the ducklings are counted on the next frame, so their line joins the words at once)
     const e = $('toast'); e.innerHTML = t + (sub ? `<small>${sub}</small>` : ''); e.dataset.low = ''; e.dataset.duck = ''; toast.poke = true; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => { e.classList.remove('on'); toast.box = null; }, ms);
     // where it is on the screen, so that the goal's arrow steps back when it would sit on the words
@@ -109,10 +109,12 @@ async function boot() {
   { const now = toast; setInterval(() => {
     const on = $('toast').classList.contains('on');
     if (laterNow && (!on || $('toast').dataset.low !== '1')) { if (on && performance.now() - laterNow.t < 1500) laterQ.unshift(laterNow.q); laterNow = null; }
-    if (!on && laterQ.length && !menu && !holdWords()) { const q = laterQ.shift(); now(q[0], q[1], q[2]); $('toast').dataset.low = '1'; laterNow = { q: [q[0], q[1], q[2]], t: performance.now() }; if (q[3]) q[3](); }
+    while (laterQ.length && laterQ[0][4] && performance.now() > laterQ[0][4]) laterQ.shift();   // (gone stale: see toast)
+    if (!on && laterQ.length && !menu && !holdWords()) { const q = laterQ.shift(); now(q[0], q[1], q[2]); $('toast').dataset.low = '1'; laterNow = { q: [q[0], q[1], q[2], null, q[4]], t: performance.now() }; if (q[3]) q[3](); }
   }, 500); }
   const switched = saves.begin();
   const save = loadSave(); save.got ||= {};
+  { const iv = sget(INV_KEY); if (iv === '1' || iv === '0') save.invY = +iv; else if (save.invY) sset(INV_KEY, '1'); }
   const flash = { v: 0 };
   // a short buzz in the hand on phones that can (follows the sound button; silent where it is not allowed)
   const buzz = (ms) => { try { if (soundOn && body.classList.contains('t') && navigator.vibrate) navigator.vibrate(ms); } catch {} };
@@ -162,7 +164,7 @@ async function boot() {
   }
   const goalAim = { s: 0 }, topAim = { s: 0 }, topV = new THREE.Vector3();
   const placeEls = new Map(), NEST_PL = { id: '_kids' }, LAKE_PL = { id: '_lake' }, faceV = new THREE.Vector3();
-  const HUD_IDS = ['toast', 'verHud', 'goal', 'gems', 'snd', 'menuBtn', 'shot', 'jrn', 'nest', 'sizeBtn', 'ride', 'rideOff', 'look', 'jump', 'stickRest', 'gearTip', 'spd', 'stick', 'labSmoke', 'labPill'];
+  const HUD_IDS = ['toast', 'verHud', 'goal', 'gems', 'snd', 'menuBtn', 'shot', 'jrn', 'nest', 'sizeBtn', 'ride', 'rideOff', 'look', 'jump', 'stickRest', 'gearTip', 'spd', 'gearM', 'stick', 'labSmoke', 'labPill'];
   const hudBox = { t: -1, r: [] }, RING_HUD = ['ride', 'rideOff', 'gems', 'goal', 'nest', 'sizeBtn', 'gearTip']; let hudSent = -1;
   const hudRects = () => {
     if (Math.abs(time - hudBox.t) < 0.5) return hudBox.r;
@@ -249,7 +251,7 @@ async function boot() {
   moorBoat();
   save.gems ||= {};
   let gemLooks = []; // (the looks the last call of gemPow unlocked: the Light gem's lantern and candle colour)
-  const gemPow = () => { const g = save.gems, w = P.pow; if (lookShop && lookShop.setGems) gemLooks = lookShop.setGems({ ...g, wampoEars: save.wampoEars | 0 }, [...GEMS.map((d) => d.id), ...(save.wampoEars ? ['wampoEars'] : [])]); w.swim = g.pressure ? 1.5 : 1; w.hops = g.freedom ? 3 : 2; w.magnet = g.current ? 1.6 : 1; w.run = g.temperature ? 1.5 : 1; w.surge = g.time ? 2 : 1; w.dash = g.energy ? 1 : 0; w.stomp = g.mass ? 1 : 0; };
+  const gemPow = () => { const g = save.gems, w = P.pow; if (lookShop && lookShop.setGems) gemLooks = lookShop.setGems(g, GEMS.map((d) => d.id)); w.swim = g.pressure ? 1.5 : 1; w.hops = g.freedom ? 3 : 2; w.magnet = g.current ? 1.6 : 1; w.run = g.temperature ? 1.5 : 1; w.surge = g.time ? 2 : 1; w.dash = g.energy ? 1 : 0; w.stomp = g.mass ? 1 : 0; };
   const gemsEl = $('gems'), gemPanel = $('gemPanel'), gemCardEl = $('gemCard');
   function showGems() {
     const n = gems.count();
@@ -267,8 +269,9 @@ async function boot() {
   function allGems() {
     save.allGems = 1; store(save); applyParts(); gems.crown(true, true); tel.ev('allgems');
     // the card stands alone: words on the screen step back into the line and wait, with any new ones, until it has gone
-    { const e = $('toast'); if (e.classList.contains('on')) { e.classList.remove('on'); if (laterNow) { laterQ.unshift(laterNow.q); laterNow = null; } } sceneQuiet = Math.max(sceneQuiet, performance.now() + 9300); }
-    gemCardEl.innerHTML = `<div class="all">${GEMS.map((d) => `<i style="--c:${d.css}"></i>`).join('')}</div><h3>All ${GEMS.length} gems</h3><p class="u">everything that can be measured, and freedom</p><p class="p">One more gear in space: 3 times faster again</p><p class="p">Far among the stars a giant wakes: Lake Wampo is open</p><p class="n">${(save.rings | 0).toLocaleString('en-US')} rings · ${featherN} feathers · ${((m) => m + (m > 1 ? ' minutes' : ' minute'))(Math.max(1, Math.round((save.secs || 0) / 60)))} of play</p>`;
+    // (the scene's own words, the hole's and the disc's tips, are dropped: after the card they came on the way to the lake)
+    { const e = $('toast'); if (e.classList.contains('on')) { e.classList.remove('on'); if (laterNow) { laterQ.unshift(laterNow.q); laterNow = null; } } for (let i = laterQ.length - 1; i >= 0; i--) if (laterQ[i][4]) laterQ.splice(i, 1); sceneQuiet = Math.max(sceneQuiet, performance.now() + 9300); }
+    gemCardEl.innerHTML = `<div class="all">${GEMS.map((d) => `<i style="--c:${d.css}"></i>`).join('')}</div><h3>All ${GEMS.length} gems!</h3><p class="p">One more gear in space: 3 times faster</p><p class="p">A giant woke far among the stars: Lake Wampo is open</p><p class="n">${(save.rings | 0).toLocaleString('en-US')} ring${(save.rings | 0) === 1 ? '' : 's'} · ${featherN} feather${featherN === 1 ? '' : 's'} · ${((m) => m + (m > 1 ? ' minutes' : ' minute'))(Math.max(1, Math.round((save.secs || 0) / 60)))} of play</p>`;
     gemCardEl.classList.add('on'); clearTimeout(gemCard.t); gemCard.t = setTimeout(() => gemCardEl.classList.remove('on'), 9000);
     audio.pickup(0); setTimeout(() => audio.pickup(4), 350); setTimeout(() => audio.pickup(7), 700); flash.v = 1.2; buzz([30, 60, 30, 60, 90]);
     laterQ.unshift(['A giant wakes among the stars', 'Lake Wampo is open: fly up to space and follow the star dust', 8000]);
@@ -381,8 +384,7 @@ async function boot() {
     if (space.spots.blackhole) gems.by('mass').aim = () => space.spots.blackhole;
   }
   // Light: at the bottom of a deep hole on the Cheese Moon
-  const light = createLight({ space, gems, on: GEMS.some((d) => d.id === 'light') }); // (only with the Lab's giants' world)
-  const secret = createSecret({ P, space, save, store, toast, toastLater, audio, buzz, flash, lookShop, gemPow });
+  const light = createLight({ space, gems, on: GEMS.some((d) => d.id === 'light') });
   space.onSwallowed = () => { $('toast').classList.remove('on'); }; // (words still on the screen go: the scene has none)
   space.onSceneEnd = (id) => { if (id === 'hole') gems.give('mass'); };
   space.recentre = (dx, dz) => { space.shift(dx, dz); rings.shift(dx, dz); }; // (after the tunnel: space, and the rings laid in it, come back over this home)
@@ -532,10 +534,9 @@ async function boot() {
     // (placed again a few frames later: the lake's own frame settles round the duck as it arrives, its water's level the game's y = 0)
     wampo() { wampoTest = true; space.wampo.open = true; const put = () => overSpot(space.spots.wampo, 'wampo', 40);
       return overWorld('wampo', () => { put(); goWait = { n: 0, f: () => { put(); goWait = { n: 0, f: () => (put(), true) }; return true; } }; }) ? 'Lake Wampo' : ''; },
-    // Lake Wampo's secret: on the big dog's head, a few steps from the golden bone by its right ear (placed again as the lake settles)
-    wampoEar() { wampoTest = true; space.wampo.open = true; const put = () => { const s = space.spots.wampoSecret; if (s.x > 1e11) return overSpot(space.spots.wampo, 'wampo', 40);
-        player.place(s.x + 5, s.z + 5, s.y + 2); hold('walk'); P.yaw = P.cam.yaw = face(s.x, s.z); return true; };
-      return overWorld('wampo', () => { put(); goWait = { n: 0, f: () => { put(); goWait = { n: 0, f: () => (put(), true) }; return true; } }; }) ? "Lake Wampo's secret" : ''; },
+    // beside the sleeper, on its back: to try the hand that strokes it
+    wampoDog() { wampoTest = true; space.wampo.open = true; const put = () => overSpot(space.spots.wampoDog, 'wampo', 500);
+      return overWorld('wampo', () => { put(); goWait = { n: 0, f: () => { put(); goWait = { n: 0, f: () => (put(), true) }; return true; } }; }) ? 'The sleeping dog' : ''; },
     light() { return light.spot() && overWorld('cheese', () => overSpot(light.spot(), 'cheese', 70)) ? 'The deep hole' : ''; },
     hole() { // 6,000 km from it, on the home side, looking at it (first gear still holds its own there)
       const b = space.spots && space.spots.blackhole, h = (space.places || []).find((p) => p.id === 'home'); if (!b || !h) return '';
@@ -573,7 +574,7 @@ async function boot() {
     tb('tSpace', 'The Nest · ducklings', () => go('nest'));
     if (light.ok) tb('tSpace', 'The deep hole · Light gem', () => go('light'));
     tb('tSpace', 'Lake Wampo · all gems', () => go('wampo'));
-    tb('tSpace', "Lake Wampo · the dog's secret", () => go('wampoEar'));
+    tb('tSpace', 'Lake Wampo · on the sleeping dog, to pet it', () => go('wampoDog'));
     $('testBtn').onclick = () => { panel('opts', false); panel('tests', true); }; $('testClose').onclick = () => panel('tests', false);
   }
   const MILES = [{ v: 343, name: 'Mach 1', sub: 'The speed of sound · 343 m/s', air: true }, { v: 7900, name: 'Orbital speed', sub: '7.9 km/s · fast enough to circle the Earth', home: true },
@@ -658,6 +659,26 @@ async function boot() {
     try { space.park && space.park(at.car.id, at.pos, -at.yaw); } catch (e) { console.warn('park', e); }
     showRide(); audio.chirp(); toast('On foot', touchUI() ? 'JUMP beside it to drive again' : 'Space beside it to drive again', 1800);
   }
+  let petSaid = false, petAir = false, petWas = false; const petHold = new THREE.Vector3(), petVel = new THREE.Vector3();
+  const petNear = () => { const p = space.wampo.pet; return !!p && p.near && !p.on && !menu; };
+  function petDog(I) {
+    const p = space.wampo.pet; if (!p) return;
+    if (p.on) {
+      if (I.jump) p.stop();
+      I.jump = 0; I.brake = 0; I.x = 0; I.y = 0; I.go = 0; I.boost = 0;
+      return;
+    }
+    if (!p.near) { petSaid = false; return; }
+    if (!petSaid) { petSaid = true; toast('The sleeping dog', touchUI() ? 'PET to stroke it' : 'Space to pet it', 3200); }
+    if (I.jump) {
+      I.jump = 0; I.brake = 0; petAir = P.mode === 'fly' || P.mode === 'jet'; petHold.copy(P.pos); petVel.copy(P.vel);
+      p.start({ touch: touchUI(), audio: roomCtx.audio }); audio.pickup(-2); buzz([15, 40, 15]);
+    }
+  }
+  // the mouse or the thumb moves the hand (x, y: 0..1 across the picture)
+  { const pp = (e) => { const p = space.wampo.pet; if (!p || !p.on || menu) return; const r = canvas.getBoundingClientRect(), up = e.type === 'pointerup' || e.type === 'pointercancel';
+      p.point((e.clientX - r.left) / max(1, r.width), (e.clientY - r.top) / max(1, r.height), !up && (e.pointerType !== 'mouse' || e.buttons > 0), e.pointerType !== 'mouse'); };
+    for (const n of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) addEventListener(n, pp, true); }
   function carsNear(I) {
     nearCar = null;
     if (!space.vehicles || P.mode !== 'walk' || P.size > 1.5 || menu) { saidCar = null; return; }
@@ -815,7 +836,7 @@ async function boot() {
   $('menuBtn').onclick = () => ui(true);
   // up and down reversed, for hands used to a plane's stick (push forward to dive): in the options, or I
   const showInv = () => { $('invNo').className = save.invY ? '' : 'on'; $('invYes').className = save.invY ? 'on' : ''; };
-  function toggleInv(say) { save.invY = save.invY ? 0 : 1; store(save); showInv(); if (say && !menu) toast(save.invY ? 'Up and down reversed' : 'Up and down back to normal', save.invY ? 'Push up to dive, like a plane · I to switch back' : '', 2600); }
+  function toggleInv(say) { save.invY = save.invY ? 0 : 1; store(save); sset(INV_KEY, save.invY ? '1' : '0'); showInv(); if (say && !menu) toast(save.invY ? 'Up and down reversed' : 'Up and down back to normal', save.invY ? 'Push up to dive, like a plane · I to switch back' : '', 2600); }
   $('invNo').onclick = () => { if (save.invY) toggleInv(false); }; $('invYes').onclick = () => { if (!save.invY) toggleInv(false); }; showInv();
   // full screen, where the page is allowed to ask for it (a frame may not be): a button in the options, or F
   const fsOk = () => document.fullscreenEnabled || document.webkitFullscreenEnabled;
@@ -1071,8 +1092,8 @@ async function boot() {
     lakeD = space.wampo.open ? P.pos.distanceTo(space.spots.wampoDog) : 1e12; lakeNear = lakeD < 300e3;
     if (space.wampo.open) {
       if (away && space.world.id === 'wampo' && !save.wampo && save.allGems) { save.wampo = 1; store(save); }
-      if (!save.lake && lakeD < 3100) { save.lake = 1; store(save); toastLater('The lake', 'A big dog sleeps in its middle', 5200); }
-      if (!save.dog && lakeD < 900) { save.dog = 1; store(save); toastLater('The big dog', 'Fast asleep on its bar of sand · its back can be walked on', 5200); }
+      if (!save.lake && lakeD < 3100) { save.lake = 1; store(save); toastLater('The lake', 'A big dog sleeps in the middle', 5200); }
+      if (!save.dog && lakeD < 900) { save.dog = 1; store(save); toastLater('The big dog', 'Fast asleep on a sandbank · you can walk on its back', 5200); }
     }
     // (from afar the way leads to a point 22 km over the lake, where the lake, the dog and the giant are all in view,
     // then down to the shore: straight at the shore it ran along the ground for 100 km, slowly)
@@ -1082,6 +1103,7 @@ async function boot() {
     // two near moons, the ground and the gravity must follow)
     if ((space.world || null) !== wasAway) { wasAway = space.world || null; if (wasAway) tel.ev('enter', 'world:' + wasAway.id); setGround(away ? space.world.ground : null); P.dry = away; P.grav = away ? space.world.g : 1; quest.away = away; rings.mesh.visible = !away; boat.group.visible = ramps.group.visible = false; life.group.visible = !away; spray.mesh.visible = !away; }
     carsNear(I);
+    petDog(I);
     if (P.veh && P.sizeT > 1.5) stepOut();
     if (PIT && !away && P.mode === 'walk' && P.size < 1.5 && save.gems.pressure) {
       const dx = deltaW(P.pos.x - PIT.x), dz = deltaW(P.pos.z - PIT.z), r = hypot(dx, dz);
@@ -1157,6 +1179,8 @@ async function boot() {
     sun.position.copy(P.pos).addScaledVector(sunV, 50); sun.target.position.copy(P.pos);
     lightUniforms.uSunCol.value.copy(sun.color); lightUniforms.uSkyCol.value.copy(hemi.color); lightUniforms.uGroundCol.value.copy(hemi.groundColor);
 
+    { const p = space.wampo.pet;   // stroking the sleeper: the view is the hand's
+      if (p && p.busy) { if (p.on) { petWas = true; if (petAir) { P.pos.copy(petHold); P.vel.set(0, 0, 0); } } else if (petWas) { petWas = false; audio.chirp(); if (petAir) P.vel.copy(petVel); } p.cam(camera, dt); } }
     if (DV.free) { camera.position.fromArray(DV.free.pos); camera.lookAt(DV.free.look[0], DV.free.look[1], DV.free.look[2]); if (DV.free.fov) { camera.fov = DV.free.fov; } }
     camera.updateMatrixWorld();
     G.uCam.value.copy(camera.position);
@@ -1180,7 +1204,7 @@ async function boot() {
     tricks.update(dt, { dry: away, terrain });
     creatures.update(dt, camera, { away, quiet: menu });
     if (space.fauna) { if (!faunaIn && space.fauna.list) { faunaIn = true; creatures.extend(space.fauna.list); } if (!menu && space.fauna.near) for (const id of space.fauna.near) creatures.hit(id); }
-    gems.update(dt, camera, P, away); storm.update(dt, camera, P, away); secret.frame(); miles(dt); if (!menu) save.secs = (save.secs || 0) + dt;
+    gems.update(dt, camera, P, away); storm.update(dt, camera, P, away); miles(dt); if (!menu) save.secs = (save.secs || 0) + dt;
     // the Time gem: one full lap on the Cheese Moon's train (it goes faster and faster while the boost is held)
     if (P.mode === 'drive' && P.veh && P.veh.rail) {
       if (lap.car !== P.veh) { lap.car = P.veh; lap.d = 0; lap.said = 0; }
@@ -1202,7 +1226,7 @@ async function boot() {
     if (onRailFx) P.veh.boost = clamp((P.railT || 0) / 4, 0, 1) * (0.45 + 0.55 * railFx);
     // a small station: the train has stopped at its platform (player.js), the game names it once
     if (P.station !== lastStation) { lastStation = P.station; if (lastStation && P.mode === 'drive') toast(lastStation.name, touchUI() ? 'A small station · thumb up to go on, or change vehicle to step off' : 'A small station · Up to go on, keys 1 to 5 to step off', 2600); }
-    const sf = onRailFx ? railFx * railFx : P.mode === 'drive' ? sstep(8, 45, P.speed) : sstep(0.25, 1, P.speed / P.top); // (at a wheel: the real speed, as in player.js)
+    const sf = (onRailFx ? railFx * railFx : P.mode === 'drive' ? sstep(8, 45, P.speed) : sstep(0.25, 1, P.speed / P.top)) * (1 - (P.calm || 0)); // (at a wheel: the real speed, as in player.js; none in a calm moment, the black hole's rim)
     gl.fx.exposure = expo; gl.fx.blur = (0.018 * sf + 0.034 * P.boost * sf) * (P.mode === 'walk' ? 0 : 1);
     const rushT = menu || P.mode === 'walk' ? 0 : sf * P.boost * (P.mode === 'drive' ? 0.45 : 0.55) + 0.3 * max(0, P.gear - 1) * sf + (onRailFx ? 0.75 * railFx * railFx : 0);
     // on the way to the black hole the sights beside it are the thing to see: the lines and the smear of top gear drew
@@ -1217,7 +1241,7 @@ async function boot() {
     gl.frame(scene, camera);
 
     // sound state
-    aState.medium = away ? 'space' : y < 0 ? 'water' : y > 2500 ? 'space' : 'air'; aState.speed = P.speed; aState.boost = P.boost; aState.depth = -y; aState.vy = P.vel.y; aState.mode = P.mode; aState.place = away ? space.world.id : '';
+    aState.medium = away ? 'space' : y < 0 ? 'water' : y > 2500 ? 'space' : 'air'; aState.speed = P.speed * (1 - (P.calm || 0)); aState.boost = P.boost * (1 - (P.calm || 0)); aState.depth = -y; aState.vy = P.vel.y; aState.mode = P.mode; aState.place = away ? space.world.id : ''; // (speed: no rush of it in a calm moment, the black hole's disc)
 
     // ---- HUD (DOM writes only when something changed)
     hudT += dt;
@@ -1237,13 +1261,14 @@ async function boot() {
         : g && g.id === 'home' && (P.mode === 'fly' || P.mode === 'jet') && qs.dist < 4000 ? (touchUI() ? ' · STOP close to the ground to land' : ' · Space close to the ground to land')
         : g && g.id === 'home' && P.size < 1.5 ? (touchUI() ? ' · as a giant: the size button' : ' · as a giant: key G')
         : g && g.id === 'home' && P.mode === 'walk' && qs.dist > 400 ? (touchUI() ? ' · tap the stick to run' : ' · hold Shift to run') : '';
-      const t = bey ? `Nothing out here · the nearest world, ${bey.name}, is behind you · <b>${kmTxt(bey.dist)}</b>` : g ? `${g.hint}${tip} · <b>${qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000).toLocaleString('en-US') + ' km'}</b>` : gems.count() < gems.total ? leftLine() : save.allGems && !save.lake ? (lakeNear ? `Lake Wampo · fly to its lake: the arrow shows the way · <b>${kmTxt(P.pos.distanceTo(space.spots.wampo))}</b>` : `Lake Wampo is open${away || P.pos.y < 9000 ? ' · fly up to space: its arrow shows the way' : ' · follow the star dust'} · <b>${kmTxt(P.pos.distanceTo(space.spots.wampo))}</b>`) : save.allGems && !save.dog ? `A big dog sleeps on the lake · <b>${kmTxt(lakeD)}</b>` : !save.allGems ? `All ${gems.total} gems` : P.size > 1.5 ? 'You found everything · <b>giant</b>' : 'You found everything · <b>tiny</b>';
+      const t = bey ? `Nothing out here · the nearest world, ${bey.name}, is behind you · <b>${kmTxt(bey.dist)}</b>` : g ? `${g.hint}${tip} · <b>${qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000).toLocaleString('en-US') + ' km'}</b>` : gems.count() < gems.total ? leftLine() : save.allGems && !save.lake ? (lakeNear ? `Lake Wampo · fly to the lake: follow the arrow · <b>${kmTxt(P.pos.distanceTo(space.spots.wampo))}</b>` : `Lake Wampo is open${away || P.pos.y < 9000 ? ' · fly up to space: its arrow shows the way' : ' · follow the star dust'} · <b>${kmTxt(P.pos.distanceTo(space.spots.wampo))}</b>`) : save.allGems && !save.dog ? `A big dog sleeps on the lake · <b>${kmTxt(lakeD)}</b>` : !save.allGems ? `All ${gems.total} gems` : P.size > 1.5 ? 'You found everything · <b>giant</b>' : 'You found everything · <b>tiny</b>';
       if (t !== goalText) { goalText = t; goal.innerHTML = t; if (time - nestFit.t > 0.5 || time < nestFit.t || !nestFit.left) { nestFit.t = time; fitNest(); } }
       body.classList.toggle('scene', !!space.scene && !menu);
       // and the words held during it wait 5 s more, so that the gem's card comes alone (a trick met in the tunnel came out
       // with it)
       if (space.scene) sceneWas = true; else if (sceneWas) { sceneWas = false; sceneQuiet = performance.now() + 5000; }
-      sceneHold = !!space.scene || performance.now() < sceneQuiet;
+      { const was = sceneHold; sceneHold = !!space.scene || performance.now() < sceneQuiet;
+        if (was && !sceneHold) for (let i = laterQ.length - 1; i >= 0; i--) if (laterQ[i][4]) laterQ.splice(i, 1); }
       const gearOk = !menu && P.mode === 'jet' && P.pos.y > 12000;
       const onRail = !menu && P.mode === 'drive' && P.veh && P.veh.rail;
       const inPit = !menu && !away && PIT && P.pos.y < PIT.top - 5 && hypot(deltaW(P.pos.x - PIT.x), deltaW(P.pos.z - PIT.z)) < PIT.r2; // (1,025 kg/m3 of sea water, 9.81 m/s2, plus the air above)
@@ -1264,7 +1289,7 @@ async function boot() {
         gm = `<span class="gm${performance.now() - gearPop < 600 ? ' pop' : ''}"><span class="gw">Gear <b>${num}</span><span class="gp">${pips}</span><span class="gh${gNow < gTop && P.speed > 1 ? ' go' : ''}">${next}</span></span>`;
       }
       if (tUI) { if (gm !== gearMWas) { gearMWas = gm; gearM.innerHTML = gm; } } else if (gearMWas) { gearMWas = ''; gearM.innerHTML = ''; }
-      spd.innerHTML = (tUI ? '' : gm) + (tUI ? '' : '<span class="kh"><kbd>Shift</kbd>boost</span>') + (P.speed > 2778 ? `<b>${(P.speed / 1000).toFixed(P.speed < 99500 ? 1 : 0)}</b> km/s` : `<b>${round(P.speed * 3.6)}</b> km/h`) + (touchUI() ? '' /* (on a phone the stick's gauge says the level) */ : '') /* (the gear: the meter above) */ + (rings.total ? ` &nbsp;<b>${rings.total}</b> ring${rings.total > 1 ? 's' : ''}` : '') + (featherN ? ` &nbsp;<b>${featherN}</b> feather${featherN > 1 ? 's' : ''}` : '');
+      spd.innerHTML = (tUI ? '' : gm) + (tUI ? '' : '<span class="kh"><kbd>Shift</kbd>boost</span>') + (P.calm > 0.5 ? '' : P.speed > 2778 ? `<b>${(P.speed / 1000).toFixed(P.speed < 99500 ? 1 : 0)}</b> km/s` : `<b>${round(P.speed * 3.6)}</b> km/h`) /* (no speed on the black hole's rim) */ + (touchUI() ? '' /* (on a phone the stick's gauge says the level) */ : '') /* (the gear: the meter above) */ + (rings.total ? ` &nbsp;<b>${rings.total}</b> ring${rings.total > 1 ? 's' : ''}` : '') + (featherN ? ` &nbsp;<b>${featherN}</b> feather${featherN > 1 ? 's' : ''}` : '');
       if (hudStats) fpsEl.textContent = `${(1000 / (perf.sum / max(perf.n, 1))).toFixed(0)} fps  worst ${perf.max.toFixed(0)} ms\n${gl.st.W}x${gl.st.H} ${Q.auto ? 'auto' : 'fixed'} r${gl.st.rung} aa${gl.st.aa} det ${gl.st.det.toFixed(2)}  ${renderer.info.render.calls} calls ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris\n${P.mode} ${P.pos.x.toFixed(0)},${P.pos.y.toFixed(0)},${P.pos.z.toFixed(0)}`;
       if (hudStats && perf.n > 600) { perf.n = 0; perf.sum = 0; perf.max = 0; }
     }
@@ -1411,7 +1436,7 @@ async function boot() {
       }
     }
     // (at the wheel it hops, like the boat; on the train it stops it)
-    const jl = P.mode === 'walk' ? 'Jump' : P.mode === 'boat' || (P.mode === 'drive' && P.veh && !P.veh.rail) ? 'Hop' : 'Stop';
+    const jl = petNear() ? 'Pet' : P.mode === 'walk' ? 'Jump' : P.mode === 'boat' || (P.mode === 'drive' && P.veh && !P.veh.rail) ? 'Hop' : 'Stop';
     if (jl !== jumpShown) { jumpShown = jl; jumpBtn.textContent = jl; }
     const s = input.state.stick;
     if (s.on && !menu) { stick.style.opacity = 1; stick.style.transform = `translate(${s.x0}px,${s.y0}px)`; stickDot.style.transform = `translate(${clamp(s.x - s.x0, -s.r, s.r)}px,${clamp(s.y - s.y0, -s.r, s.r)}px)`; }
@@ -1459,8 +1484,8 @@ async function boot() {
     save.got = {}; for (const p of PARTS) save.got[p.id] = 1;
     save.gems = {}; for (const d of GEMS) if (d.id !== 'mass') save.gems[d.id] = 1;
     // (the first-time tips of a newcomer are told already: in this test they only queued up over the hole's end and the card)
-    for (const k of ['toldGear', 'toldInv', 'toldStars', 'toldTakeOff', 'toldClimb', 'nestTold']) save[k] = 1; gearTold = true;
-    save.allGems = 0; delete save.wampo; delete save.lake; delete save.dog; delete save.wampoEars; secret.reset(); store(save);
+    for (const k of ['toldGear', 'toldInv', 'toldStars', 'toldTakeOff', 'toldClimb', 'nestTold', 'toldSling', 'toldJetCard', 'toldAirCard']) save[k] = 1; gearTold = true;
+    save.allGems = 0; delete save.wampo; delete save.lake; delete save.dog; store(save);
     applyParts(true); quest.load(save.got); gems.load(save.gems); gems.crown(false); gemPow(); showGems();
     setTimeout(() => { if (go('hole')) toast('Before the last gem', `${GEMS.length - 1} of ${GEMS.length} gems · the last one, Mass, is inside the black hole ahead`, 5200); }, 600);
   }
