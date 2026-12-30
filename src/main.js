@@ -603,7 +603,7 @@ async function boot() {
         mile.t = 0; mile.dir.copy(P.vel).normalize(); boom.position.copy(P.pos); boom.quaternion.setFromUnitVectors(Z1, mile.dir); boom.visible = true;
         audio.boostKick(); flash.v = max(flash.v, 0.22); P.cam.shake = max(P.cam.shake || 0, 0.7); buzz(30);
       }
-      if (n <= 2 || !m.air) toast(m.name, m.sub, 2600);
+      if (n <= (m.air ? 2 : 1)) toast(m.name, m.sub, 2600);   // (the words: Mach 1 the first two times, the others once a visit; they came at every climb)
     }
     if (boom.visible) { // it stays where the barrier was crossed and opens as the duck leaves it behind
       mile.t += dt; const k = mile.t / 0.7, s = (3 + 26 * (1 - (1 - k) * (1 - k))) * P.size;
