@@ -87,14 +87,14 @@ const HAND_K = 16;   // units of dog.js to a metre of the room's glove: the hand
 function makeHand(U, uSkyL, uUp) {
   const g = new THREE.Group(); g.name = 'wampo hand'; g.visible = false; g.matrixAutoUpdate = false;
   const mat = (hex) => worldMaterial({ vert: HAND_VERT, frag: HAND_FRAG, uniforms: { ...U, uCol: { value: new THREE.Color(hex) }, uSkyL, uUp } });
-  const glove = mat('#fff4e6'), cuffM = mat('#ff7a59');
+  const glove = mat('#fff4e6'), cuffM = mat('#ffd2bd');   // (the room's orange cuff, seen end on from the view, read as a flat disc stuck to the hand: a soft rolled edge, its end closed in the glove's white)
   const part = (par, geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.frustumCulled = false; par.add(o); return o; };
   // the glove's own frame (the room's, hand.js): the origin is where the finger pads touch; +y out of the back of
   // the hand, +z towards the fingertips, +x to the hand's right
   const body = new THREE.Group(); g.add(body);
   part(body, new THREE.SphereGeometry(1, 28, 18).scale(0.0168, 0.0088, 0.0178), glove, 0, 0.0100, -0.0305);
   part(body, new THREE.TorusGeometry(0.0112, 0.0044, 12, 28).scale(1, 0.66, 1), cuffM, 0, 0.0100, -0.0462);
-  part(body, new THREE.SphereGeometry(1, 20, 12).scale(0.0112, 0.0074, 0.0050), cuffM, 0, 0.0100, -0.0478);
+  part(body, new THREE.SphereGeometry(1, 20, 12).scale(0.0108, 0.0072, 0.0092), glove, 0, 0.0100, -0.0470);
   const seg = (r, len) => new THREE.CapsuleGeometry(r, len, 6, 14).rotateX(PI / 2).translate(0, 0, len / 2);
   const fingers = [];
   for (const [x, len, z] of [[-0.0108, 0.0215, -0.0180], [0, 0.0240, -0.0165], [0.0108, 0.0220, -0.0180]]) {
