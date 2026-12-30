@@ -72,10 +72,12 @@ export function createSpace(ctx) {
   const places = [place('home', 'Home', 'home', null, 3000), ...L.worlds.map((B) => place(B.id, B.name, B.r >= 100000 ? 'planet' : 'moon', B.c, B.r)),
     place('giant', 'Ringed Giant', 'giant', L.giant.c, L.giant.r), place('hole', 'Black Hole', 'hole', L.hole.c, 2500 * KM)];
   places[0].found = true;
-  // a few words on what waits there, for the game's HUD (the guide's target: a reason to go)
-  { const H = { moon: 'a rover, a star', moon2: 'a car to drive', pebble: 'a tiny world, a scooter', cheese: 'a train to ride', snow: 'ice, and something hums',
+  // a few words on what waits there, for the game's HUD (the guide's target: a reason to go). What there is to drive
+  // on a world is a surprise: its words say it only once the duck has been there (two hints: before, after).
+  { const H = { moon: ['a star waits', 'a rover, a star'], moon2: ['red dust, wide plains', 'a car to drive'], pebble: ['a tiny world', 'a tiny world, a scooter'],
+      cheese: ['a moon full of holes', 'a train to ride'], snow: 'ice, and something hums',
       ember: 'a volcano', bonbon: 'a sweet as big as a planet', nest: 'your ducklings', giant: 'rings of rocks', hole: 'no way back?' };
-    for (const p of places) p.hint = H[p.id] || ''; }
+    for (const p of places) { const h = H[p.id] || ''; if (typeof h === 'string') p.hint = h; else Object.defineProperty(p, 'hint', { get: () => (p.found ? h[1] : h[0]), enumerable: true, configurable: true }); } }
   // the guide: a light on each of them, and a trail of star dust from the duck to one target (guide.js)
   const guide = createGuide(U, F, places, { hole: 2 * L.hole.rs }, balls);
   group.add(guide.mesh);
