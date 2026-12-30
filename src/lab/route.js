@@ -37,11 +37,11 @@ const FRAG = /* glsl */`
 ${GLSL_COMMON}${SPACE_GLSL}${OUT}
 in vec2 vUv; flat in vec4 vC; in float vF;
 void main() {
-  float u = vUv.x * 2. - 1., v = vUv.y, I = (1. - u * u);
+  float u = vUv.x * 2. - 1., v = vUv.y, I = max(1. - u * u, 0.);   // (max: with MSAA a sample just off the quad reads u past 1, and 1 - u*u went below 0: a negative pixel, which the bloom widens into a black square)
   if (vC.w > .5 && vC.w < 1.5) { float ph = fract(v * 3. - uTime * .35); I *= .85 + .65 * exp(-pow((ph - .5) * 7., 2.)); }   // a pulse running towards the next world
   I *= ss(0., .02, v) * ss(1., .98, v) * vF;
   float al = vC.w > .5 && vC.w < 1.5 ? 1. : vC.w < .5 ? .75 : .3;   // (it covers what is behind: added light turned the gold white over the bright Earth)
-  fragColor = vec4(min(vC.rgb * I, vec3(20.)), clamp(al * I, 0., 1.));
+  fragColor = vec4(clamp(vC.rgb * I, 0., 20.), clamp(al * I, 0., 1.));
 }`;
 
 export function createRoute({ space, camera }) {
