@@ -137,11 +137,11 @@ export function createLab(ctx) {
 
   // ---- idea 21 (batch 2): leave your mark: X held (or the Smoke button) writes in the sky; tracks in the dust
   const writer = createSkywrite({ scene, P, player, terrain });
-  let smokeKey = false, smokeBtn = false;
-  addEventListener('keydown', (e) => { if (e.code === 'KeyX' && !e.repeat) { smokeKey = true; if (!writer.st.said) { writer.st.said = 1; toast('Skywriting', 'Hold X: smoke behind you · write in the sky', 2400); } } });
+  let smokeKey = false, smokeBtn = false, skyOn = false;
+  addEventListener('keydown', (e) => { if (e.code === 'KeyX' && !e.repeat && skyOn) { smokeKey = true; if (!writer.st.said) { writer.st.said = 1; toast('Skywriting', 'Hold X: smoke behind you · write in the sky', 2400); } } });
   addEventListener('keyup', (e) => { if (e.code === 'KeyX') smokeKey = false; });
   addEventListener('blur', () => { smokeKey = false; smokeBtn = false; });
-  const smokeEl = document.createElement('button'); smokeEl.id = 'labSmoke'; smokeEl.textContent = 'Smoke'; document.body.appendChild(smokeEl);
+  const smokeEl = document.createElement('button'); smokeEl.id = 'labSmoke'; smokeEl.textContent = 'Smoke'; smokeEl.style.display = 'none'; document.body.appendChild(smokeEl);
   smokeEl.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); smokeBtn = true; smokeEl.classList.add('on'); });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) smokeEl.addEventListener(ev, () => { smokeBtn = false; smokeEl.classList.remove('on'); });
 
@@ -354,6 +354,7 @@ export function createLab(ctx) {
       stage('giant'); ctx.save.small = 0; ctx.applyParts(); const b = quest.spots.boat; player.place(b.x + 70, b.z, 0); player.setMode('walk'); P.grounded = false;
       ctx.boat.moor(b.x, b.z); face(b.x, b.z); } },
     { id: 'skywrite', group: 'More experiments', name: 'Skywriting', note: 'with wings over the sea: hold X (or Smoke) to leave a trail; tracks in the dust on the moons', go() {
+      skyOn = true; smokeEl.style.display = '';
       stage('sky'); player.place(quest.spots.wings.x, quest.spots.wings.z, 220); player.setMode('fly'); P.vel.set(0, 0, -45); P.pitch = 0; P.yaw = 0; P.cam.yaw = 0; } },
     { id: 'slingshot', group: 'More experiments', name: 'Gravity slingshot', note: 'on the jetpack, diving at Ember fast: skim low and turn round it', go() {
       stage('space'); setTimeout(() => {
