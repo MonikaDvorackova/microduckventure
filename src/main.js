@@ -156,7 +156,7 @@ async function boot() {
     return true;
   }
   const goalAim = { s: 0 }, topAim = { s: 0 }, topV = new THREE.Vector3();
-  const placeEls = new Map(), NEST_PL = { id: '_kids' };
+  const placeEls = new Map(), NEST_PL = { id: '_kids' }, faceV = new THREE.Vector3();
   const HUD_IDS = ['toast', 'verHud', 'goal', 'gems', 'snd', 'menuBtn', 'shot', 'jrn', 'nest', 'sizeBtn', 'ride', 'look', 'jump', 'stickRest', 'gearTip', 'spd', 'stick', 'labSmoke', 'labPill'];
   const hudBox = { t: -1, r: [] }, RING_HUD = ['ride', 'gems', 'goal', 'nest', 'sizeBtn', 'gearTip']; let hudSent = -1;
   const hudRects = () => {
@@ -1224,8 +1224,11 @@ async function boot() {
       if (goalAim.has && arrow.style.opacity !== '0') lab.push({ b: [goalAim.x - 90 * hu, goalAim.y - 48 * hu, goalAim.x + 90 * hu, goalAim.y + 48 * hu], e: null, txt: '', n: 0 });
       const hit = (b) => lab.find((q) => b[2] > q.b[0] - 6 && b[0] < q.b[2] + 6 && b[3] > q.b[1] - 4 && b[1] < q.b[3] + 4);
       const hide = (e) => { if (e.on) { e.style.opacity = 0; e.on = false; } };
+      // the world the duck is heading straight for (within about 16 degrees) is named first, with the guide's: its
+      // name and distance stay while the duck flies at it
+      let faced = null; { let best = 0.96; for (const p of space.places) { faceV.copy(p.pos).sub(P.pos); const c = faceV.dot(P.fwd) / max(1, faceV.length()); if (c > best) { best = c; faced = p.id; } } }
       for (let pass = 0; pass < 2; pass++) for (const p of space.places) {
-        if ((p.id === gid) !== (pass === 0)) continue;
+        if ((p.id === gid || p.id === faced) !== (pass === 0)) continue;
         const e = placeEl(p), nw = !p.found; // nw: not visited yet
         if (!showPl || (away && space.world.id === p.id) || (p.id === 'home' && qs.goal && qs.goal.id === 'home')) { hide(e); continue; }
         const behind = aim(p.pos, e), nx = aimX, ny = aimY;
@@ -1234,8 +1237,10 @@ async function boot() {
         // a world not visited yet shows its name on itself only: no arrow at the screen's edge, nothing when a world hides it
         if (p.id !== gid && nw && (!on || p.hidden)) { hide(e); continue; }
         // nor on the duck itself (in the middle of the screen, a bit low): only the guide's target may stand there
-        if (on && p.id !== gid && Math.abs(px - innerWidth / 2) < 150 && py > innerHeight * 0.3 && py < innerHeight * 0.9) { hide(e); continue; }
-        let base = `${p.name} · ${d < 1e6 ? round(d / 1000) + ' km' : (round(d / 1e5) * 100).toLocaleString('en-US') + ' km'}`;
+        // (a world flown straight at stands right there: its name goes just above the duck rather than out of sight, so
+        // its distance stays while the duck heads for it; it vanished as long as the duck faced it)
+        if (on && p.id !== gid && Math.abs(px - innerWidth / 2) < 150 && py > innerHeight * 0.3 && py < innerHeight * 0.9) py = innerHeight * 0.3 - 6 * hu;
+        let base = `${p.name} · ${round(d / 1000).toLocaleString('en-US')} km`; // (to the km, however far: by hundreds of km the count seemed to stand still)
         if (p === gemPl) { const gd = gemT.dist; base = `${p.name} · ${gemT.item.def.name} gem · ${gd < 1000 ? round(gd) + ' m' : gd < 99500 ? (gd / 1000).toFixed(1) + ' km' : round(gd / 1000).toLocaleString('en-US') + ' km'}`; } // (the gem's own distance, as its arrow says it)
         let txt = base + (nw && p.id === gid && p.hint && p !== gemPl ? ' · ' + p.hint : '');
         const wide = (t) => (16 + (t.length + 9) * 6.6) * hu, fitR = (t) => px + wide(t) < innerWidth - 6, fitL = (t) => px - wide(t) > 6;
