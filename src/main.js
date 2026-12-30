@@ -2,6 +2,7 @@
 // MicroDuckventure: boot, the frame loop, and the glue between the worlds, the duck, the quest, the HUD and the room.
 // ============================================================================
 import * as THREE from 'three';
+import { sget, sset } from './core/store.js';   // (first: it takes in what a link hands over before anything reads it)
 import { pickQuality, createGL } from './core/gl.js';
 import { browserName, measureRefresh, snapRefresh, recheckRefresh } from './core/quality.js';
 import { G, lightUniforms } from './core/shaderlib.js';
@@ -28,7 +29,7 @@ import { createSpace } from './world/space/index.js';
 import { loadDuckAsset, createDuck, makePartIcon } from './duck/duck.js';
 import { createPlayer, SPEED, GIANT } from './game/player.js';
 import { createQuest, PARTS } from './game/quest.js';
-import { sget, sset } from './core/store.js';
+import { INV_KEY } from './core/settings.js';
 import { saves } from './game/saves.js';
 import { createPortrait, createSlots } from './game/slots.js';
 import { createRings } from './game/rings.js';
@@ -112,6 +113,7 @@ async function boot() {
   }, 500); }
   const switched = saves.begin();
   const save = loadSave(); save.got ||= {};
+  { const iv = sget(INV_KEY); if (iv === '1' || iv === '0') save.invY = +iv; else if (save.invY) sset(INV_KEY, '1'); }
   const flash = { v: 0 };
   // a short buzz in the hand on phones that can (follows the sound button; silent where it is not allowed)
   const buzz = (ms) => { try { if (soundOn && body.classList.contains('t') && navigator.vibrate) navigator.vibrate(ms); } catch {} };
@@ -267,7 +269,7 @@ async function boot() {
     save.allGems = 1; store(save); applyParts(); gems.crown(true, true); tel.ev('allgems');
     // the card stands alone: words on the screen step back into the line and wait, with any new ones, until it has gone
     { const e = $('toast'); if (e.classList.contains('on')) { e.classList.remove('on'); if (laterNow) { laterQ.unshift(laterNow.q); laterNow = null; } } sceneQuiet = Math.max(sceneQuiet, performance.now() + 9300); }
-    gemCardEl.innerHTML = `<div class="all">${GEMS.map((d) => `<i style="--c:${d.css}"></i>`).join('')}</div><h3>All ${GEMS.length} gems</h3><p class="u">everything that can be measured, and freedom</p><p class="p">One more gear in space: 3 times faster again</p><p class="p">Far among the stars a giant wakes: Lake Wampo is open</p><p class="n">${(save.rings | 0).toLocaleString('en-US')} rings · ${featherN} feathers · ${((m) => m + (m > 1 ? ' minutes' : ' minute'))(Math.max(1, Math.round((save.secs || 0) / 60)))} of play</p>`;
+    gemCardEl.innerHTML = `<div class="all">${GEMS.map((d) => `<i style="--c:${d.css}"></i>`).join('')}</div><h3>All ${GEMS.length} gems!</h3><p class="p">One more gear in space: 3 times faster</p><p class="p">A giant woke far among the stars: Lake Wampo is open</p><p class="n">${(save.rings | 0).toLocaleString('en-US')} ring${(save.rings | 0) === 1 ? '' : 's'} · ${featherN} feather${featherN === 1 ? '' : 's'} · ${((m) => m + (m > 1 ? ' minutes' : ' minute'))(Math.max(1, Math.round((save.secs || 0) / 60)))} of play</p>`;
     gemCardEl.classList.add('on'); clearTimeout(gemCard.t); gemCard.t = setTimeout(() => gemCardEl.classList.remove('on'), 9000);
     audio.pickup(0); setTimeout(() => audio.pickup(4), 350); setTimeout(() => audio.pickup(7), 700); flash.v = 1.2; buzz([30, 60, 30, 60, 90]);
     laterQ.unshift(['A giant wakes among the stars', 'Lake Wampo is open: fly up to space and follow the star dust', 8000]);
@@ -808,7 +810,7 @@ async function boot() {
   $('menuBtn').onclick = () => ui(true);
   // up and down reversed, for hands used to a plane's stick (push forward to dive): in the options, or I
   const showInv = () => { $('invNo').className = save.invY ? '' : 'on'; $('invYes').className = save.invY ? 'on' : ''; };
-  function toggleInv(say) { save.invY = save.invY ? 0 : 1; store(save); showInv(); if (say && !menu) toast(save.invY ? 'Up and down reversed' : 'Up and down back to normal', save.invY ? 'Push up to dive, like a plane · I to switch back' : '', 2600); }
+  function toggleInv(say) { save.invY = save.invY ? 0 : 1; store(save); sset(INV_KEY, save.invY ? '1' : '0'); showInv(); if (say && !menu) toast(save.invY ? 'Up and down reversed' : 'Up and down back to normal', save.invY ? 'Push up to dive, like a plane · I to switch back' : '', 2600); }
   $('invNo').onclick = () => { if (save.invY) toggleInv(false); }; $('invYes').onclick = () => { if (!save.invY) toggleInv(false); }; showInv();
   // full screen, where the page is allowed to ask for it (a frame may not be): a button in the options, or F
   const fsOk = () => document.fullscreenEnabled || document.webkitFullscreenEnabled;
