@@ -78,6 +78,25 @@ export function createSpace(ctx) {
       cheese: ['a moon full of holes', 'a train to ride'], snow: 'ice, and something hums',
       ember: 'a volcano', bonbon: 'a sweet as big as a planet', nest: 'your ducklings', giant: 'rings of rocks', hole: 'no way back?' };
     for (const p of places) { const h = H[p.id] || ''; if (typeof h === 'string') p.hint = h; else Object.defineProperty(p, 'hint', { get: () => (p.found ? h[1] : h[0]), enumerable: true, configurable: true }); } }
+  // "nothing out here", for the game's HUD: true once the duck has flown 8 s more than 3,000 km from every place and
+  // towards none of them (none within 50 degrees of its way), with the nearest place to land on (home or a world).
+  // Nothing is done to the duck.
+  const beyond = { on: false, id: null, name: '', dist: 0, pos: new THREE.Vector3() };
+  const lastU = new THREE.Vector3(), wayU = new THREE.Vector3(), toP = new THREE.Vector3(); let haveU = false, beyondT = 0;
+  function outThere(pU, P, dt) {
+    const moved = haveU ? wayU.copy(pU).sub(lastU).length() : 0, flying = dt > 0 && moved > 1000 * dt && moved < 5e6 * dt;   // (a jump is not a flight)
+    if (flying) wayU.multiplyScalar(1 / moved);
+    lastU.copy(pU); haveU = true;
+    let best = null, bd = 1e30, bl = 1e30, ahead = false;   // bd: to the nearest place of any kind; best, bl: the nearest one to land on (home, a world)
+    for (const p of places) {
+      const dd = toP.copy(p.pos).sub(P.pos).length(), d = dd - p.r; if (d < bd) bd = d;
+      if (d < bl && p.kind !== 'giant' && p.kind !== 'hole') { bl = d; best = p; }
+      if (flying && dd > 1 && F.dirToUniverse(toP.multiplyScalar(1 / dd)).dot(wayU) > 0.64) ahead = true;
+    }
+    if (flying) beyondT = bd > 3000 * KM && !ahead ? beyondT + dt : 0;   // (standing still: as it was)
+    beyond.on = beyondT > 8 && bd > 3000 * KM && !!best;
+    if (best) { beyond.id = best.id; beyond.name = best.name; beyond.dist = Math.max(0, bl); beyond.pos.copy(best.pos); }
+  }
   // the guide: a light on each of them, and a trail of star dust from the duck to one target (guide.js)
   const lightR = { hole: 2 * L.hole.rs };   // (the hole's light is as wide as the hole is drawn: hole.size, each frame)
   const guide = createGuide(U, F, places, lightR, balls);
@@ -196,6 +215,7 @@ export function createSpace(ctx) {
     // recentre(dx, dz): set by the game if it has things of its own laid in space (its rings): called at the tunnel's
     // end in place of shift(dx, dz), which it must then call itself.
     hole: hole.st, onSwallowed: null, onTunnelEnd: null, scene: null, onSceneEnd: null, recentre: null, sights: sights.st,
+    beyond,   // { on, id, name, dist (metres to its ground), pos (the game's coordinates, live) }: see outThere above
     labs: { holeEnd: false },   // things still to be tried, off unless the Lab turns them on (holeEnd: the longer end at the black hole, hole.js)
     // The guide (guide.js). guideTo: where the trail of star dust leads: a place's id ('nest', 'ember'...), a live
     // point in the game's coordinates (a Vector3: a gem, a quest's goal), or null for no trail; left undefined, the
@@ -290,6 +310,7 @@ export function createSpace(ctx) {
     // the black hole: its pull, the fall, the tunnel
     if (warp) { hole.travel(P, pU, dtT, warp, api, homeG); flowG.add(hole.flow); }
     handOver();
+    if (api.scene) { beyondT = 0; beyond.on = false; haveU = false; } else outThere(pU, P, dtT);
     // found: the duck has come within a radius of its ground (a small world: within 3 km)
     for (let i = 1; i < places.length; i++) {
       const p = places[i]; if (p.found) continue;
