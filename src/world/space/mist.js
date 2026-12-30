@@ -26,8 +26,11 @@ in vec2 vUv; in float vA; in vec3 vWp;
 void main() {
   float d = dot(vUv, vUv); if (d > 1.) discard;
   float a = (1. - d) * (1. - d) * vA * ss(6., 40., length(vWp));   // (soft; thin right in front of the camera)
-  vec3 c = vec3(.93, .97, 1.) * (SUNC * 1.5 + vec3(.22, .27, .34));
-  fragColor = vec4(min(throughAir(c, normalize(vWp)), vec3(40.)) * a, a);
+  vec3 c = vec3(.93, .97, 1.) * (SUNC * 1.5 + vec3(.22, .27, .34)), rd = normalize(vWp);
+  // a rainbow in the spray: 40 to 42 degrees round the point opposite the sun, red outside
+  float g = acos(clamp(dot(rd, -uSun), -1., 1.)) * 57.296;
+  c += clamp(vec3(1. - abs(g - 41.8) / .9, 1. - abs(g - 40.9) / .9, 1. - abs(g - 40.1) / .9), 0., 1.) * (1.6 * ss(-.05, .15, uSun.y));
+  fragColor = vec4(min(throughAir(c, rd), vec3(40.)) * a, a);
 }`;
 
 // air: the lake's uniforms (wampo.js: uAt, uX, uY, uZ); R: the world's rivers; o: { dogO, dx, dz, m, c (the world's centre), lake (the water's radius) }
