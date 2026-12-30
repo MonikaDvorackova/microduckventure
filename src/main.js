@@ -40,6 +40,7 @@ import { createLab } from './lab/index.js'; // LAB: the experiments (src/lab/)
 import { createRides } from './game/rides.js'; // FROM LAB: the waterspout and comet surfing (from the lab)
 import { createPettingRoom, applyLook, lookStore as lookShop } from '#petting';
 import { sin, cos, min, max, exp, damp, clamp, hypot, atan2, PI, sstep, round } from './core/math.js';
+import { createTelemetry, shareOn, setShare, telBlocked } from './core/telemetry.js';
 
 const $ = (id) => document.getElementById(id);
 const body = document.body, canvas = $('c');
@@ -263,14 +264,26 @@ async function boot() {
   gemCardEl.onclick = () => gemCardEl.classList.remove('on');
   let gemSeen = null;
   function allGems() {
-    save.allGems = 1; store(save); applyParts(); gems.crown(true, true);
+    save.allGems = 1; store(save); applyParts(); gems.crown(true, true); tel.ev('allgems');
     gemCardEl.innerHTML = `<div class="all">${GEMS.map((d) => `<i style="--c:${d.css}"></i>`).join('')}</div><h3>All ${GEMS.length} gems</h3><p class="u">everything that can be measured, and freedom</p><p class="p">One more gear in space: 3 times faster again</p><p class="n">${(save.rings | 0).toLocaleString('en-US')} rings · ${featherN} feathers · ${((m) => m + (m > 1 ? ' minutes' : ' minute'))(Math.max(1, Math.round((save.secs || 0) / 60)))} of play</p>`;
     gemCardEl.classList.add('on'); clearTimeout(gemCard.t); gemCard.t = setTimeout(() => gemCardEl.classList.remove('on'), 9000);
     audio.pickup(0); setTimeout(() => audio.pickup(4), 350); setTimeout(() => audio.pickup(7), 700); flash.v = 1.2; buzz([30, 60, 30, 60, 90]);
   }
+  // anonymous play data (core/telemetry.js: what goes out, and the switch in Options)
+  const telWas = { n: 0, sum: 0 };
+  const telArea = () => (inRoom ? 'room' : space.world ? 'world:' + space.world.id : P.pos.y > 100000 ? 'space' : P.pos.y > 12000 ? 'edge' : P.pos.y < -1.5 ? 'undersea' : P.pos.y > 400 ? 'sky' : P.mode === 'boat' || P.mode === 'swim' ? 'sea' : 'island');
+  const telVeh = () => (P.veh ? P.veh.kind || 'vehicle' : { walk: 'foot', climb: 'foot', fly: 'wings', jet: 'jetpack' }[P.mode] || P.mode);
+  const tel = createTelemetry({ build: BUILD_TIME, version: document.documentElement.dataset.version || 'main',
+    state: () => {
+      const dn = perf.n - telWas.n, ds = perf.sum - telWas.sum; telWas.n = perf.n; telWas.sum = perf.sum;
+      return { gems: Object.keys(save.gems || {}).slice(0, 16), journal: creatures.count || 0, photos: creatures.photos || 0, tricks: tricks.count || 0,
+        q: Q.auto ? 'auto' : ['high', 'mid', 'low'][Q.tier] || 'auto', fps: ds > 0 ? Math.round((1000 * dn) / ds) : undefined };
+    },
+    live: (n) => { const el = $('liveNow'); if (!el) return; el.style.display = n >= 2 ? '' : 'none'; if (n >= 2) el.innerHTML = `<b>${n.toLocaleString('en-US')}</b> playing now`; } });
+  if (!telBlocked() && shareOn()) setTimeout(function liveLoop() { if (menu) tel.askLive(); setTimeout(liveLoop, 30000); }, 3000);
   const gems = createGems({ scene, on: {
     got(d, n) {
-      save.gems[d.id] = 1; store(save); gemPow(); showGems(); gemCard(d, n);
+      save.gems[d.id] = 1; store(save); gemPow(); showGems(); gemCard(d, n); tel.ev('gem', d.id);
       if (gemLooks.length) { const u = gemLooks.map((x) => x.label).join(' and '); setTimeout(() => toastLater('Unlocked: ' + u, 'Wear it in Customize', 4200), 5200); }
       audio.pickup(aState.medium === 'water' ? 0 : -2); setTimeout(() => audio.pickup(aState.medium === 'water' ? 5 : 3), 320); flash.v = max(flash.v, 0.9); buzz([20, 40, 20, 40, 60]);
       if (n >= GEMS.length && !save.allGems) setTimeout(allGems, 7000);
@@ -368,7 +381,7 @@ async function boot() {
   space.onSwallowed = () => { $('toast').classList.remove('on'); }; // (words still on the screen go: the scene has none)
   space.onSceneEnd = (id) => { if (id === 'hole') gems.give('mass'); };
   space.recentre = (dx, dz) => { space.shift(dx, dz); rings.shift(dx, dz); }; // (after the tunnel: space, and the rings laid in it, come back over this home)
-  space.onTunnelEnd = () => { const h = quest.spots.home; player.place(h.x, h.z, 3000); player.setMode(P.can.jet ? 'jet' : 'fly'); P.vel.set(0, -40, 0); P.yaw = P.cam.yaw = 0; P.pitch = -0.5; P.cam.pitch = -0.5; P.gear = 1; P.hover = false; flash.v = 1.2; }; // (player.place puts the camera at z + 5: with yaw 0 that is behind the duck)
+  space.onTunnelEnd = () => { tel.ev('hole'); const h = quest.spots.home; player.place(h.x, h.z, 3000); player.setMode(P.can.jet ? 'jet' : 'fly'); P.vel.set(0, -40, 0); P.yaw = P.cam.yaw = 0; P.pitch = -0.5; P.cam.pitch = -0.5; P.gear = 1; P.hover = false; flash.v = 1.2; }; // (player.place puts the camera at z + 5: with yaw 0 that is behind the duck)
   // ---- postcards (src/game/postcard.js): the camera button, or C
   const cardAt = new THREE.Vector3(); let cardBeasts = [];
   // the album: each creature well in the picture gets its small square photo on its row of the creatures' list
@@ -388,6 +401,7 @@ async function boot() {
       t.getContext('2d').drawImage(canvas, sx, sy, side, side, 0, 0, 160, 160);
       if (creatures.photo(b.c.id, t.toDataURL('image/jpeg', 0.72))) news.push(b.c);
     }
+    tel.ev('photo', list.length);
     if (news.length) setTimeout(() => toastLater(news.length > 1 ? news.length + ' new photos in your album' : news[0].name + ': a photo for your album', 'Journal · Creatures · ' + creatures.photos + ' of ' + creatures.total + ' photographed', 2800), 600);
     return kinds(list);
   }
@@ -438,14 +452,14 @@ async function boot() {
   $('shot').onclick = () => { $('shot').blur(); takeCard(); };
   addEventListener('keydown', (e) => { if (e.code === 'KeyC' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) takeCard(); });
   const showTricks = () => { const n = `${tricks.count} of ${tricks.total}`; $('tricksBtn').textContent = 'Tricks · ' + n; $('tricksBtn').style.display = save.got.palms || tricks.count ? '' : 'none'; $('tricksN').textContent = n; $('tricksList').innerHTML = tricks.html(); };
-  const tricks = createTricks({ P, save, store, on: { change: () => showTricks(), first(t, n, total) { toastLater('New trick: ' + t.name, n + ' of ' + total + ' · it is in your journal', 3000); } } });
+  const tricks = createTricks({ P, save, store, on: { change: () => showTricks(), first(t, n, total) { tel.ev('trick', t.id); toastLater('New trick: ' + t.name, n + ' of ' + total + ' · it is in your journal', 3000); } } });
   if (params.get('tricks') === 'all') for (const t of tricks.list) tricks.hit(t.id, true); // (tests: every badge, without its words)
   showTricks();
   $('tricksBtn').onclick = () => { $('tricks').classList.add('on'); $('tricks').scrollTop = 0; }; $('tricksClose').onclick = () => $('tricks').classList.remove('on');
   addEventListener('keydown', (e) => { if (e.code === 'Escape') $('tricks').classList.remove('on'); });
   const showCreatures = () => { const n = `${creatures.count} of ${creatures.total}`; $('creaturesBtn').textContent = 'Creatures · ' + n; $('creaturesBtn').style.display = creatures.count ? '' : 'none'; $('creaturesN').textContent = n + (creatures.photos ? ' · ' + creatures.photos + ' in your album' : ''); $('creaturesList').innerHTML = creatures.html();
     const intro = $('creaturesIntro'); if (intro) intro.textContent = (creatures.extra.length ? "They live on the Earth's lands and on the other worlds." : "They live on the Earth's lands.") + ' Come close to one to add it to the list; take a postcard of it (the camera button) for your album.'; };
-  const creatures = createCreatures({ scene, P, save, store, on: { change: () => showCreatures(), first(c, n, total) { toastLater('New creature: ' + c.name, n + ' of ' + total + ' · ' + c.rarity + ' · it is in your journal', 3000); } } });
+  const creatures = createCreatures({ scene, P, save, store, on: { change: () => showCreatures(), first(c, n, total) { tel.ev('creature', c.id); toastLater('New creature: ' + c.name, n + ' of ' + total + ' · ' + c.rarity + ' · it is in your journal', 3000); } } });
   if (params.get('creatures') === 'all') for (const c of creatures.list) creatures.hit(c.id, true); // (tests: all of them seen, without the words)
   showCreatures();
   $('creaturesBtn').onclick = () => { $('creatures').classList.add('on'); $('creatures').scrollTop = 0; }; $('creaturesClose').onclick = () => $('creatures').classList.remove('on');
@@ -844,6 +858,8 @@ async function boot() {
   const showMus = () => { $('musOn').className = musicOn ? 'on' : ''; $('musOff').className = musicOn ? '' : 'on'; };
   const setMus = (on) => { musicOn = on; try { localStorage.setItem('duckventure.music', on ? '1' : '0'); } catch (e) { /* private mode */ } audio.setMusic(on); showMus(); };
   $('musOn').onclick = () => setMus(true); $('musOff').onclick = () => setMus(false); audio.setMusic(musicOn); showMus();
+  const showTel = () => { const on = shareOn(); $('telOn').className = on ? 'on' : ''; $('telOff').className = on ? '' : 'on'; };
+  $('telOn').onclick = () => { setShare(true); showTel(); }; $('telOff').onclick = () => { setShare(false); showTel(); const el = $('liveNow'); if (el) el.style.display = 'none'; }; showTel();
   let bedOn = true; try { bedOn = localStorage.getItem('duckventure.bed') !== '0'; } catch (e) { /* private mode */ }
   const showBed = () => { $('bedOn').className = bedOn ? 'on' : ''; $('bedOff').className = bedOn ? '' : 'on'; };
   const setBed = (on) => { bedOn = on; try { localStorage.setItem('duckventure.bed', on ? '1' : '0'); } catch (e) { /* private mode */ } audio.setAmbience(on); showBed(); };
@@ -1034,7 +1050,7 @@ async function boot() {
     const away = !!space.world;
     // (which world, not only whether there is one: from a world straight to another, by a test shortcut or between
     // two near moons, the ground and the gravity must follow)
-    if ((space.world || null) !== wasAway) { wasAway = space.world || null; setGround(away ? space.world.ground : null); P.dry = away; P.grav = away ? space.world.g : 1; quest.away = away; rings.mesh.visible = !away; boat.group.visible = ramps.group.visible = false; life.group.visible = !away; spray.mesh.visible = !away; }
+    if ((space.world || null) !== wasAway) { wasAway = space.world || null; if (wasAway) tel.ev('enter', 'world:' + wasAway.id); setGround(away ? space.world.ground : null); P.dry = away; P.grav = away ? space.world.g : 1; quest.away = away; rings.mesh.visible = !away; boat.group.visible = ramps.group.visible = false; life.group.visible = !away; spray.mesh.visible = !away; }
     carsNear(I);
     if (P.veh && P.sizeT > 1.5) stepOut();
     if (PIT && !away && P.mode === 'walk' && P.size < 1.5 && save.gems.pressure) {
@@ -1176,6 +1192,7 @@ async function boot() {
     // ---- HUD (DOM writes only when something changed)
     hudT += dt;
     if (hudT > 0.1) {
+      tel.tick(hudT, !menu && !paused && document.visibilityState === 'visible', telArea(), telVeh());
       hudT = 0;
       // the built-in graphics of a Windows laptop, and Auto had to go well down: say once how to use the gaming card
       if (Q.igpu && Q.auto && !menu && !igpuTold && gl.st.rung >= 6 && time > 20 && /Windows/.test(navigator.userAgent)) {

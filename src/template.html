@@ -451,6 +451,7 @@ body.t #stickRest { display: block; }
   <h1><small>Micro</small>Duckventure</h1>
   <p id="labNote"></p>
   <p id="sub">Pilot a Microduck. Find its missing parts.</p>
+  <p id="liveNow" style="display:none"></p>
   <div id="bar"><i id="barI"></i></div>
   <p id="status">Loading</p>
   <div id="soft" style="display:none"><p><b>Your browser is drawing without the graphics card</b>, so the game will be slow. <span class="how"></span></p><button id="softOk">Got it</button></div>
@@ -499,6 +500,9 @@ body.t #stickRest { display: block; }
     <h3>Background sounds</h3>
     <div class="pills"><button id="bedOn">On</button><button id="bedOff">Off</button></div>
     <p>The sea, the wind, the hum of space. The round button at the top left mutes everything.</p>
+    <h3>Send anonymous play data</h3>
+    <div class="pills"><button id="telOn">On</button><button id="telOff">Off</button></div>
+    <p>Which places of the game you visit and how long you play (with the gems found, the build, phone or computer), to make it better. A random number instead of your name, no account, no IP address kept. Off: nothing is sent.</p>
     <h3>Controls</h3>
     <p id="how"></p>
     <div id="more" class="pills"><button id="fsBtn" style="display:none">Full screen</button><button id="aboutBtn">About</button><button id="testBtn">Test shortcuts</button></div>
@@ -535,6 +539,7 @@ body.t #stickRest { display: block; }
     <p>The underwater world is inspired by, and partly adapted from, <a href="https://github.com/Noniv/abyssal-garden" target="_blank" rel="noopener">Abyssal Garden by Noniv</a> (MIT, &copy; 2026 Maksymilian Dendura): its water optics, kelp, sea life, caustics, light shafts, soundscape and frame pacing, ported to WebGL 2 and made endless.</p>
     <p>Built with three.js (MIT). Everything is procedural: no image, model or sound files except the duck itself.</p>
     <p>Microduck really exists: <a href="https://www.youtube.com/watch?v=MEYsC6ikATo" target="_blank" rel="noopener">videos filmed in my living room</a> · <a href="https://store.pollen-robotics.com/" target="_blank" rel="noopener">the shop</a>.</p>
+    <p>Anonymous play data: to know how many people play and which places they enjoy, the game sends which places of the game you visit and how long you play, with a random number instead of your name. No IP address kept, no account, no tracking across sites. Switch it off in Options.</p>
     <p id="talk"></p>
     <button id="aboutClose" class="close">Close</button>
   </div></div>
