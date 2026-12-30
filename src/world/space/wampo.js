@@ -6,6 +6,7 @@ import { lakeRadius } from './surface.js';
 import { makeMesher, dogTop, breathW, DOG } from './dog.js';
 import { LAKE_GLSL } from './lakewater.js';
 import { createDragon } from './dragon.js';
+import { createFlyers } from './flyers.js';
 import { createUnder } from './under.js';
 import { createGiants } from './sleepers.js';
 import { createReachy } from './reachy.js';
@@ -302,6 +303,7 @@ export function createWampo({ Q }, U, L, F, big, wd) {
   const feathers = new THREE.Mesh(featherGeometry(56), worldMaterial({ vert: FEATHER_VERT, frag: FEATHER_FRAG, side: THREE.DoubleSide, uniforms: air }));
   for (const o of [fish, feathers]) { o.frustumCulled = false; o.visible = false; group.add(o); }
   fish.name = 'wampo fish'; feathers.name = 'wampo feathers';
+  const flyers = createFlyers(air); group.add(flyers); flyers.name = 'wampo flyers';   // whales, rays, jellyfish, turtles, paper birds, puffers in the air (flyers.js)
   const dragon = createDragon(air); group.add(dragon.mesh);   // the sky dragon: rare (dragon.js)
   const giants = createGiants(U, F, wd, m, f0); group.add(giants.group);   // the other sleepers, round the world (sleepers.js)
   const deep = createUnder(air, { floorAt, S, V }); group.add(deep.group);   // what lives in the water (under.js)
@@ -410,7 +412,7 @@ export function createWampo({ Q }, U, L, F, big, wd) {
     pet.update(dt, camera, time, pU || camU, !!dog && dog.visible);
     uIsleC.value.z = dog && alt < 60e3 ? sstep(25e3, 55e3, alt) : 1;   // from far the dog is painted on its bar of sand
     giants.update(dt, camU, time, alt);
-    fish.visible = alt < 30e3; feathers.visible = alt < SHELL && uSea.value.w > 0;   // (no feathers in the water)
+    fish.visible = alt < 30e3; flyers.visible = fish.visible; feathers.visible = alt < SHELL && uSea.value.w > 0;   // (no feathers in the water)
     dragon.update(dt, time, alt);
     if (fish.visible || dragon.mesh.visible) {
       F.dirToGame(v.copy(dogO).sub(camU)); air.uAt.value.copy(v);
@@ -423,6 +425,6 @@ export function createWampo({ Q }, U, L, F, big, wd) {
   }
   // a good place to stand: on the beach on the side away from the giant, 60 m from the water, looking at the dog
   const shoreU = pondFrame(V3, wd, V, m, f0, S).beach;   // (the unit direction of the beach, from the world's middle)
-  return { group, update, ground, groundO, reachy, dogO, shoreU, RS, fish, feathers, dragon, giants, under: deep, secret, S, dx, dz, m, Rl: lakeRadius(V), floorAt, uSea, pet, get dog() { return dog; },
+  return { group, update, ground, groundO, reachy, dogO, shoreU, RS, fish, flyers, feathers, dragon, giants, under: deep, secret, S, dx, dz, m, Rl: lakeRadius(V), floorAt, uSea, pet, get dog() { return dog; },
     poke() { flick = 1; flickT = 7 + 9 * Math.random(); } };   // (its ear flicks: the one by the secret)
 }
