@@ -210,7 +210,7 @@ body.scene :is(#arrow, #arrowD, #goal, #gems, #snd, #shot, #jrn, #nest, #sizeBtn
 .gm .gw small { font-size: 1em; color: #ffd27a; opacity: .8; }
 #gearM .gh { font-size: .82em; }
 #gearM { position: absolute; left: calc(max(1em, env(safe-area-inset-left)) + 10px); bottom: calc(max(.8em, env(safe-area-inset-bottom)) + 5.6em + 126px); max-width: 62vw; pointer-events: none; }
-@media (max-height: 520px) { #gearM { max-width: 70vw; } #gearM .gm { flex-wrap: nowrap; } }
+@media (max-height: 520px) { #gearM { left: calc(max(1em, env(safe-area-inset-left)) + 148px); bottom: calc(max(.8em, env(safe-area-inset-bottom)) + 5.6em); max-width: 27vw; } #gearM .gm { flex-wrap: wrap; } }
 #gearM .gm { margin: 0; font-size: max(10px, .84em); gap: .4em .5em; }
 #gearM .gp i { width: 1.3em; height: .9em; }
 /* the boost key, always shown on a keyboard, over the speed */
