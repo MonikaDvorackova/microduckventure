@@ -130,7 +130,6 @@ export function createInput(el, opts = {}) {
     if (boost && !thumbBoost) S.sg = 0;
     S.x = clamp(x, -1, 1); S.y = clamp(y, -1, 1); S.go = go; S.boost = boost; S.back = ty < 0 ? 1 : 0;
     S.brake = K('Space') || btnBrake || padJump ? 1 : 0;
-    S.btn2 = btnBrake ? 1 : 0;   // (the brake came from the on-screen button: flying low, the player makes it UP)
     S.jump = jumpAt && performance.now() - jumpAt < 250 ? 1 : 0; jumpAt = 0; // a press made while the menu was up is forgotten
     return S;
   }

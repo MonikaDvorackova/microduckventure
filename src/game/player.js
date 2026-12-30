@@ -206,8 +206,7 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     const C = P.cam;
     {
       const rail = P.mode === 'drive' && P.veh && P.veh.rail, geared = P.mode !== 'climb' && !rail, inSpace = P.mode === 'jet' && pos.y > 12000;
-      const upB = P.upHeld = !!I.btn2 && (P.mode === 'fly' || P.mode === 'jet') && (pos.y < 12000 || !!P.upHeld);
-      const brk = ((P.mode === 'swim' || P.mode === 'fly' || P.mode === 'jet' || rail) && I.brake && !upB) || ((P.mode === 'boat' || P.mode === 'drive') && !I.boost && I.y < -0.45 && fvA > 0.5);
+      const brk = ((P.mode === 'swim' || P.mode === 'fly' || P.mode === 'jet' || rail) && I.brake) || ((P.mode === 'boat' || P.mode === 'drive') && !I.boost && I.y < -0.45 && fvA > 0.5);
       P.brk = brk;
       if (I.boost && !brk) {
         // the phone's stick says its gear itself (I.sg: each quick new press of the stick is one more, input.js), with
@@ -406,17 +405,12 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     } else {
       // ---- swimming and flying: the stick steers the heading, the duck goes where it points
       const air = !inWater, flying = P.mode === 'fly' || P.mode === 'jet';
-      const low = flying && air && !P.drop && !P.sky && !P.loops && pos.y < 12000;
-      const upBtn = low && !!P.upHeld, tf = low && !!(I.stick && I.stick.on);
-      const yRaw = I.flip ? -I.y : I.y;   // (the stick ahead is ahead, whatever the reversed setting says)
-      const tAhead = tf ? max(0, yRaw) : 0, tBack = tf ? max(0, -yRaw) : 0;
-      const vIn = (upBtn ? 1 : 0) - (tBack > 0.25 ? min(1, tBack) : 0);   // the phone's climb (+) and descent (-)
-      const brake = !!I.brake && !P.upHeld, go = I.go && !brake, boost = I.boost && !brake;
-      const hoverAir = low && !boost && (P.lgT > GEAR_FORGET || brake);
-      const cruiseT = hoverAir && tf && tAhead > 0.15 && !brake;   // (the stick pushed ahead at the lowest gear: a calm flight ahead)
-      const vAxis = tf ? vIn : (abs(I.y) > 0.15 ? I.y : 0) + (upBtn ? 1 : 0);   // up (+) and down (-), as the player says it
-      const sNow = hypot(vel.x, vel.y, vel.z), slowing = hoverAir && !cruiseT && sNow > 6 * Sf * pF && vAxis === 0 && vel.dot(P.fwd) > 0.7 * sNow;   // (slowing down from flight ahead to the hover: it still steers; up or down, it goes straight up or down)
-      if (brake || (hoverAir && !cruiseT)) P.hover = true; else if (I.go || I.boost) P.hover = false;
+      // the brake (Space, STOP): held, the duck stops, whatever it rides; it then stays put, hovering if it is in the
+      // air, until it is told to go again. Steering still turns it, so a stopped duck can be aimed at something.
+      const brake = !!I.brake, go = I.go && !brake, boost = I.boost && !brake;
+      const hoverAir = flying && air && !P.drop && !P.sky && !P.loops && pos.y < 12000 && !boost && (P.lgT > GEAR_FORGET || brake);
+      const sNow = hypot(vel.x, vel.y, vel.z), slowing = hoverAir && sNow > 6 * Sf * pF && abs(I.y) <= 0.15 && vel.dot(P.fwd) > 0.7 * sNow;   // (slowing down from flight ahead to the hover: it still steers; up or down, it goes straight up or down)
+      if (brake || hoverAir) P.hover = true; else if (I.go || I.boost) P.hover = false;
       const gain = (P.mode === 'jet' ? jetGain(pos.y) : 1) * Sf * (P.mode !== 'swim' ? pF : P.lakeSwim ? 1 : pW);   // (pF, pW: a giant's pace, above; Lake Wampo's water has its own speeds already)
       const sp = P.mode === 'swim' && P.lakeSwim ? P.lakeSwim : SPEED[P.mode];   // (Lake Wampo's water has its own swimming speeds: main.js)
       const agile = (P.mode === 'swim' ? 1 : P.mode === 'fly' ? 0.85 : 0.7) / pow(S, 0.15);
@@ -424,12 +418,10 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       const free = (air && !flying) || drop;
       const quick = 1 + 0.4 * min(1, hypot(vel.x, vel.y, vel.z) / (60 * Sf * pF));
       P.yawRate = damp(P.yawRate, I.x * 2.0 * agile * quick * (free ? 0.4 : 1), 9, dt);
-      const aheadT = tf && (boost || cruiseT || (!hoverAir && sNow > 6 * Sf * pF));   // (a stick flight going ahead: up and down raise and lower its nose)
-      P.pitchRate = damp(P.pitchRate, (tf ? (aheadT ? vAxis : 0) : hoverAir ? 0 : I.y) * 1.6 * agile * (free ? 0.2 : 1), 9, dt);
+      P.pitchRate = damp(P.pitchRate, (hoverAir ? 0 : I.y) * 1.6 * agile * (free ? 0.2 : 1), 9, dt);
       if (P.loops && flying) { P.yaw += P.yawRate * dt * (cos(P.pitch) < 0 ? -1 : 1); P.pitch = wrapPi(P.pitch + P.pitchRate * dt); } // LAB loops: over the top; upside down, left and right keep their sense on screen
       else { P.yaw += P.yawRate * dt; P.pitch = clamp(P.pitch + P.pitchRate * dt, -1.55, 1.55); } // nearly straight up and straight down (it stopped at 80 degrees) (LAB: braces)
-      if (hoverAir && !cruiseT) P.pitch = damp(P.pitch, 0, 2.5, dt);   // (a hover holds its nose level)
-      else if (aheadT && vAxis === 0) P.pitch = damp(P.pitch, 0, 1.5, dt);
+      if (hoverAir) P.pitch = damp(P.pitch, 0, 2.5, dt);
       const cp = cos(P.pitch); P.fwd.set(sin(P.yaw) * cp, sin(P.pitch), -cos(P.yaw) * cp);
       P.surge = max(0, P.surge - dt / (1.7 * P.pow.surge));
       const high = P.mode === 'jet' && pos.y > 12000;
@@ -447,7 +439,7 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       // (below space a gear's boost: its part of the way from the cruise to the full boost; the jetpack's build-up reaches
       // the lower gears' tops sooner)
       const gTop = high ? sp[1] * gearK : sp[0] + (sp[1] - sp[0]) * gk;
-      const target = (boost ? (P.mode === 'swim' ? sp[0] + (sp[1] - sp[0]) * gk * revK : high ? sp[1] * gearK * jk : min(gTop, (sp[0] + (sp[1] - sp[0]) * FLY_GEARS[2]) * jk)) : hoverAir ? (cruiseT ? sp[0] * 0.7 * min(1, tAhead) : 0) : go && !tf ? sp[0] : flying && !P.hover ? sp[0] * 0.5 : 0) * gain * pw * (1 + 0.38 * min(P.surge, 1.5));
+      const target = (boost ? (P.mode === 'swim' ? sp[0] + (sp[1] - sp[0]) * gk * revK : high ? sp[1] * gearK * jk : min(gTop, (sp[0] + (sp[1] - sp[0]) * FLY_GEARS[2]) * jk)) : hoverAir ? 0 : go ? sp[0] : flying && !P.hover ? sp[0] * 0.5 : 0) * gain * pw * (1 + 0.38 * min(P.surge, 1.5));
       P.top = sp[1] * gain * gearK * pw;
       const capV = max(P.vmax, 120 * Sf * pF * (high ? 1 : WORLD_JET[P.lg - 1])), capped = P.mode === 'jet' && (P.dry || high || P.pace > 1) && target > capV;   // (Lake Wampo's lake too: over it the game is not dry)
       if (free) {
@@ -457,11 +449,11 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
         P.pitch = damp(P.pitch, drop ? clamp(atan2(vel.y, hypot(vel.x, vel.z)), -0.45, 0.3) : atan2(vel.y, hypot(vel.x, vel.z)), 6, dt);
       } else {
         want.copy(P.fwd).multiplyScalar(capped ? capV : target);
-        if (hoverAir && !cruiseT) {   // (hovering: up and down climb and descend, 24 m/s at most; coming down, gently over the last metres to the ground)
-          want.y += clamp(vAxis, -1, 1) * SPEED.fly[0] * 0.5 * Sf * pF;
+        if (hoverAir) {   // (hovering: up and down climb and descend, 24 m/s at most; coming down, gently over the last metres to the ground)
+          want.y += (abs(I.y) > 0.15 ? I.y : 0) * SPEED.fly[0] * 0.5 * Sf * pF;
           if (want.y < 0) want.y = max(want.y, -max(3 * S, (pos.y - max(ground(pos.x, pos.z), P.dry ? -1e9 : 0)) * 2));
         }
-        const k = brake ? 4.5 : capped ? 4 : boost ? 3.2 : slowing ? 1.6 : go && (!hoverAir || cruiseT) ? 2.6 : P.hover ? 3 : flying ? 0.9 : 1.5;
+        const k = brake ? 4.5 : capped ? 4 : boost ? 3.2 : slowing ? 1.6 : go && !hoverAir ? 2.6 : P.hover ? 3 : flying ? 0.9 : 1.5;
         // the way it goes follows the way it points within about a seventh of a second; only the speed keeps its slow
         // build-up (the whole velocity used to lag a third of a second, so a fast turn slid wide into rocks and trees)
         const s0 = hypot(vel.x, vel.y, vel.z);
@@ -501,7 +493,7 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       // jet: once the jetpack is on, a boost in the air is a rocket; it stays a rocket until the duck has slowed
       if (P.mode === 'fly' && P.can.jet && boost) setMode('jet');
       else if (P.mode === 'jet' && !boost && (hypot(vel.x, vel.y, vel.z) < SPEED.fly[1] * Sf * pF * 1.2 || pos.y < 300)) setMode('fly');
-      const landing = brake || (hoverAir && !cruiseT && vAxis < -0.15);
+      const landing = brake || (hoverAir && I.y < -0.15);
       if (!landing) P.landT = 0;
       if (flying && landing && pos.y < 12000) {
         const hg = ground(pos.x, pos.z);
