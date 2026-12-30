@@ -42,7 +42,7 @@ for (let i = 1; i <= 10; i++) { await touch('touchMove', [[x0 + i * 4, y0 - i * 
 await page.waitForTimeout(1200); await shot();
 // second finger = boost
 if (type === chromium) { await touch('touchMove', [[x0 + 40, y0 - 20], [W * 0.8, H * 0.8]]).catch(() => 0); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0 + 40, y: y0 - 20, id: 0 }, { x: W * 0.8, y: H * 0.5, id: 1 }] }).catch(() => 0); }
-else await page.evaluate(() => document.getElementById('boost').dispatchEvent(new PointerEvent('pointerdown', { pointerId: 30, pointerType: 'touch', bubbles: true })));
+else await page.evaluate(() => document.getElementById('boost')?.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 30, pointerType: 'touch', bubbles: true })));
 await page.waitForTimeout(2500); await shot();
 const st = await page.evaluate(() => ({ perf: DV.perfGet(), res: [DV.gl.st.W, DV.gl.st.H], det: +DV.gl.st.det.toFixed(2), tier: DV.Q.tier, mode: DV.P.mode, speed: +DV.P.speed.toFixed(1), boost: +DV.P.boost.toFixed(2), calls: DV.renderer.info.render.calls, tris: DV.renderer.info.render.triangles, dpr: devicePixelRatio, vw: innerWidth, vh: innerHeight, overflowX: document.documentElement.scrollWidth > innerWidth, touchUI: document.body.classList.contains('t') }));
 await page.evaluate(() => { DV.auto.on = false; }); 
