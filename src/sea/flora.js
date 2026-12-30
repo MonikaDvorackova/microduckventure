@@ -11,7 +11,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { GLSL_COMMON, worldMaterial } from '../core/shaderlib.js';
-import { terrain, O as TO, PIT, pitDist, floraField, FL } from '../world/terrain.js';
+import { terrain, O as TO, PIT, pitDist } from '../world/terrain.js';
 import { rnd, rr, rseed, TAU, floor, cos, sin, sqrt, max, hypot, ihash, sstep, vnoise } from '../core/math.js';
 
 const OUT = /* glsl */`layout(location = 0) out highp vec4 fragColor;`;
@@ -20,17 +20,17 @@ const OUT = /* glsl */`layout(location = 0) out highp vec4 fragColor;`;
 // kinds: 0 sea grass, 1 olive grass, 2 magenta carpet, 3 purple carpet, 4 orange anemone, 5 purple fan, 6 red fan, 7 feather
 const V_INST = /* glsl */`
 in vec4 iP; in vec4 iQ;
-uniform vec2 uRing; // where this list is drawn: from, to (metres, times the adaptive draw distance)
+uniform float uFloraFar;
 out vec3 vWp; out vec3 vN; out vec3 vCol; out vec2 vUv; flat out vec3 vK;
 // how much of the plant is drawn: 0 when out of range, out of view or thinned out by the adaptive quality
 float keep(float m) {
   if (iP.w <= 0.) return 0.;
-  float far = uRing.y * uDet, near = uRing.x * uDet;
+  float far = uFloraFar * uDet;
   vec3 c = (viewMatrix * vec4(iP.xyz, 1.)).xyz;
   float d = length(c), w = -c.z + m;
-  if (d > far || d < near * .75 || w < 0. || abs(c.x) * projectionMatrix[0][0] > w * 1.15 + m * projectionMatrix[0][0] || abs(c.y) * projectionMatrix[1][1] > w * 1.15 + m * projectionMatrix[1][1]) return 0.;
+  if (d > far || w < 0. || abs(c.x) * projectionMatrix[0][0] > w * 1.15 + m * projectionMatrix[0][0] || abs(c.y) * projectionMatrix[1][1] > w * 1.15 + m * projectionMatrix[1][1]) return 0.;
   if (hs(iQ.w * 91.3) > .3 + .7 * uDet) return 0.;
-  return (1. - ss(far * .62, far, d)) * ss(near * .75 - .01, near, d);
+  return 1. - ss(far * .62, far, d);
 }
 // the current: a slow sway shared by the floor, with gusts rolling across it
 vec2 sway(vec2 p, float t) {
@@ -142,29 +142,27 @@ void main() {
 export function createFlora(ctx) {
   const { Q, scene, G } = ctx;
   const group = new THREE.Group(); scene.add(group);
-  // per tier (High, Medium, Low, software): square side, slots per side, tuft, carpet-clump and fan places per slot,
-  // draw distance, blades per tuft and per clump, rows per blade, fan grid; then the far ring (High and Medium only):
-  // its square, slots per side, places per slot and reach. A place grows a plant where the flora field says so.
+  // per tier (High, Medium, Low, software): square side, slots per side, tufts, carpet clumps and fans per slot,
+  // draw distance, blades per tuft and per clump, rows per blade, fan grid
   const t = Q.soft ? 3 : Q.tier;
-  const B = [96, 80, 56, 40][t], NS = [24, 20, 14, 10][t], PER = [24, 16, 12, 6][t], MPER = [20, 14, 9, 4][t], FPER = [4, 3, 2, 1][t];
+  const B = [96, 80, 56, 40][t], NS = [24, 20, 14, 10][t], PER = [20, 14, 10, 5][t], MPER = [10, 7, 5, 2][t], FPER = [3, 2, 1, 1][t];
   const FAR = [44, 36, 26, 18][t], NB = [9, 7, 6, 4][t], NM = [28, 18, 12, 8][t], ROWS = [4, 3, 3, 3][t], FR = [6, 5, 4, 4][t], FC = [7, 5, 5, 4][t];
-  const B2 = [176, 136, 0, 0][t], NS2 = [22, 17, 0, 0][t], PER2 = [8, 6, 0, 0][t], FAR2 = [82, 62, 0, 0][t];
-  const NC = NS * NS, cs = B / NS, NC2 = NS2 * NS2, cs2 = B2 ? B2 / NS2 : 1;
-  const uNear = { value: new THREE.Vector2(0, FAR) }, uFar = { value: new THREE.Vector2(FAR * 0.9, FAR2) };
+  const NC = NS * NS, cs = B / NS;
+  const uFloraFar = { value: FAR };
 
-  const geo = (n, attrs, idx, count) => {
-    const g = new THREE.InstancedBufferGeometry();
+  const geo = (n, attrs, idx, per) => {
+    const g = new THREE.InstancedBufferGeometry(), count = NC * per;
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
     for (const k in attrs) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(attrs[k][0]), attrs[k][1]));
     g.setIndex(idx);
     const P = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4), Qa = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4);
     g.setAttribute('iP', P); g.setAttribute('iQ', Qa); g.instanceCount = 0;
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
-    return { g, P, Q: Qa, p: new Float32Array(count * 4), q: new Float32Array(count * 4) };
+    return { g, P, Q: Qa, p: new Float32Array(count * 4), q: new Float32Array(count * 4), per };
   };
   rseed(41);
   // a tuft (blades from about one root) or a carpet clump (many short blades rooted over a disc, in metres)
-  const blades = (nb, rows, spread, count) => {
+  const blades = (nb, rows, spread, per) => {
     const b4 = [], c4 = [], idx = []; let nv = 0;
     for (let b = 0; b < nb; b++) {
       const a = (b + rr(-0.35, 0.35)) * TAU / nb, s = rnd(), lean = rr(0.12, 0.85), len = b ? rr(0.5, 1) : 1, ra = rnd() * TAU, rd = b ? spread * sqrt(rr(0.03, 1)) : 0;
@@ -172,111 +170,99 @@ export function createFlora(ctx) {
       for (let r = 0; r < rows - 1; r++) { const o = nv + r * 2; idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
       nv += rows * 2;
     }
-    return geo(nv, { aB: [b4, 4], aC: [c4, 4] }, idx, count);
+    return geo(nv, { aB: [b4, 4], aC: [c4, 4] }, idx, per);
   };
-  const tuft = blades(NB, ROWS, 0.3, NC * PER), mat = blades(NM, 3, 0.32, NC * MPER);
+  const tuft = blades(NB, ROWS, 0.3, PER), mat = blades(NM, 3, 0.32, MPER);
   const fan = (() => {
     const g2 = [], idx = [];
     for (let r = 0; r < FR; r++) for (let c = 0; c < FC; c++) g2.push(c / (FC - 1) * 2 - 1, r / (FR - 1));
     for (let r = 0; r < FR - 1; r++) for (let c = 0; c < FC - 1; c++) { const o = r * FC + c; idx.push(o, o + 1, o + FC, o + 1, o + FC + 1, o + FC); }
-    return geo(FR * FC, { aG: [g2, 2] }, idx, NC * FPER);
+    return geo(FR * FC, { aG: [g2, 2] }, idx, FPER);
   })();
-  // the far ring: bigger, cheaper clumps (single-quad blades) that carry the patches' colours out into the haze
-  const far = B2 ? blades(10, 2, 0.8, NC2 * PER2) : null;
-  const lists = far ? [tuft, mat, fan, far] : [tuft, mat, fan];
-  const mk = (vert, ring, fanDef) => worldMaterial({ vert, frag: F_FLORA, uniforms: { uRing: ring }, defines: fanDef ? { FAN: 1 } : {}, side: THREE.DoubleSide });
-  const mTuft = mk(V_TUFT, uNear), mats = [mTuft, mTuft, mk(V_FAN, uNear, 1), far && mk(V_TUFT, uFar)];
-  lists.forEach((o, i) => { const m = new THREE.Mesh(o.g, mats[i]); m.frustumCulled = false; group.add(m); });
+  const lists = [tuft, mat, fan];
+  const mats = [V_TUFT, V_FAN].map((vert, i) => worldMaterial({ vert, frag: F_FLORA, uniforms: { uFloraFar }, defines: i ? { FAN: 1 } : {}, side: THREE.DoubleSide }));
+  for (const o of lists) { const m = new THREE.Mesh(o.g, mats[o === fan ? 1 : 0]); m.frustumCulled = false; group.add(m); }
 
-  // slots: jittered grids on the two squares
-  const grid = (n, c) => { const a = new Float32Array(n * n * 2); for (let i = 0; i < n * n; i++) { a[i * 2] = ((i % n) + rr(0.2, 0.8)) * c; a[i * 2 + 1] = (floor(i / n) + rr(0.2, 0.8)) * c; } return a; };
-  const sxz = grid(NS, cs), cell = new Int32Array(NC * 2).fill(1 << 30), sxz2 = grid(NS2, cs2), cell2 = new Int32Array(NC2 * 2).fill(1 << 30);
-  const live = new Uint16Array(NC * 3), nLive = [0, 0, 0, 0];
-  const put = (o, j, x, y, z, h, yaw, kind, w, sd) => { j *= 4; o.p[j] = x; o.p[j + 1] = y; o.p[j + 2] = z; o.p[j + 3] = h; o.q[j] = yaw; o.q[j + 1] = kind; o.q[j + 2] = w; o.q[j + 3] = sd; };
-  const low = (x, z) => 0.5 + 0.5 * sstep(1.5, 5, hypot(x, z)); // the start's guide ring stays clear
-  // the ground under a plant, or 1 where none grows (dry land, steep rock)
-  const ground = (x, z, steep) => { const y = terrain(x, z); return y < -1.2 && TO[4] < 0.02 && hypot(TO[1], TO[2]) < steep ? y : 1; };
-  // the field's kind: 0 a meadow (green or olive), 1 a garden (fans, feathers, anemones, grass), 2 a carpet (magenta or purple)
-  const kindAt = () => (FL[1] > 0.56 ? 2 : FL[1] > 0.45 ? 1 : 0);
-  // what grows around one slot at its wrapped place: each place asks the field, so the plants make the same patches
-  // as the tint on the floor
+  // slots: a jittered grid of patch centres on the square
+  const sxz = new Float32Array(NC * 2), cell = new Int32Array(NC * 2).fill(1 << 30);
+  for (let i = 0; i < NC; i++) { sxz[i * 2] = ((i % NS) + rr(0.2, 0.8)) * cs; sxz[i * 2 + 1] = (floor(i / NS) + rr(0.2, 0.8)) * cs; }
+  const live = new Uint16Array(NC * 3), nLive = [0, 0, 0];
+  const put = (o, i, k, x, y, z, h, yaw, kind, w, sd) => { const j = (i * o.per + k) * 4; o.p[j] = x; o.p[j + 1] = y; o.p[j + 2] = z; o.p[j + 3] = h; o.q[j] = yaw; o.q[j + 1] = kind; o.q[j + 2] = w; o.q[j + 3] = sd; };
+  // what grows around one slot at its wrapped place
   function fillSlot(i, kx, kz) {
     const x0 = sxz[i * 2] + kx * B, z0 = sxz[i * 2 + 1] + kz * B;
     const R = (k, s) => ihash(i * 131 + k, kx * 7919 + kz * 104729 + s, 17);
-    const thin = 0.3 + 0.7 * sstep(PIT.r2 - 6, PIT.r2 + 12, pitDist(x0, z0));
+    // patches: 0 a meadow of grass, 1 a carpet (magenta or purple), 2 a garden (fans, feathers, anemones, grass);
+    // a slow noise sets which is common where, so neighbours look alike
+    const zone = vnoise(x0 * 0.022 + 31.7, z0 * 0.022 - 5.3, 7), u = R(99, 1), home = 1 - sstep(14, 34, hypot(x0, z0));
+    const pk = u < 0.15 + 0.6 * sstep(0.5, 0.75, zone) + 0.15 * home ? 1 : u > 0.8 - 0.25 * sstep(0.5, 0.2, zone) - 0.15 * home ? 2 : 0;
+    const on = R(98, 2) < 0.72 + 0.23 * home, pr = pk === 1 ? 1 + 1.4 * R(97, 3) : 1.2 + 1.9 * R(97, 3);
+    const purple = R(96, 4) < 0.4, olive = R(95, 5) < 0.3;
+    const pd = pitDist(x0, z0), dens = 0.2 + 0.8 * sstep(PIT.r2 - 6, PIT.r2 + 14, pd);
+    // the ground under a plant, or 1 where none grows (dry land, steep rock, thinned out in the pit)
+    const at = (x, z, k) => { const y = terrain(x, z); return y < -1.2 && TO[4] < 0.02 && hypot(TO[1], TO[2]) < 0.62 && R(k, 9) < dens ? y : 1; };
+    const low = (x, z) => 0.5 + 0.5 * sstep(1.5, 5, hypot(x, z)); // the start's ring stays clear
     const n = [0, 0, 0];
-    for (let k = 0; k < PER + MPER + FPER; k++) {
-      const o = k < PER ? tuft : k < PER + MPER ? mat : fan, j = k < PER ? i * PER + k : k < PER + MPER ? i * MPER + k - PER : i * FPER + k - PER - MPER;
-      o.p[j * 4 + 3] = 0;
-      const x = x0 + (R(k, 1) - 0.5) * cs, z = z0 + (R(k, 2) - 0.5) * cs;
-      floraField(x, z);
-      const d = FL[0] * thin, pk = kindAt(), hue = FL[2], u = R(k, 9);
-      // how likely a plant of this list grows here (a few lone grass tufts everywhere, so the floor is never bare)
-      const pr = o === tuft ? (pk === 2 ? 0.25 : 0.95) * d + 0.05 : o === mat ? (pk === 2 ? 1 : pk === 1 ? 0.3 : 0.06) * d : (pk === 1 ? 0.8 : 0.12) * d;
-      if (u >= pr) continue;
-      const y = ground(x, z, o === fan ? 0.62 : 0.82); if (y > 0) continue;
-      const lo = low(x, z), r5 = R(k, 5), r7 = R(k, 7), sd = R(k, 8), yaw = R(k, 6) * TAU;
-      if (o === tuft) {
-        const kind = pk === 1 && R(k, 4) < 0.35 ? 4 : (hue < 0.47) !== R(k, 4) < 0.2 ? 1 : 0;
-        put(tuft, j, x, y - 0.06, z, (kind === 4 ? 0.16 + 0.16 * r5 : 0.38 + 0.6 * r5 * r5) * lo, yaw, kind, kind === 4 ? 0.026 : 0.022 + 0.018 * r7, sd); n[0]++;
-      } else if (o === mat) {
-        put(mat, j, x, y - 0.05, z, (0.2 + 0.2 * r5) * lo, yaw, (hue > 0.5) !== R(k, 4) < 0.15 ? 3 : 2, 0.016 + 0.01 * r7, sd); n[1]++;
-      } else {
-        const kind = pk === 0 ? 7 : R(k, 4) < 0.3 ? 7 : R(k, 4) < 0.65 ? 5 : 6;
-        put(fan, j, x, y - 0.07, z, (kind === 7 ? 0.4 + 0.45 * r5 : 0.55 + 0.8 * r5) * lo, yaw, kind, kind === 7 ? 0.11 + 0.05 * r7 : 0.55 + 0.4 * r7, sd); n[2]++;
-      }
+    for (let k = 0; k < PER; k++) {
+      tuft.p[(i * PER + k) * 4 + 3] = 0;
+      const stray = k >= PER - 3, a = R(k, 1) * TAU;
+      if (!stray && (!on || (pk === 1 && k > PER * 0.3))) continue;
+      const rad = stray ? cs * 0.7 * sqrt(R(k, 2)) : (pk === 1 ? pr + 0.3 : pr) * sqrt(R(k, 2)), x = x0 + cos(a) * rad, z = z0 + sin(a) * rad;
+      const y = at(x, z, k); if (y > 0) continue;
+      const kind = stray || pk < 2 ? (olive || R(k, 4) < 0.2 ? 1 : 0) : R(k, 4) < 0.35 ? 4 : 0;
+      const h = kind === 4 ? 0.16 + 0.16 * R(k, 5) : 0.38 + 0.6 * R(k, 5) * R(k, 5);
+      put(tuft, i, k, x, y - 0.06, z, h * low(x, z) * (stray ? 0.8 : 1), R(k, 6) * TAU, kind, kind === 4 ? 0.026 : 0.022 + 0.018 * R(k, 7), R(k, 8));
+      n[0]++;
+    }
+    for (let k = 0; k < MPER; k++) {
+      mat.p[(i * MPER + k) * 4 + 3] = 0;
+      if (!on || (pk === 0 && k > 0) || (pk === 2 && k > 2)) continue;
+      const a = R(30 + k, 1) * TAU, rad = pr * sqrt(R(30 + k, 2)), x = x0 + cos(a) * rad, z = z0 + sin(a) * rad;
+      const y = at(x, z, 30 + k); if (y > 0) continue;
+      put(mat, i, k, x, y - 0.05, z, (0.2 + 0.2 * R(30 + k, 5)) * low(x, z), R(30 + k, 6) * TAU, purple !== R(30 + k, 4) < 0.15 ? 3 : 2, 0.016 + 0.01 * R(30 + k, 7), R(30 + k, 8));
+      n[1]++;
+    }
+    for (let k = 0; k < FPER; k++) {
+      fan.p[(i * FPER + k) * 4 + 3] = 0;
+      if (!on || R(50 + k, 1) > (pk === 2 ? 0.8 : pk === 0 ? 0.3 : 0.15)) continue;
+      const a = R(50 + k, 2) * TAU, rad = pr * 0.8 * sqrt(R(50 + k, 3)), x = x0 + cos(a) * rad, z = z0 + sin(a) * rad;
+      const y = at(x, z, 50 + k); if (y > 0) continue;
+      const kind = pk === 0 ? 7 : R(50 + k, 4) < 0.3 ? 7 : R(50 + k, 4) < 0.65 ? 5 : 6;
+      put(fan, i, k, x, y - 0.07, z, (kind === 7 ? 0.4 + 0.45 * R(50 + k, 5) : 0.55 + 0.8 * R(50 + k, 5)) * low(x, z), R(50 + k, 6) * TAU, kind, kind === 7 ? 0.11 + 0.05 * R(50 + k, 7) : 0.55 + 0.4 * R(50 + k, 7), R(50 + k, 8));
+      n[2]++;
     }
     for (let j = 0; j < 3; j++) { nLive[j] += n[j] - live[i * 3 + j]; live[i * 3 + j] = n[j]; }
   }
-  // a far slot: big clumps in the carpets and meadows (no fans; no plants near the start, where the near lists are)
-  function fillFar(i, kx, kz) {
-    const x0 = sxz2[i * 2] + kx * B2, z0 = sxz2[i * 2 + 1] + kz * B2;
-    const R = (k, s) => ihash(i * 151 + k, kx * 6007 + kz * 92821 + s, 23);
-    for (let k = 0; k < PER2; k++) {
-      const j = i * PER2 + k; far.p[j * 4 + 3] = 0;
-      const x = x0 + (R(k, 1) - 0.5) * cs2, z = z0 + (R(k, 2) - 0.5) * cs2;
-      floraField(x, z);
-      const pk = kindAt(), hue = FL[2];
-      if (R(k, 9) >= FL[0] * (pk === 2 ? 1 : 0.7) || hypot(x - PIT.x, z - PIT.z) < PIT.r2 + 6) continue;
-      const y = ground(x, z, 0.82); if (y > 0) continue;
-      const kind = pk === 2 ? (hue > 0.5 ? 3 : 2) : hue < 0.47 ? 1 : 0;
-      put(far, j, x, y - 0.08, z, (pk === 2 ? 0.35 : 0.6) + 0.35 * R(k, 5), R(k, 6) * TAU, kind, pk === 2 ? 0.05 : 0.04, R(k, 8));
-    }
-  }
-  // the living plants packed at the front of a list: only they are drawn
-  const pack = (o) => {
-    const p = o.p, q = o.q, PA = o.P.array, QA = o.Q.array; let m = 0;
-    for (let j = 3; j < p.length; j += 4) if (p[j] > 0) { const a = j - 3, b = m * 4; PA[b] = p[a]; PA[b + 1] = p[a + 1]; PA[b + 2] = p[a + 2]; PA[b + 3] = p[j]; QA[b] = q[a]; QA[b + 1] = q[a + 1]; QA[b + 2] = q[a + 2]; QA[b + 3] = q[j]; m++; }
-    o.g.instanceCount = m;
-    for (const at of [o.P, o.Q]) { at.clearUpdateRanges(); at.addUpdateRange(0, max(m, 1) * 4); at.needsUpdate = true; }
-    return m;
-  };
-  // slots that wrap land at the far edge of their square, out of sight: at most 6 of those are filled per frame
-  // (a column of slots wrapping at once is a few hundred terrain samples); slots within reach are filled at once
-  const wrapSlots = (cp, xz, cl, n, side, reach2, fill) => {
-    let c = 0, spare = 6;
-    for (let i = 0; i < n; i++) {
-      const kx = floor((cp.x - xz[i * 2]) / side + 0.5), kz = floor((cp.z - xz[i * 2 + 1]) / side + 0.5);
-      if (kx === cl[i * 2] && kz === cl[i * 2 + 1]) continue;
-      const dx = xz[i * 2] + kx * side - cp.x, dz = xz[i * 2 + 1] + kz * side - cp.z;
-      if (dx * dx + dz * dz > reach2 && spare-- <= 0) continue;
-      cl[i * 2] = kx; cl[i * 2 + 1] = kz; fill(i, kx, kz); c++;
-    }
-    return c;
-  };
   let wraps = 0;
   function update(dt, camera, P, env) {
     const cp = camera.position;
-    const vis = cp.y < 20 && cp.y - terrain(cp.x, cp.z) < (far ? FAR2 : FAR) * G.uDet.value + 4;
+    const vis = cp.y < 20 && cp.y - terrain(cp.x, cp.z) < uFloraFar.value * G.uDet.value + 4;
     group.visible = vis;
     if (!vis) return false;
-    const n = wrapSlots(cp, sxz, cell, NC, B, Math.min(FAR + 2, B / 2 - 1) ** 2, fillSlot);
-    if (n) { pack(tuft); pack(mat); pack(fan); }
-    if (far && wrapSlots(cp, sxz2, cell2, NC2, B2, Math.min(FAR2 + 2, B2 / 2 - 1) ** 2, fillFar)) nLive[3] = pack(far);
+    // a slot that wraps lands at the far edge of the square, out of sight: at most 6 of those are filled per frame
+    // (a column of slots wrapping at once is a few hundred terrain samples); slots within reach are filled at once
+    let n = 0, spare = 6;
+    const reach = Math.min(uFloraFar.value + 2, B / 2 - 1) ** 2;
+    for (let i = 0; i < NC; i++) {
+      const kx = floor((cp.x - sxz[i * 2]) / B + 0.5), kz = floor((cp.z - sxz[i * 2 + 1]) / B + 0.5);
+      if (kx === cell[i * 2] && kz === cell[i * 2 + 1]) continue;
+      const dx = sxz[i * 2] + kx * B - cp.x, dz = sxz[i * 2 + 1] + kz * B - cp.z;
+      if (dx * dx + dz * dz > reach && spare-- <= 0) continue;
+      n++;
+      cell[i * 2] = kx; cell[i * 2 + 1] = kz;
+      fillSlot(i, kx, kz);
+    }
+    // pack the living plants at the front of each list: only they are drawn
+    if (n) for (const o of lists) {
+      const p = o.p, q = o.q, PA = o.P.array, QA = o.Q.array; let m = 0;
+      for (let j = 3; j < p.length; j += 4) if (p[j] > 0) { const a = j - 3, b = m * 4; PA[b] = p[a]; PA[b + 1] = p[a + 1]; PA[b + 2] = p[a + 2]; PA[b + 3] = p[j]; QA[b] = q[a]; QA[b + 1] = q[a + 1]; QA[b + 2] = q[a + 2]; QA[b + 3] = q[j]; m++; }
+      o.g.instanceCount = m;
+      for (const at of [o.P, o.Q]) { at.clearUpdateRanges(); at.addUpdateRange(0, max(m, 1) * 4); at.needsUpdate = true; }
+    }
     wraps += n;
     return true;
   }
-  const stats = () => ({ tier: t, slots: NC, tufts: nLive[0], clumps: nLive[1], fans: nLive[2], farClumps: nLive[3], cap: NC * (PER + MPER + FPER) + NC2 * PER2, far: FAR, far2: FAR2, wraps, tris: lists.map((o) => o.g.index.count / 3) });
+  const stats = () => ({ tier: t, slots: NC, tufts: nLive[0], clumps: nLive[1], fans: nLive[2], cap: NC * (PER + MPER + FPER), far: uFloraFar.value, wraps, tris: lists.map((o) => o.g.index.count / 3) });
   group.name = 'flora'; group.userData.stats = stats; // (tests find it by name)
   return { group, update, stats };
 }
