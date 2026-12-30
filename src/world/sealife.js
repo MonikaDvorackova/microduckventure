@@ -444,7 +444,7 @@ export function createSeaLife({ Q, scene, camU }) {
   }, [10, -13, -8, -10, 24, 14, -25, 9]); // sea pass (4 vents around the start: two in its first view, either side of the guide ring)
   {
     const n = NVENT * PERV, a = new Float32Array(n * 4), b = new Float32Array(n * 4), s = new Float32Array(n); rseed(52);
-    for (let j = 0; j < n; j++) { const sz = rnd() < 0.3 ? rr(0.1, 0.3) : rr(0.035, 0.09); /* sea pass */ a[j * 4] = rr(-0.3, 0.3); a[j * 4 + 2] = rr(-0.3, 0.3); a[j * 4 + 3] = sz; b[j * 4] = rnd(); b[j * 4 + 1] = rr(1.1, 2.4) * (0.6 + sz * 3); b[j * 4 + 3] = rr(0.05, 0.16); s[j] = floor(j / PERV); }
+    for (let j = 0; j < n; j++) { const sz = rnd() < 0.3 ? rr(0.1, 0.3) : rr(0.035, 0.09); a[j * 4] = rr(-0.3, 0.3); a[j * 4 + 2] = rr(-0.3, 0.3); a[j * 4 + 3] = sz; b[j * 4] = rnd(); b[j * 4 + 1] = rr(1.1, 2.4) * (0.6 + sz * 3); b[j * 4 + 3] = rr(0.05, 0.16); s[j] = floor(j / PERV); } // sea pass
     // one vent in five (one of them by the start) breathes out clusters of 5 big wobbly bubbles that rise together // sea pass
     for (let j = 0; j < n; j++) { const v = floor(j / PERV), c = floor((j % PERV) / 5); if (v % 5 !== 1) continue; const an = rnd() * TAU, r = rr(0.1, 0.6); a[j * 4] = cos(an) * r; a[j * 4 + 2] = sin(an) * r; a[j * 4 + 3] = rr(0.08, 0.24); b[j * 4] = ihash(v, c, 7) + rnd() * 0.01; b[j * 4 + 1] = (1.1 + 0.6 * ihash(v, c, 8)) * rr(0.96, 1.04); b[j * 4 + 3] = rr(0.14, 0.26); } // sea pass
     const m = new THREE.Mesh(instGeo(quad(), { iA: { a, n: 4 }, iB: { a: b, n: 4 }, iSlot: { a: s, n: 1 } }, n), worldMaterial({ vert: V_BUB, frag: F_BUB, uniforms: { uSlots: { value: vents.tex }, ...camU }, ...PRE }));
