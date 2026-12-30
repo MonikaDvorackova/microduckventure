@@ -21,7 +21,7 @@ export const GEARS = [0.4, 0.7, 1];
 export function createPlayer({ duck, camera, events = {}, solids = () => null }) {
   const pos = new THREE.Vector3(0, 0, 0), vel = new THREE.Vector3();
   const P = {
-    pos, vel, yaw: 0, pitch: 0, roll: 0, yawRate: 0, pitchRate: 0, mode: 'walk', grounded: true, airborne: false,
+    pos, vel, yaw: 0, pitch: 0, roll: 0, yawRate: 0, pitchRate: 0, mode: 'walk', grounded: true, airborne: false, hopLeft: 0,
     can: { swim: false, boat: false, fly: false, jet: false }, // what the duck may do NOW: the parts it has, capped by the vehicle the player chose
     veh: null, drv: 0, vehRoll: 0,
     rev: 0, bow: 0, drop: false, // how far the boost has built up (boat, swimming); the boat's bow lifted by a brake; the boat falling in the air
@@ -226,13 +226,15 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       // it lands). A second press in the air pushes off into a swim (with webbed feet) or a flight (with wings).
       const swimOff = deep && P.can.swim && !big && I.go;
       if (I.jump && !swimOff) {
-        if (P.grounded && !(P.can.fly && !deep && !big)) { vel.y = (deep ? 6.2 : 9.5) * pow(S, 0.66); P.grounded = false; events.onJump?.(deep); }
+        if ((P.grounded || P.hopLeft > 0) && !(P.can.fly && !deep && !big)) { vel.y = (deep ? 6.2 : 9.5) * pow(S, 0.66); P.grounded = false; P.hopLeft = 0; events.onJump?.(deep); }
         else if ((!deep || big) && P.can.fly) { P.grounded = false; setMode('fly'); P.pitch = 0.45; vel.set(sin(P.yaw) * 26 * Sf, max(vel.y, 15 * Sf), -cos(P.yaw) * 26 * Sf); events.onBoost?.(); C.lag += 1.2; }
       }
-      // little floaty hops when running under water
-      if (P.mode === 'walk' && !swimOff && P.grounded && I.boost && mag > 0.3 && deep && !big) { vel.y = 3.4; P.grounded = false; events.onHop?.(); }
+      // little floaty hops when running under water. A jump pressed during one still jumps (hopLeft): running fast
+      // under water the duck is in a hop most of the time, and a jump that waited for the ground was mostly lost
+      if (P.hopLeft > 0) P.hopLeft -= dt;
+      if (P.mode === 'walk' && !swimOff && P.grounded && I.boost && mag > 0.3 && deep && !big) { vel.y = 3.4; P.grounded = false; P.hopLeft = 1.2; events.onHop?.(); }
       if (P.mode !== 'walk') { /* pushed off this frame: the swim or the flight takes over */ }
-      else if (!P.grounded) { vel.y -= g * dt; pos.y += vel.y * dt; if (pos.y <= h) { pos.y = h; const hard = min(1, -vel.y / (12 * Sw)); vel.y = 0; P.grounded = true; events.onStep?.(0.5 + 0.5 * hard, true); if (big) C.shake = P.pow.stomp ? 2 : 1; } }
+      else if (!P.grounded) { vel.y -= g * dt; pos.y += vel.y * dt; if (pos.y <= h) { pos.y = h; const hard = min(1, -vel.y / (12 * Sw)); vel.y = 0; P.grounded = true; P.hopLeft = 0; events.onStep?.(0.5 + 0.5 * hard, true); if (big) C.shake = P.pow.stomp ? 2 : 1; } }
       else { pos.y = damp(pos.y, h, 30 / slow, dt); if (pos.y < h - 0.02 * S) pos.y = h - 0.02 * S; }
       P.pitch = damp(P.pitch, 0, 8, dt); P.moving = damp(P.moving, mag * (I.boost ? 1 : 0.6), 10, dt);
       P.climb = 0; P.prone = damp(P.prone, 0, 10 / slow, dt);
