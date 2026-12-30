@@ -54,7 +54,7 @@ void main() {
   float d = distance(p, uCam);
   if (p.y > -.4 || d < .3 || fade <= 0.) { gl_Position = vec4(2., 2., 2., 1.); return; }
   // never smaller than a few pixels: a far speck grows and dims instead of flickering
-  float px = d * 2. * length(uCU) * uRes.w, wd = min(max(sz, px * 2.5), px * 4.), e = sz / wd;
+  float px = d * 2. * length(uCU) * uRes.w, wd = min(max(sz, px * 2.5), px * 4.), e = min(sz / wd, 2.);
   vec3 w = p + (normalize(uCR) * q.x + normalize(uCU) * q.y) * wd;
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); vUv = q;
   float tw = pow(.5 + .5 * sin(t * (.35 + .9 * hs(s * 3.1)) + s * 100.), 4.);
