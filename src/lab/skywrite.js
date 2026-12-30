@@ -117,14 +117,15 @@ export function createSkywrite({ scene, P, player, terrain }) {
     } else st.has = false;
     if (dirty) pAttr.needsUpdate = true;
     puffs.visible = now - lastPuffT < LIFE;
-    // the tracks, on the other worlds: a footprint every stride, two ruts behind the wheels
+    // the tracks, on the other worlds: a footprint every stride, ruts behind the wheels (one behind the scooter, whose
+    // two wheels run in line; two behind the others)
     if (away && (P.mode === 'walk' || P.mode === 'drive') && P.grounded !== false) {
       const sp = hypot(P.vel.x, P.vel.z), s = max(1, P.size || 1);
       st.stepD += sp * dt;
       const stride = P.mode === 'drive' ? 0.45 : 0.42 * s;
       if (sp > 0.4 && st.stepD > stride) {
         st.stepD = 0; const fx = Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = -fz, rz = fx;
-        if (P.mode === 'drive') { for (const o of [-0.75, 0.75]) { const x = P.pos.x + rx * o - fx * 1.2, z = P.pos.z + rz * o - fz * 1.2; mark(x, terrain(x, z) + 0.05, z, P.yaw, 0.7); } }
+        if (P.mode === 'drive') { const ruts = P.veh && P.veh.kind === 'scooter' ? [0] : [-0.75, 0.75]; st.ruts = ruts.length; for (const o of ruts) { const x = P.pos.x + rx * o - fx * 1.2, z = P.pos.z + rz * o - fz * 1.2; mark(x, terrain(x, z) + 0.05, z, P.yaw, 0.7); } }
         else { st.side = -st.side; const x = P.pos.x + rx * 0.14 * s * st.side, z = P.pos.z + rz * 0.14 * s * st.side; mark(x, terrain(x, z) + 0.05, z, P.yaw, 0.3 * s); }
         mAttr.needsUpdate = true; nAttr.needsUpdate = true;
       }

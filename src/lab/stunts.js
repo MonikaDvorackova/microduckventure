@@ -4,13 +4,15 @@ import { max, min, clamp, damp, hypot, PI, sin, cos } from '../core/math.js';
 
 const RAMPS = { // per world: along the vehicle's road (metres from it, ramp height, length)
   moon: { vehicle: 'rover', road: [[45, 3, 12], [120, 5, 15], [200, 4, 13], [290, 7, 17], [380, 5, 14], [470, 9, 20]], side: [[60, -40, 3.5, 12], [160, 50, 6, 16], [260, -55, 4, 13]] },
-  pebble: { vehicle: 'scooter', road: Array.from({ length: 9 }, (_, i) => [60 + i * 310, [4, 6, 5, 8, 4, 7, 5, 9, 6][i], [12, 15, 13, 17, 12, 16, 13, 19, 15][i]]), side: [] },
+  // Pebble (450 m round: 2.8 km a lap): a ramp every 157 m on the road, and kickers a little off it on both sides
+  pebble: { vehicle: 'scooter', road: Array.from({ length: 18 }, (_, i) => [60 + i * 157, [4, 6, 5, 8, 4, 7, 5, 9, 6][i % 9], [12, 15, 13, 17, 12, 16, 13, 19, 15][i % 9]]),
+    side: Array.from({ length: 8 }, (_, i) => [140 + i * 340, i % 2 ? 26 : -26, [5, 7, 4, 8][i % 4], [14, 17, 12, 18][i % 4]]) },
 };
 
 export function createStunts({ scene, P, space, setGround }) {
   const F = space.frame, group = new THREE.Group(); group.name = 'lab-stunts'; scene.add(group);
   const ramps = [];       // { world, oU, dU, sU, uU (universe), H, L, W, mesh, oG, dG, sG, uG (game) }
-  const st = { air: false, airT: 0, fp: 0, fr: 0, fpR: 0, frR: 0, rev: -1, lastWorld: null, tricks: 0, best: '', I: null, said: {} };
+  const st = { air: false, airT: 0, fp: 0, fr: 0, fpR: 0, frR: 0, rev: -1, lastWorld: null, tricks: 0, best: '', I: null, said: {}, vy: 0, g: 0, tLeft: 0, spin: { p: null, r: null } };
   const api = { st, on: {}, ramps, group };
   const v = new THREE.Vector3(), w = new THREE.Vector3();
   // the ramp's top: from the ground at its foot up to H at its lip, steeper and steeper (a kicker)
@@ -83,6 +85,16 @@ export function createStunts({ scene, P, space, setGround }) {
   api.frame = (I) => { st.I = I; };
   const qW = new THREE.Quaternion(), qL = new THREE.Quaternion(), qC = new THREE.Quaternion(), e = new THREE.Euler(), cen = new THREE.Vector3(), carUp = new THREE.Vector3();
   function turn(o) { o.position.sub(cen).applyQuaternion(qW).add(cen); o.quaternion.premultiply(qW); }
+  const T0 = 0.25, MINT = 0.5, RMIN = 6, RMAX = 13; // (T0: up that long first; a bump's hop, whatever its speed up, lands sooner)
+  function spin(a, k, inp, dt) {
+    let s = st.spin[k];
+    const w = clamp(inp || 0, -1, 1);
+    if (!s && st.airT > T0 && Math.abs(w) > 0.35 && st.tLeft >= MINT) s = st.spin[k] = { rate: clamp(2 * PI / (st.tLeft * 0.85), RMIN, RMAX), to: a + Math.sign(w) * 2 * PI };
+    if (!s) return a;
+    const d = s.to - a, step = s.rate * dt;
+    if (Math.abs(d) <= step) { st.spin[k] = null; return s.to; }
+    return a + Math.sign(d) * step;
+  }
   api.update = (dt, away, duck) => {
     const world = away ? space.world : null, here = world && RAMPS[world.id];
     for (const r of ramps) r.mesh.visible = !!(here && r.world === world.id);
@@ -95,10 +107,14 @@ export function createStunts({ scene, P, space, setGround }) {
     if (!car) { st.air = false; st.fp = st.fr = 0; return; }
     const I = st.I || {};
     if (!P.grounded) {
-      if (!st.air) { st.air = true; st.airT = 0; st.fp = st.fr = 0; }
-      st.airT += dt;
-      st.fp += clamp(I.y || 0, -1, 1) * 5.2 * dt * (st.airT > 0.12 ? 1 : 0);   // (not on a little bump)
-      st.fr += clamp(I.x || 0, -1, 1) * 5.2 * dt * (st.airT > 0.12 ? 1 : 0);
+      if (!st.air) { st.air = true; st.airT = 0; st.fp = st.fr = 0; st.spin.p = st.spin.r = null; st.vy = P.vel.y; }
+      // the time left before landing: from the speed up, the pull measured on the way, and the height over the ground
+      const vy = P.vel.y;
+      if (st.airT > 0 && dt > 0) { const gi = (st.vy - vy) / dt; if (gi > 0.2 && gi < 60) st.g = st.g ? st.g + (gi - st.g) * 0.25 : gi; }
+      st.vy = vy; st.airT += dt;
+      const g = st.g || 9.8, h = wrapped ? max(0, P.pos.y - wrapped(P.pos.x, P.pos.z)) : 0;
+      st.tLeft = (vy + Math.sqrt(max(0, vy * vy + 2 * g * h))) / g;
+      st.fp = spin(st.fp, 'p', I.y, dt); st.fr = spin(st.fr, 'r', I.x, dt);
     } else if (st.air) {
       st.air = false;
       const np = Math.round(st.fp / (2 * PI)), nr = Math.round(st.fr / (2 * PI)), ep = st.fp - np * 2 * PI, er = st.fr - nr * 2 * PI;
@@ -110,7 +126,7 @@ export function createStunts({ scene, P, space, setGround }) {
         st.tricks++; P.surge = max(P.surge, 1 + 0.5 * (Math.abs(np) + Math.abs(nr))); api.on.trick?.(name, st.airT);
       } else if (!clean && st.airT > 0.4) api.on.wobble?.();
       else if (st.airT > 1.2) api.on.air?.(st.airT);
-      st.fpR = ep; st.frR = er; st.fp = st.fr = 0;   // what is left of a turn eases out on the ground
+      st.fpR = ep; st.frR = er; st.fp = st.fr = 0; st.spin.p = st.spin.r = null;   // what is left of a turn eases out on the ground
     } else { st.fpR = damp(st.fpR, 0, 9, dt); st.frR = damp(st.frR, 0, 9, dt); }
     const ap = st.air ? st.fp : st.fpR, ar = st.air ? st.fr : st.frR;
     if (Math.abs(ap) < 1e-3 && Math.abs(ar) < 1e-3) return;

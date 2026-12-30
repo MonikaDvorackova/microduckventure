@@ -74,8 +74,8 @@ body.t .pills button { min-height: 44px; padding: .6em 1.25em; font-size: .85em;
 .lgo { display: block; width: 100%; margin: .45em 0; padding: .7em 1em; border-radius: 14px; background: #0f3a4c; color: #e8fbff; text-align: left; font-size: .9em; }
 .lgo b { display: block; font-weight: 800; }
 .lgo small { display: block; opacity: .75; font-weight: 500; }
-#labPill { position: absolute; top: calc(max(.7em, env(safe-area-inset-top)) + 7.8em); right: max(.8em, env(safe-area-inset-right)); padding: .35em .9em; border-radius: 999px; background: #ff7ad9cc; color: #2a0320; font: 900 .72em/1.2 system-ui, sans-serif; letter-spacing: .08em; pointer-events: auto; }
-@media (max-width: 760px) { #labPill { top: calc(max(.7em, env(safe-area-inset-top)) + 16em); } } /* (under the game's gem counter) */ /* (after the rule above: written before it, it never applied on phones) */
+#labPill { position: absolute; top: calc(max(.7em, env(safe-area-inset-top)) + 12.2em); right: max(.8em, env(safe-area-inset-right)); padding: .35em .9em; border-radius: 999px; background: #ff7ad9cc; color: #2a0320; font: 900 .72em/1.2 system-ui, sans-serif; letter-spacing: .08em; pointer-events: auto; }
+@media (max-width: 760px) { #labPill { top: calc(max(.7em, env(safe-area-inset-top)) + 16em); } } /* (under the game's gem counter; wider, under the giant button and its name) */ /* (after the rule above: written before it, it never applied on phones) */
 body.labDisc .pl[data-pid="hole"] { display: none !important; } /* (its "0 km" read wrong while circling it) */
 #labHeat, #labLap { position: absolute; left: max(.9em, env(safe-area-inset-left)); bottom: calc(max(.8em, env(safe-area-inset-bottom)) + 2.4em); font: 800 1.05em/1 ui-monospace, monospace; letter-spacing: .04em; text-shadow: 0 0 10px rgba(255, 110, 30, .9), 0 1px 2px #000; pointer-events: none; z-index: 6; }
 body:not(.g) #labHeat, body:not(.g) #labLap { display: none !important; }
@@ -83,13 +83,10 @@ body:not(.g) #labHeat, body:not(.g) #labLap { display: none !important; }
 #labSmoke { display: none; position: absolute; right: max(1.1em, env(safe-area-inset-right)); bottom: calc(max(1.6em, env(safe-area-inset-bottom)) + clamp(84px, 24vmin, 128px) + clamp(58px, 16vmin, 86px) + 2em); padding: .55em .9em; border-radius: 1.4em; border: 2px solid rgba(255, 255, 255, .55); background: rgba(20, 30, 40, .45); color: #fff; font: 800 .8em/1 system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; touch-action: none; z-index: 6; }
 #labSmoke.on { background: rgba(255, 255, 255, .85); color: #123; }
 body.g.t #labSmoke { display: block; }
-body:has(#guide.on) #labSmoke { display: none; } /* (while the newcomer's guide speaks: it sat on the guide's line) */
 
 #menu:has(.panel.on) > :not(.panel), #menu:has(#about.on) > :not(#about) { visibility: hidden; }
 .panel > div { margin: auto; width: min(29em, 100%); font-weight: 500; line-height: 1.5; }
 .panel h2 { margin: 0 0 .9em; font: 900 1.7em/1 system-ui, sans-serif; color: #ffe9a8; }
-#labX { position: sticky; top: 0; z-index: 2; display: block; margin: 0 0 -2.2em auto; width: 2.2em; height: 2.2em; padding: 0; border: 0; border-radius: 50%; background: #ffffff2e; color: #fff; font: 700 1.25em/1 system-ui, sans-serif; cursor: pointer; } /* (the list is long: a way out that stays in view) */
-@media (min-width: 761px) { #labX { margin-right: -3em; } } /* (beside the list, not over its words) */
 .panel h3 { margin: 1.5em 0 .6em; font-size: .95em; font-weight: 800; }
 .panel p { margin: .7em 0; font-size: .85em; color: #cfeef5; text-wrap: pretty; }
 .panel a { color: #9ff6ff; }
@@ -409,7 +406,6 @@ body.t #stickRest { display: block; }
   <p id="real">Microduck really exists: <a href="https://www.youtube.com/watch?v=MEYsC6ikATo" target="_blank" rel="noopener">videos filmed in my living room</a> · <a href="https://store.pollen-robotics.com/" target="_blank" rel="noopener">the shop</a></p>
   <p id="ver"></p>
   <div id="labPanel" class="panel"><div>
-    <button id="labX" aria-label="Close">×</button>
     <h2>Lab</h2>
     <p class="labWarn">This menu lets you try some unique moments of the game. Very handy when iterating on ideas as a developer. New players: careful, it may spoil your discovery.</p>
     <p>Jump straight to an experiment or a step of the story. A jump sets your story to that point. While playing: the L key, or the LAB button.</p>
