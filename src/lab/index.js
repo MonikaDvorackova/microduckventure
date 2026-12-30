@@ -310,6 +310,8 @@ export function createLab(ctx) {
     { id: 'alltricks', group: 'The game\'s content', name: 'Every trick', note: 'The whole list, the ones you did ticked', stay: true, list: true, go() { const t = $('tricks'); if (t) { t.classList.add('on'); t.scrollTop = 0; } } },
     { id: 'allcreatures', group: 'The game\'s content', name: 'Every creature', note: 'On the Earth and the other worlds, the ones you met ticked', stay: true, list: true, go() { const c = $('creatures'); if (c) { c.classList.add('on'); c.scrollTop = 0; } } },
     ...(ctx.goto ? [{ id: 'allplaces', group: 'The game\'s content', name: 'Every place', note: 'The worlds and the places, to jump to (also the T key)', stay: true, go() { const t = $('tests'); if (t) t.classList.add('on'); } }] : []),
+    // the end of the game without playing all of it (main.js lastGem: a test game of its own, the game in play waits under Games)
+    { id: 'lastgem', group: 'The game\'s content', name: 'Before the last gem', note: `A test game of its own (yours waits under Games): everything found, ${GIANTS ? '9 of 10' : '7 of 8'} gems, facing the black hole: its gem is the last`, go() { ctx.start('lastgem'); } },
     { id: 'spout', group: 'Experiments', name: 'Waterspout', note: 'in the boat, 170 m from it', go() {
       stage('boat'); chooseBoat(); const t = ctx.G.uTime.value, b = spout.baseAt(t), a = Math.atan2(B().z - b.z, B().x - b.x);
       player.place(b.x + Math.cos(a) * 170, b.z + Math.sin(a) * 170, 0.7); player.setMode('boat'); face(b.x, b.z); P.yaw += 0.1; P.cam.yaw = P.yaw; } }, // (a little to one side: the sail hid it)

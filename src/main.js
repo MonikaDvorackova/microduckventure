@@ -1391,6 +1391,7 @@ async function boot() {
   const IDLE = { x: 0, y: 0, go: 0, boost: 0 };
 
   function start(st) {
+    if (st === 'lastgem') { lastGem(); return; }
     mile.i = 0;
     // 'boat' starts aboard, between the first swim and the wings; the later starts own the boat too
     const order = ['sea', 'swim', 'boat', 'sky', 'jet', 'space', 'giant'], k = order.indexOf(st); if (k < 0) return;
@@ -1406,6 +1407,21 @@ async function boot() {
     else if (st === 'space') { player.place(0, 0, 40000); player.setMode('jet'); P.pitch = 0.5; }
     else if (st === 'giant') { player.place(isl.x, isl.z); player.setMode('walk'); }
     P.cam.yaw = P.yaw; P.grounded = st === 'sea' || st === 'giant';
+  }
+  function lastGem() {
+    if (save.test !== 'lastgem' && saves.hasProgress(save)) {
+      if (!saves.requestNew()) { toast('No room for a test game', 'Remove a game under Games, then try again', 4200); return; }
+      const q = new URLSearchParams(location.search); q.delete('goto'); q.set('start', 'lastgem'); q.set('play', '');
+      remember(); saves.touch(); Q.keep('load', '');
+      location.replace(location.pathname + '?' + q.toString().replace(/=(&|$)/g, '$1') + location.hash);
+      return;
+    }
+    save.test = 'lastgem'; save.seen = 1; save.small = 1; delete save.ride; save.sky = 0;
+    save.got = {}; for (const p of PARTS) save.got[p.id] = 1;
+    save.gems = {}; for (const d of GEMS) if (d.id !== 'mass') save.gems[d.id] = 1;
+    save.allGems = 0; store(save);
+    applyParts(true); quest.load(save.got); gems.load(save.gems); gems.crown(false); gemPow(); showGems();
+    setTimeout(() => { if (go('hole')) toast('Before the last gem', `${GEMS.length - 1} of ${GEMS.length} gems · the last one, Mass, is inside the black hole ahead`, 5200); }, 600);
   }
   // an autopilot that plays the quest (tests, captures, and a demo mode): it only moves the same thumb a player has
   const v5 = new THREE.Vector3();
