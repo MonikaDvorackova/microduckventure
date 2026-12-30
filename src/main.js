@@ -1007,6 +1007,8 @@ async function boot() {
     if ((menu && played || postcard.isOpen() || postcard.isBusy()) && !auto.on && !tDt && !goWait) { time -= dt; G.uTime.value = time; aState.speed = 0; aState.boost = 0; gl.frame(scene, camera); return; }
     if (DV.pilot && !menu && !inRoom) pilot(dt);
     P.vmax = space.clearance < 1e8 ? 0.5 * space.clearance : Infinity;   // gears: no faster than half the distance to the nearest ground per second
+    // once a game, out among the stars: why most stars have no name
+    if (!save.toldStars && !menu && !space.world && P.pos.y > 20000 && (P.mode === 'jet' || P.mode === 'fly' || P.mode === 'boat')) { save.toldStars = 1; toastLater('Among the stars', 'Every world you can visit shows its name; the other stars are too far', 6500); }
     if (!gearTold && P.mode === 'jet' && P.pos.y > 15000 && P.boostHeld) { gearTold = true; setTimeout(() => toast('Space!', touchUI() ? 'Tap the stick: next gear' : 'Tap Shift again: next gear', 5200), 1200); }
     input.setTop(stickTop());
     const I = auto.on ? auto : menu ? IDLE : input.update(dt);
@@ -1162,12 +1164,15 @@ async function boot() {
         igpuTold = true; if (!sget('duckventure.igpu')) { sset('duckventure.igpu', 1); toastLater('Running on the built-in graphics', 'Has this computer a gaming graphics card? Windows Settings, Display, Graphics: set this browser to High performance', 9000); }
       }
       const g = qs.goal;
+      // lost far out among the stars (space.beyond: flying away from every world for a while): the line and the arrow
+      // name the nearest world to land on instead of the goal, until the duck turns towards a world
+      const bey = space.beyond && space.beyond.on && !away ? space.beyond : null; DV.beyond = bey;
       const tip = g && g.far && P.mode === 'walk' && P.can.fly && !away ? (touchUI() ? (P.size > 1.5 ? ' · JUMP twice to take off' : ' · JUMP to take off') + ', then tap the stick and climb' : (P.size > 1.5 ? ' · Space twice to take off' : ' · Space to take off') + ', then hold Shift and climb')
         : g && g.far && P.mode !== 'jet' && P.mode !== 'drive' && P.mode !== 'walk' && P.pos.y < 12000 && !away ? (touchUI() ? ' · tap the stick and climb' : ' · hold Shift and climb')
         : g && g.id === 'home' && (P.mode === 'fly' || P.mode === 'jet') && qs.dist < 4000 ? (touchUI() ? ' · STOP close to the ground to land' : ' · Space close to the ground to land')
         : g && g.id === 'home' && P.size < 1.5 ? (touchUI() ? ' · as a giant: the size button' : ' · as a giant: key G')
         : g && g.id === 'home' && P.mode === 'walk' && qs.dist > 400 ? (touchUI() ? ' · tap the stick to run' : ' · hold Shift to run') : '';
-      const t = g ? `${g.hint}${tip} · <b>${qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000).toLocaleString('en-US') + ' km'}</b>` : gems.count() < gems.total ? leftLine() : P.size > 1.5 ? 'You found everything · <b>giant</b>' : 'You found everything · <b>tiny</b>';
+      const t = bey ? `Nothing out here · the nearest world, ${bey.name}, is behind you · <b>${kmTxt(bey.dist)}</b>` : g ? `${g.hint}${tip} · <b>${qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000).toLocaleString('en-US') + ' km'}</b>` : gems.count() < gems.total ? leftLine() : P.size > 1.5 ? 'You found everything · <b>giant</b>' : 'You found everything · <b>tiny</b>';
       if (t !== goalText) { goalText = t; goal.innerHTML = t; if (time - nestFit.t > 0.5 || time < nestFit.t || !nestFit.left) { nestFit.t = time; fitNest(); } }
       body.classList.toggle('scene', !!space.scene && !menu);
       // and the words held during it wait 5 s more, so that the gem's card comes alone (a trick met in the tunnel came out
@@ -1187,12 +1192,12 @@ async function boot() {
     }
     hu = min(1.6, max(1, innerHeight / 1080));
     if (qs.goal && !menu) {
-      let gp = qs.goal.pos;
-      if (qs.goal.beacon && qs.dist > 160 && !under) { topV.copy(gp); topV.y += 50 * qs.goal.group.scale.y; if (!aim(topV, topAim) && Math.abs(aimX) < 0.8 && Math.abs(aimY) < 0.72) gp = topV; }
+      const bey = DV.beyond, gd = bey ? bey.dist : qs.dist; let gp = bey ? bey.pos : qs.goal.pos;
+      if (!bey && qs.goal.beacon && qs.dist > 160 && !under) { topV.copy(gp); topV.y += 50 * qs.goal.group.scale.y; if (!aim(topV, topAim) && Math.abs(aimX) < 0.8 && Math.abs(aimY) < 0.72) gp = topV; }
       const behind = aim(gp, goalAim), nx = aimX, ny = aimY;
       const narrow = innerWidth < 760 || innerHeight <= 460, topN = narrow ? 0.5 : 0.8, play = goalAim.on ? 0.06 : -0.06;
       const on = !behind && Math.abs(nx) < 0.82 + play && ny < topN + play && ny > -0.8 - play; goalAim.on = on;
-      if (on && qs.dist < (under || P.mode === 'swim' || P.mode === 'climb' || (P.pos.y < 0 && !away) ? 14 : 140)) { arrow.style.opacity = 0; goalAim.has = false; }
+      if (on && gd < (under || P.mode === 'swim' || P.mode === 'climb' || (P.pos.y < 0 && !away) ? 14 : 140)) { arrow.style.opacity = 0; goalAim.has = false; }
       else {
         const m = max(Math.abs(nx) / 0.82, Math.abs(ny) / 0.76, 1e-3), ex = on ? nx : nx / m, ey = on ? ny : ny / m;
         const W = innerWidth, H = innerHeight; let tx = (ex * 0.5 + 0.5) * W, ty = (-ey * 0.5 + 0.5) * H;
@@ -1214,7 +1219,7 @@ async function boot() {
         arrow.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) rotate(${(on ? PI : atan2(nx, ny)).toFixed(3)}rad)`;
         // how far, beside the arrow (above it when it sits on the goal, else towards the middle of the screen)
         const cx = W / 2 - px, cy = H / 2 - py, cl = hypot(cx, cy) || 1, ox = on ? 0 : cx / cl * 34 * hu, oy = (on ? -36 : cy / cl * 30) * hu;
-        const dTxt = qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000).toLocaleString('en-US') + ' km';
+        const dTxt = kmTxt(gd);
         if (arrowD.textContent !== dTxt) arrowD.textContent = dTxt;
         const lx = px + ox, ly = py + oy, onToast = tb && lx + 30 * hu > tb[0] && lx - 30 * hu < tb[2] && ly + 6 * hu > tb[1] && ly - 6 * hu < tb[3];
         // (and while they would be written over the goal's line or a button: on a phone held sideways the beacon's "19 m"
