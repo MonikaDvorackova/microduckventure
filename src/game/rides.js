@@ -31,7 +31,7 @@ export function createRides(ctx) {
     noBoat() { toast('A comet\'s tail', 'With the boat you could surf it', 2600); },
     start() { const c = surf.comets[surf.st.which]; audio.boostKick(); audio.chirp(); buzz([15, 30, 15, 30]); flash.v = max(flash.v, 0.6); toast(c && c.name ? 'Comet to ' + c.name : 'Comet surfing!', 'Steer to carve and spin · ' + (touchUI() ? 'HOP' : 'Space') + ' jumps off', 2800); },
     // (after the game's own speed toasts: the throw crosses escape speed)
-    end(turns, km) { audio.trail(); buzz([10, 30, 10, 30, 40]); flash.v = max(flash.v, 0.7); setTimeout(() => toast('Comet surfed · ' + km.toLocaleString('en-US') + ' km', turns ? turns * 360 + '! · speed surge' : 'Speed surge', 2800), 1700); },
+    end(turns, km) { audio.trail(); buzz([10, 30, 10, 30, 40]); flash.v = max(flash.v, 0.7); setTimeout(() => { if (ctx.space.hole && ctx.space.hole.state !== 'far') return; toast('Comet surfed · ' + km.toLocaleString('en-US') + ' km', turns ? turns * 360 + '! · speed surge' : 'Speed surge', 2800); }, 1700); },   // (no score card at the black hole: the disc's own words come there)
   };
 
   // ---- sailing the black hole's disc of fire with the boat (behind the Lab switch space.labs.holeEnd)
