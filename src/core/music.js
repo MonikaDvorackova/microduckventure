@@ -164,7 +164,7 @@ export function createMusic(ac, { out, wet, noise }) {
   // the Earth (LEAVE), another breath once its echo is over, and only then the theme of space. Laid over the music,
   // the melody blurred into the tunes on either side of it; with silence around it, it is heard as the moment it marks.
   // Once a climb: not again for 90 s (skimming the edge of space does not sing it twice).
-  const LEAVE = 'f', BEFORE = 1.8, AFTER = 0.8, LET_GO = 0.6;
+  const LEAVE = 'k', BEFORE = 1.8, AFTER = 0.8, LET_GO = 0.6;
   let med = null, quietTill = 0, leftAt = -1e9;
   const leaving = (now) => {
     leftAt = now; if (cur) end(cur, now, LET_GO); cur = null; want = null; since = now;

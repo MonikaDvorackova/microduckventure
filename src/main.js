@@ -1168,7 +1168,10 @@ async function boot() {
         const dTxt = qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000).toLocaleString('en-US') + ' km';
         if (arrowD.textContent !== dTxt) arrowD.textContent = dTxt;
         const lx = px + ox, ly = py + oy, onToast = tb && lx + 30 * hu > tb[0] && lx - 30 * hu < tb[2] && ly + 6 * hu > tb[1] && ly - 6 * hu < tb[3];
-        arrowD.style.opacity = onToast ? 0 : dim; arrowD.style.transform = `translate(${(px + ox).toFixed(1)}px,${(py + oy).toFixed(1)}px)`;
+        // (and while they would be written over the goal's line or a button: on a phone held sideways the beacon's "19 m"
+        // sat on the end of "... sea floor · 20 m"; the goal's line already says how far)
+        const onHudD = !onToast && hudRects().some((b) => lx + 30 * hu > b[0] && lx - 30 * hu < b[2] && ly + 8 * hu > b[1] && ly - 8 * hu < b[3]);
+        arrowD.style.opacity = onToast || onHudD ? 0 : dim; arrowD.style.transform = `translate(${(px + ox).toFixed(1)}px,${(py + oy).toFixed(1)}px)`;
       }
       if (arrow.style.opacity === '0') arrowD.style.opacity = 0;
     } else { arrow.style.opacity = 0; arrowD.style.opacity = 0; goalAim.has = false; }
