@@ -1417,7 +1417,7 @@ async function boot() {
     save.test = 'lastgem'; save.seen = 1; save.small = 1; delete save.ride; save.sky = 0;
     save.got = {}; for (const p of PARTS) save.got[p.id] = 1;
     save.gems = {}; for (const d of GEMS) if (d.id !== 'mass') save.gems[d.id] = 1;
-    save.allGems = 0; store(save);
+    save.allGems = 0; delete save.wampo; store(save);
     applyParts(true); quest.load(save.got); gems.load(save.gems); gems.crown(false); gemPow(); showGems();
     setTimeout(() => { if (go('hole')) toast('Before the last gem', `${GEMS.length - 1} of ${GEMS.length} gems · the last one, Mass, is inside the black hole ahead`, 5200); }, 600);
   }
