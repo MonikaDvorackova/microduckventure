@@ -1,3 +1,4 @@
+import { startShelf } from './shelf.js';
 // The "Player versions" shelf, a prototype. A pill in the first screen's row (that screen is also the
 // pause menu) opens it. The shelf lives on its own Space (shelf.js, versions.json, media/); shelf.js is fetched on
 // the first tap only, and asks for versions.json when it opens. The card of the version being played (<html
@@ -10,12 +11,10 @@ export function createVersionsPill($) {
   b.id = 'versionsBtn'; b.type = 'button'; b.textContent = 'Player versions';
   row.insertBefore(b, $('optBtn') || null);
   let loading = null;
+  // (the shelf is part of the game, shelf.js: only its list, versions.json, comes from the versions Space)
   const load = () => loading || (loading = new Promise((ok, no) => {
-    const s = document.createElement('script');
-    s.src = SHELF + 'shelf.js'; s.dataset.list = SHELF + 'versions.json'; s.dataset.current = document.documentElement.dataset.version || 'main';
-    s.onload = () => (window.DVShelf ? ok(window.DVShelf) : no(new Error('no shelf')));
-    s.onerror = () => { loading = null; s.remove(); no(new Error('shelf.js')); };
-    document.head.appendChild(s);
+    try { startShelf({ list: SHELF + 'versions.json', current: document.documentElement.dataset.version || 'main' }); } catch (e) { loading = null; no(e); return; }
+    window.DVShelf ? ok(window.DVShelf) : (loading = null, no(new Error('no shelf')));
   }));
   const isOpen = () => { const r = document.getElementById('dvs'); return !!(r && r.classList.contains('on')); };
   // while the shelf is open, the game behind it hears no keys (N would open the duck's room, L the lab's panel...);

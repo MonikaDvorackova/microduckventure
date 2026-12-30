@@ -36,7 +36,10 @@ export function decodeRun(code) {
     let px = 0, py = 0, pz = 0;
     for (let i = 0; i < n; i++) { px += dv.getInt16(i * 9); py += dv.getInt16(i * 9 + 2); pz += dv.getInt16(i * 9 + 4); pts.push([px * Q, py * Q, pz * Q, un8(dv.getUint8(i * 9 + 6)), unp8(dv.getUint8(i * 9 + 7)), MODES[dv.getUint8(i * 9 + 8)] || 'swim']); }
     if (h.v !== 1 || !n) return null;
-    return { x: h.x, y: h.y, z: h.z, mode: h.m, ride: h.r, got: h.g || [], small: !!h.s, hue: h.c || 0.13, dur: h.d || n / HZ, pts };
+    // (a link with odd values is refused, not played: it broke the game on that link)
+    const num = (v) => typeof v === 'number' && Number.isFinite(v);
+    if (!num(h.x) || !num(h.y) || !num(h.z) || (h.d !== undefined && !(num(h.d) && h.d > 0 && h.d < 600)) || !MODES.includes(h.m) || (h.g !== undefined && !Array.isArray(h.g))) return null;
+    return { x: h.x, y: h.y, z: h.z, mode: h.m, ride: h.r, got: (h.g || []).filter((s) => typeof s === 'string'), small: !!h.s, hue: num(h.c) ? h.c : 0.13, dur: h.d || n / HZ, pts };
   } catch (e) { return null; }
 }
 

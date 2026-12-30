@@ -5,7 +5,9 @@ let ok = false, mem = {};
 try { localStorage.setItem('duckventure.t', '1'); localStorage.removeItem('duckventure.t'); ok = true; } catch {}
 {
   const m = ok && /(?:^#|&)carry=([\w-]+)/.exec(location.hash), ref = document.referrer || '';
-  const fromOld = /^https:\/\/remifabre-duckventure\.static\.hf\.space/.test(ref), fromLab = /^https:\/\/remifabre-microduckventure-lab\.static\.hf\.space/.test(ref);
+  // (the referrer's exact origin: a prefix test let a look-alike address carry keys in)
+  const ro = (() => { try { return new URL(ref).origin; } catch { return ''; } })();
+  const fromOld = ro === 'https://remifabre-duckventure.static.hf.space', fromLab = ro === 'https://remifabre-microduckventure-lab.static.hf.space';
   const test = location.protocol !== 'https:' && /[?&]carrytest\b/.test(location.search);
   if (m && (fromOld || fromLab || test)) {
     try {
