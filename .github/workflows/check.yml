@@ -44,8 +44,10 @@ jobs:
           ln -s "$PWD/node_modules" "$RUNNER_TEMP/main/node_modules"
           (cd "$RUNNER_TEMP/main" && mkdir -p out && node tools/build.mjs --room --out out/main.html)
           echo "REF=--ref $RUNNER_TEMP/main/out/main.html" >> "$GITHUB_ENV"
-      - run: npm run check -- --file page/index.html $REF --out check-out
+      # a player version may weigh up to 3 MB; the official game stays under 2 MB
+      - run: npm run check -- --file page/index.html $REF $MAXKB --out check-out
         env:
+          MAXKB: ${{ (startsWith(github.head_ref, 'version/') || startsWith(github.head_ref, 'v/issue-')) && '--max-kb 3000' || '' }}
           LIBGL_ALWAYS_SOFTWARE: '1'
       # on a failure, the check's folder (check.json and the pictures it took) can be downloaded from the run's page
       - if: failure()

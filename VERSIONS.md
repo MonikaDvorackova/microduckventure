@@ -21,7 +21,7 @@ changes players love most can be merged into it later.
 5. GitHub builds the pull request and runs the quick check (about 13 minutes; on a first contribution GitHub may
    wait for a maintainer to approve the run). Until it is on the shelf, the built page can be downloaded from that
    check's page (the `page` download, kept 14 days, needs a GitHub login).
-6. Our agents read the change: nothing sent anywhere, nothing harmful, the project's rules kept. Then they publish it
+6. Our agents read the change: no network of its own, nothing harmful, the project's rules kept. Then they publish it
    on the shelf and answer in the pull request with its link.
 7. To update your version, push more commits to the same pull request. The link stays the same.
 
@@ -35,12 +35,13 @@ version's pull request.
 
 ## Votes
 
-On a version's pull request, two separate reactions:
+Two separate buttons on each version's card on the shelf:
 
 - 👍 I like this version.
 - 🚀 I tested it, and it belongs in the official game.
 
-Anyone with a GitHub account can add them. The game itself sends nothing.
+They count on the game's anonymous collector (one vote per version and browser, no account, no identity; see
+[Privacy](README.md#privacy)). Reactions and comments on the version's pull request count too, informally.
 
 ## Into the official game
 
@@ -77,9 +78,10 @@ card's `base`. Both authors are credited.
 
 ## What a version keeps
 
-- **The project's rules** ([AGENTS.md](AGENTS.md)): nothing sent over the network, no ads, no tracking, no accounts;
-  one HTML file under 2 MB; calm, with no weapons and nothing hurt; no names, characters, melodies or art from existing
-  games. The duck's model stays as it is.
+- **The project's rules** ([AGENTS.md](AGENTS.md)): family friendly, with nothing harmful of any kind (fast and
+  intense versions are welcome); no network of its own, no external links, no ads, no accounts; one HTML file, up to
+  3 MB for a version; no names, characters, melodies or art from existing games; extra care against security holes.
+  New characters are welcome; the real robot is never drawn by an image generator.
 - **It shows its idea at once**: a bigger idea starts a new game at it and has Lab entries for its places
   (`src/lab/`); a small one (a colour, a setting) changes neither, and the card's `try` says in one sentence how to
   reach it.

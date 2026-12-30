@@ -175,7 +175,7 @@ jobs:
                Optional: up to 3 JPEG pictures of it in play in versions/<slug>/ (1.jpg, 2.jpg, 3.jpg; 1280x720, under
                150 KB each, without buttons on screen), taken from the built page with playwright, silent
                (tools/check/silent.mjs).
-            3. `npm run build`, then `npm run check -- --file dist/index.html`. Fix until nothing fails.
+            3. `npm run build`, then `npm run check -- --file dist/index.html --max-kb 3000`. Fix until nothing fails.
             4. Commit on this branch with short plain messages. You cannot push: the workflow checks your commits,
                pushes them, runs main's check on your build and publishes it.
             5. Write ${{ runner.temp }}/brief/summary.md: what you made, in plain words for a player (at most 120
@@ -275,7 +275,7 @@ jobs:
           name: version
           path: ${{ runner.temp }}/version
       - run: node tools/build.mjs --room --out "$RUNNER_TEMP/main.html"
-      - run: npm run check -- --file "$RUNNER_TEMP/version/index.html" --ref "$RUNNER_TEMP/main.html" --out check-out
+      - run: npm run check -- --file "$RUNNER_TEMP/version/index.html" --ref "$RUNNER_TEMP/main.html" --max-kb 3000 --out check-out
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
       - if: failure()
