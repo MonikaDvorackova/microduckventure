@@ -389,7 +389,7 @@ void main() {
               float fr = .2 + .8 * pow(sat(1. - dot(N, -rdu)), 3.);
               // what it mirrors: the Earth (straight down in the universe's axes, wide in this sky) or space
               em = SHINE * (.5 * uShineK * uShineK * fr * ss(.3, .55, -reflect(rdu, N).y)) + uAir.rgb * (.05 * fr);
-              gloss = uPondB.w > 0. ? .4 : 1.5;   // (Lake Wampo: a soft glint, not a white lake)
+              gloss = uPondB.w > 0. ? .12 : 1.5;   // (Lake Wampo: a soft glint, not a white lake)
               if (uSea.x > 0.) {
                 // deep water: what lies under it, seen through it (the game's sea optics, lakewater.js)
                 vec3 pf = oL + dL * tfl; float hpf = min(pf.y + dot(pf.xz, pf.xz) / (2. * uSea.z), 0.), dw = max(tfl - t, 0.);
@@ -402,6 +402,11 @@ void main() {
                 cw += vec3(.05, .40, .36) * (exp(hpf * .018) * (.5 + .5 * ss(300., 3500., uSea.w)));   // a lagoon: turquoise where the floor is near
                 cw = mix(cw, vec3(.16, .52, .50) * (lakeSun(pf.xz, -4., tfl) * .6 + .5), .75 * ss(-170., -5., sdP));   // by the ponds' shores, shallows
                 alb = vec3(0.); em += (cw * (1. - .6 * fr) + vec3(.40, .58, .95) * (.45 * fr)) * (.86 + .28 * w1);
+                if (uPondB.w > 0. && t < 900.) {
+                  // sparkles: points of sunlight that come and go on the ripples near the duck
+                  float sk = texture(uMap, p2 * (1. / 2.7) + vec2(uTime * .05, -uTime * .037)).r * texture(uMap, p2 * (1. / 4.1) - vec2(uTime * .031, uTime * .043)).g;
+                  em += vec3(1.7, 1.55, 1.15) * (ss(.55, .72, sk) * (1. - ss(250., 900., t)) * (.4 + .6 * max(dot(sunU, n), 0.)));
+                }
               }
               if (uIsle.x > 0.) {
                 // a bar of sand in its middle (Lake Wampo: the sleeper lies on it): pale shallows round it, then dry sand;

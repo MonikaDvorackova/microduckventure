@@ -96,8 +96,10 @@ async function boot() {
   const audio = createAudio(() => aState);
   let soundOn = true;
 
-  let sceneHold = false; // (through the black hole's scene and 5 s after its gem, words wait their turn: see 'scene' below)
+  let sceneHold = false;
+  let lakeQuiet = 0, lakeIn = false; const lakeWord = (t) => /lake|dog/i.test(t);
   const toast = (t, sub, ms = 3600) => {
+    if (performance.now() < lakeQuiet && !lakeWord(t)) { laterQ.push([t, sub, ms, null, performance.now() + 12000]); return; }
     if (sceneHold) { laterQ.push([t, sub, ms, null, performance.now() + 12000]); return; }
     // (toast.poke: the ducklings are counted on the next frame, so their line joins the words at once)
     const e = $('toast'); e.innerHTML = t + (sub ? `<small>${sub}</small>` : ''); e.dataset.low = ''; e.dataset.duck = ''; toast.poke = true; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => { e.classList.remove('on'); toast.box = null; }, ms);
@@ -111,7 +113,8 @@ async function boot() {
     const on = $('toast').classList.contains('on');
     if (laterNow && (!on || $('toast').dataset.low !== '1')) { if (on && performance.now() - laterNow.t < 1500) laterQ.unshift(laterNow.q); laterNow = null; }
     while (laterQ.length && laterQ[0][4] && performance.now() > laterQ[0][4]) laterQ.shift();   // (gone stale: see toast)
-    if (!on && laterQ.length && !menu && !holdWords()) { const q = laterQ.shift(); now(q[0], q[1], q[2]); $('toast').dataset.low = '1'; laterNow = { q: [q[0], q[1], q[2], null, q[4]], t: performance.now() }; if (q[3]) q[3](); }
+    const k = performance.now() < lakeQuiet ? laterQ.findIndex((q) => lakeWord(q[0])) : 0;
+    if (!on && laterQ.length && k >= 0 && !menu && !holdWords()) { const q = laterQ.splice(k, 1)[0]; now(q[0], q[1], q[2]); $('toast').dataset.low = '1'; laterNow = { q: [q[0], q[1], q[2], null, q[4]], t: performance.now() }; if (q[3]) q[3](); }
   }, 500); }
   const switched = saves.begin();
   const save = loadSave(); save.got ||= {};
@@ -1099,6 +1102,7 @@ async function boot() {
     lakeD = space.wampo.open ? P.pos.distanceTo(space.spots.wampoDog) : 1e12; lakeNear = lakeD < 300e3;
     if (space.wampo.open) {
       if (away && space.world.id === 'wampo' && !save.wampo && save.allGems) { save.wampo = 1; store(save); }
+      { const inW = away && space.world.id === 'wampo'; if (inW && !lakeIn && !save.dog) lakeQuiet = performance.now() + 40000; lakeIn = inW; if (save.dog || !inW) lakeQuiet = 0; }
       if (!save.lake && lakeD < 3100) { save.lake = 1; store(save); toastLater('The lake', 'A big dog sleeps in the middle', 5200); }
       // (on the dog's head the duck is about 1 km from its middle: that counts as having reached it)
       if (!save.dog && lakeD < 1500) { save.dog = 1; store(save); toastLater('The big dog', 'Fast asleep on a sandbank · you can walk on its back', 5200); }
