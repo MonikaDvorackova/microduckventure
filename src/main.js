@@ -1253,7 +1253,7 @@ async function boot() {
         // nor on the duck itself (in the middle of the screen, a bit low): only the guide's target may stand there
         // (a world flown straight at stands right there: its name goes just above the duck rather than out of sight, so
         // its distance stays while the duck heads for it; it vanished as long as the duck faced it)
-        if (on && p.id !== gid && Math.abs(px - innerWidth / 2) < 150 && py > innerHeight * 0.3 && py < innerHeight * 0.9) py = innerHeight * 0.3 - 6 * hu;
+        let lifted = false; if (on && p.id !== gid && Math.abs(px - innerWidth / 2) < 150 && py > innerHeight * 0.3 && py < innerHeight * 0.9) { py = innerHeight * 0.3 - 6 * hu; lifted = true; }
         let base = `${p.name} · ${round(d / 1000).toLocaleString('en-US')} km`; // (to the km, however far: by hundreds of km the count seemed to stand still)
         if (p === gemPl) { const gd = gemT.dist; base = `${p.name} · ${gemT.item.def.name} gem · ${gd < 1000 ? round(gd) + ' m' : gd < 99500 ? (gd / 1000).toFixed(1) + ' km' : round(gd / 1000).toLocaleString('en-US') + ' km'}`; } // (the gem's own distance, as its arrow says it)
         let txt = base + (nw && p.id === gid && p.hint && p !== gemPl ? ' · ' + p.hint : '');
@@ -1266,7 +1266,7 @@ async function boot() {
           const b = onHud(px, py, n, left);
           if (b) {
             const dir = py < innerHeight / 2 ? 1 : -1, y0 = dir > 0 ? b[3] + 12 * hu : b[1] - 12 * hu; let ok = false;
-            const most = (on ? 40 : 90) * hu;
+            const most = (lifted || p.id === faced ? 170 : on ? 40 : 90) * hu;
             for (let k = 0; k < 6; k++) { const y = y0 + dir * 26 * hu * k; if (Math.abs(y - py) > most) break; if (y > 10 && y < innerHeight - 10 && !onHud(px, y, n, left) && !hit(labelBox(px, y, n, left))) { py = y; ok = true; break; } }
             if (!ok) { hide(e); continue; } // (the star dust still shows the way)
           }
