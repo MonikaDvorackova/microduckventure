@@ -301,7 +301,7 @@ function buildGraph(ac, ambience) {
     },
     door(t) { for (const [i, f] of [440, 587.33].entries()) { const at = t + i * 0.17; tone(at, 'sine', f, f, 0.9, 0.2, 0.012, 0.7); tone(at, 'sine', f * 2.01, f * 2.01, 0.45, 0.05, 0.008, 0.4); } },
   };
-  return { out, master, update, shots, setBed: (on) => { bedK = on ? 1 : 0; }, theme: () => (mus ? mus.name : null), duck: (secs) => { if (mus) mus.duck(secs); }, full: () => voices > MAX_VOICES };
+  return { out, master, update, shots, setBed: (on) => { bedK = on ? 1 : 0; }, theme: () => (mus ? mus.name : null), jingling: () => !!(mus && mus.jingling), duck: (secs) => { if (mus) mus.duck(secs); }, full: () => voices > MAX_VOICES };
 }
 
 // createAudio(getState, { contextFactory, ambience })
@@ -348,6 +348,7 @@ export function createAudio(getState, { contextFactory, ambience = 1 } = {}) {
     setMusic(on) { music = !!on; },               // the themes of music.js; off = the ambience and the older soft tune
     get musicOn() { return music; },
     music: () => (g ? g.theme() : null),          // name of the theme playing, or null
+    jingling: () => (g ? g.jingling() : false),    // the jingle of leaving the Earth is singing
     tick,
   };
   // one-shots: silent before start(), on a hidden page, or when the browser keeps the context suspended
