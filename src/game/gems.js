@@ -9,7 +9,7 @@ export const GEMS = [
   { id: 'freedom', name: 'Freedom', unit: '', css: '#7fe8d8', color: [0.42, 0.95, 0.82], farCol: [0.05, 0.85, 0.62], where: 'High above a jump ramp, out at sea: take the boat', power: 'A third hop for the boat' },
   { id: 'current', name: 'Current', unit: 'ampere', css: '#ffe23a', color: [1.0, 0.86, 0.16], where: 'Inside a storm cloud', power: 'You catch rings from further away' },
   { id: 'temperature', name: 'Temperature', unit: 'kelvin', css: '#e9fbff', color: [0.8, 0.96, 1.0], farCol: [0.0, 0.5, 1.0], where: 'On the highest snowy summit', power: 'You run faster' },
-  { id: 'distance', name: 'Distance', unit: 'metre', css: '#2fc46b', color: [0.16, 0.9, 0.4], farCol: [0.015, 0.8, 0.09], where: 'On the far side of the Earth', power: 'A compass to the nearest gem' },
+  { id: 'distance', name: 'Distance', unit: 'metre', css: '#2fc46b', color: [0.16, 0.9, 0.4], farCol: [0.015, 0.8, 0.09], where: 'From space, look back at the Earth: a green beam far across the sea', power: 'A compass to the nearest gem' },
   { id: 'time', name: 'Time', unit: 'second', css: '#a45cf0', color: [0.62, 0.34, 1.0], where: 'One full lap on the Cheese Moon’s train', power: 'Your boost builds up twice as fast' },
   { id: 'energy', name: 'Energy', unit: 'joule', css: '#ff6a1f', color: [1.0, 0.4, 0.08], where: 'At the bottom of a volcano on Ember', power: 'Each boost starts with a burst' },
   { id: 'mass', name: 'Mass', unit: 'kilogram', css: '#8a5cff', color: [0.45, 0.28, 1.0], where: 'Inside the black hole', power: 'The giant’s landing shakes the ground' },
