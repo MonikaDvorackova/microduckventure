@@ -128,7 +128,8 @@ void main() {
     float t = (float(i) + j) * dt; vec3 p = uCam + rd * t;
     vec2 q = p.xz - uSun.xz * (p.y / uSun.y);
     float pat = ss(.85, 1.45, textureLod(uWaterTex, q / 27., 2.5).r) * ss(.72, 1.3, textureLod(uWaterTex, q.yx / 11. + .3, 2.).r); // wider shafts // sea pass
-    acc += exp(-SIG * t + KD * (p.y / uSun.y)) * (.02 + pat * 9.);
+    float mist = textureLod(uDetailTex, p.xz * .006 + p.y * .013, 3.).a; // sea pass: clouds of fine silt where the shafts show more, as Abyssal Garden's mist
+    acc += exp(-SIG * t + KD * (p.y / uSun.y)) * (.02 + pat * 9.) * (1. - .8 * kelpShade(p)) * (.55 + 1.5 * mist * mist); // sea pass: the kelp's shade
   }
   float mu = max(dot(rd, uSun), 0.); float ph = .2 + 2. * mu * mu * mu;
   fragColor = vec4(min(acc * dt * SIG * (WCOL + vec3(.04, .07, .05)) * SUNC * ph * uRays, vec3(20.)), zl);
@@ -349,7 +350,7 @@ export function createGL(canvas, Q) {
       gpuMs: tq.ext ? tq.ms : -1, clock: gov.clockTrusted, place: gov.key, moves: gov.moves, pinned: gov.pinned, cpuBound: gov.cpuBound, step: st.step, frames: (ms) => log.stats(playT, ms, st.step) };
   }
 
-  const fx = { veil: 0, water: true, exposure: 0.62, rays: 1, raysAmt: 0.7, /* sea pass: brighter shafts */ blur: 0, blurX: 0.5, blurY: 0.5, rush: 0, flash: 0, bloom: 1, vignette: 0.55, tint: mPost.uniforms.uTint.value, lift: mPost.uniforms.uLift, sat: mPost.uniforms.uSat };
+  const fx = { veil: 0, water: true, exposure: 0.62, rays: 1, raysAmt: 0.8, /* sea pass: brighter shafts */ blur: 0, blurX: 0.5, blurY: 0.5, rush: 0, flash: 0, bloom: 1, vignette: 0.55, tint: mPost.uniforms.uTint.value, lift: mPost.uniforms.uLift, sat: mPost.uniforms.uSat };
   const v3 = new THREE.Vector3();
 
   // one frame: water texture, the scene into the HDR target, then the post chain to the canvas

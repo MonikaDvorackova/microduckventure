@@ -88,14 +88,11 @@ export function createGlow(ctx, U, L) {
     // Two that lead somewhere, so that surfing a comet is also a way to travel (one goes towards the black hole,
     // one to the Snowball by the ringed giant): a long thin tail laid along the way, from near home to
     // the head. from, to: the tail's end and the head; v: the ride's top speed (m/s; the boat's third gear is 216 km/s);
-    // wide: the tail's half width at its end. The first starts 150 km beside the straight way to the hole, so that
-    // nobody is caught who only flies there, and ends 2 of the hole's radii before the near rim of its disc, heading
-    // for it: the ride throws the boat on, onto the disc.
+    // wide: the tail's half width at its end. The first passes 150 km beside the straight way to the hole, so that
+    // nobody is caught who only flies there, and ends 700 km before the hole's pull begins (hole.js: 9,000 km from it).
     ...(() => {
       const h = L.hole.c.clone().normalize(), e = new THREE.Vector3().crossVectors(h, new THREE.Vector3(0, 1, 0)).normalize();
-      const HO = L.hole, rim = HO.c.clone().addScaledVector(h.clone().multiplyScalar(-1).addScaledVector(HO.n, h.dot(HO.n)).normalize(), 4.2 * HO.rs);   // the disc's near side
-      const f0 = h.clone().multiplyScalar(420 * KM).addScaledVector(e, 150 * KM), way = rim.clone().sub(f0).normalize();
-      const hole = { from: f0, to: rim.clone().addScaledVector(way, -2 * HO.rs), v: 600 * KM, hw: 12 * KM, wide: 80 * KM, col: [0.85, 0.75, 1], name: 'the Black Hole' };
+      const hole = { from: h.clone().multiplyScalar(420 * KM).addScaledVector(e, 150 * KM), to: h.clone().multiplyScalar(5350 * KM).addScaledVector(e, 150 * KM), v: 360 * KM, hw: 12 * KM, wide: 80 * KM, col: [0.85, 0.75, 1], name: 'the Black Hole' };
       // from beside the Ring Moon to the Snowball, by the ringed giant: ends 250 km short of it
       const sn = L.worlds.find((w) => w.id === 'snow').c, m = L.moon.c, g = sn.clone().sub(m).normalize(), f = new THREE.Vector3().crossVectors(g, new THREE.Vector3(0, 1, 0)).normalize();
       const giant = { from: m.clone().addScaledVector(g, 130 * KM).addScaledVector(f, 40 * KM), to: sn.clone().addScaledVector(g, -250 * KM).addScaledVector(f, 60 * KM), v: 270 * KM, hw: 5 * KM, wide: 50 * KM, col: [1, 0.85, 0.65], name: 'the Snowball' };

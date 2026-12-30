@@ -113,7 +113,7 @@ const V_FISH = /* glsl */`
 ${GLSL_COMMON}
 in float aux; in vec4 iB; in float iSlot;
 uniform sampler2D uSlots;
-out vec3 vWp; out vec3 vN; out vec3 vOp; flat out float vSd;
+out vec3 vWp; out vec3 vN; out vec3 vOp; flat out float vSd; flat out float vSc; // sea pass
 void main() {
   vec4 a = texelFetch(uSlots, ivec2(int(iSlot + .5), 0), 0); // school: centre + radius (0 = none)
   if (a.w <= 0.) { gl_Position = vec4(2., 2., 2., 1.); return; }
@@ -129,19 +129,22 @@ void main() {
   vec3 c0 = P + off; vec3 dv = c0 - uDuck.xyz; float dq = length(dv);
   off += (dv / max(dq, .1)) * ss(7., 1., dq) * 3.5;
   vec3 l = position * iB.z * (.75 + .5 * h.z);
+  if (iB.z < .36) l *= ss(60., 44., distance(a.xyz, uCam)); // sea pass: the small schools near the swimmer fade in from afar
   l.z += sin(t * 9. + s * 50. + l.x * 5.) * .22 * (.25 * iB.z - l.x);
   vec3 w = P + off + T * l.x + Up * l.y + S * l.z;
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); vWp = w; vN = T * normal.x + Up * normal.y + S * normal.z; vOp = position; vSd = s;
+  vSc = iB.z < .36 ? iB.w : -1.; // sea pass
 }`;
 const F_FISH = /* glsl */`
 ${GLSL_COMMON}${OUT}
-in vec3 vWp; in vec3 vN; in vec3 vOp; flat in float vSd;
+in vec3 vWp; in vec3 vN; in vec3 vOp; flat in float vSd; flat in float vSc; // sea pass
 void main() {
   vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n;
   vec3 L = uSun, V = normalize(uCam - vWp);
   vec3 alb = mix(vec3(.50, .68, .80), vec3(.10, .22, .40), ss(-.05, .2, vOp.y));
   alb = mix(alb, vec3(.95, .8, .3), step(.86, fract(vSd * 7.7)) * .6);
   alb = mix(alb, vec3(1., .45, .2), step(.93, fract(vSd * 3.3)) * .7);
+  if (vSc >= 0.) alb = mix(vec3(.9, .92, .85), vSc < .3 ? vec3(1., .78, .12) : vSc < .55 ? vec3(.15, .5, 1.) : vSc < .8 ? vec3(1., .42, .12) : vec3(.2, .95, .7), ss(-.25, .15, vOp.y) * .8 + .2) * 1.35; // sea pass: bright reef colours
   vec3 E = sunE(vWp.y);
   vec3 c = alb * (E * (.25 + .75 * sat(dot(n, L))) + amb(vWp, n, 1.) * 1.3);
   c += E * pow(sat(dot(n, normalize(V + L))), 24.) * 1.6 + vec3(.3, .6, .7) * pow(1. - sat(dot(n, V)), 3.) * .25;
@@ -313,7 +316,7 @@ export function createSeaLife({ Q, scene, camU }) {
     const u = ihash(kx * 13 + i, kz * 7 + i * 3, 4), near0 = hypot(x0, z0) < 14;
     // gardens like rock (mesa tops and flanks) and open sand; floating boulders hang over deep sand
     let on = land < 0.02 && y0 < -6 && !near0 && pitDist(x0, z0) > PIT.r2 + 10; // (a cluster is up to 8 m wide: none in the pit)
-    if (kd === 1) on = on && (mesa > 0.5 ? u < 0.9 : u < 0.45) && kelpDensity(x0, z0) < 0.5;
+    if (kd === 1) on = on && (mesa > 0.5 || hypot(x0, z0) < 80 ? u < 0.9 : u < 0.45) && kelpDensity(x0, z0) < 0.6; // sea pass: twice the coral and sponge gardens round the start
     if (kd === 2) on = on && mesa < 0.1 && y0 < -30 && u < 0.55;
     if (kd === 0) on = on && u < 0.75;
     slotOn[i] = on ? 1 : 0;
@@ -411,14 +414,16 @@ export function createSeaLife({ Q, scene, camU }) {
     ig.instanceCount = n; ig.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9); return ig;
   };
   // fish: schools of 40-90 circling a point, a few metres over the ground or high in the water
-  const NSCH = tier > 1 ? 10 : tier ? 16 : 22, PERSCH = tier > 1 ? 45 : tier ? 70 : 90;
+  const NS0 = tier > 1 ? 10 : tier ? 16 : 22, NSN = tier > 1 ? 2 : tier ? 3 : 4, NSCH = NS0 + NSN, PERSCH = tier > 1 ? 45 : tier ? 70 : 90; // sea pass (NSN small schools kept near the swimmer)
   const schools = pointSlots(NSCH, 300, 31, (i, x, z, d, o, u) => {
+    if (i >= NS0) return; // sea pass (placed by nearSchools)
     const y = terrain(x, z) + pitDrop(x, z), ok = TO[4] < 0.02 && y < -14; // over the pit, not down in it
     d[o] = x; d[o + 1] = ok ? min(y + 4 + (i % 3) * 7 + 6 * u, -5) : 0; d[o + 2] = z; d[o + 3] = ok ? 9 + 16 * fract(u * 7.1) : 0;
   });
   {
     const n = NSCH * PERSCH, b = new Float32Array(n * 4), s = new Float32Array(n); rseed(32); schools.b = b; schools.per = PERSCH;
     for (let i = 0; i < NSCH; i++) { const dir = rnd() < 0.5 ? 1 : -1, sz = rr(0.4, 0.62), ss = rnd(), sp = rr(1.4, 2.3); for (let k = 0; k < PERSCH; k++) { const j = i * PERSCH + k; b[j * 4] = rnd(); b[j * 4 + 1] = dir * sp / 16; b[j * 4 + 2] = sz; b[j * 4 + 3] = ss; s[j] = i; } }
+    for (let j = NS0 * PERSCH; j < n; j++) { const i = s[j] - NS0; b[j * 4 + 1] *= 1.4; b[j * 4 + 2] = 0.3 + 0.015 * i; b[j * 4 + 3] = (i + 0.5) / NSN; } // sea pass: small, quick, bright
     const m = new THREE.Mesh(instGeo(MS.toGeometry(MS.fish()), { iB: { a: b, n: 4 }, iSlot: { a: s, n: 1 } }, n), worldMaterial({ vert: V_FISH, frag: F_FISH, uniforms: { uSlots: { value: schools.tex } }, side: THREE.DoubleSide }));
     m.frustumCulled = false; group.add(m);
   }
@@ -480,12 +485,33 @@ export function createSeaLife({ Q, scene, camU }) {
     return setPieces[setPieces.length - 1];
   }
 
+  // sea pass: the small schools stay near the swimmer, at its depth: when one is left far behind (or far above or below)
+  // it moves ahead of the camera, beyond 60 m, and fades in as the duck comes (at the start: round the duck, close)
+  const nearCam = [0, 1e9, 0]; let settle = 0;
+  function nearSchools(cp, me, dt) {
+    const d = schools.data; let ch = false;
+    if (Math.abs(cp.x - nearCam[0]) + Math.abs(cp.y - nearCam[1]) + Math.abs(cp.z - nearCam[2]) > 40) settle = 2; // (a jump: a new start, a warp: for 2 s they may appear right there)
+    nearCam[0] = cp.x; nearCam[1] = cp.y; nearCam[2] = cp.z; settle -= dt;
+    for (let k = 0; k < NSN; k++) {
+      const o = (NS0 + k) * 4, dx = d[o] - cp.x, dz = d[o + 2] - cp.z;
+      if (cp.y > -3) { if (d[o + 3] > 0) { d[o + 3] = 0; ch = true; } continue; }
+      const dd = dx * dx + dz * dz, first = settle > 0;
+      if (d[o + 3] > 0 && dd < (first ? 32 * 32 : 72 * 72) && Math.abs(d[o + 1] - cp.y) < (first ? 10 : 28)) continue;
+      const a = first ? Math.random() * TAU : Math.atan2(-me[10], -me[8]) + (Math.random() - 0.5) * 1.3, r = first ? 8 + 10 * Math.random() : 62 + 8 * Math.random();
+      const x = cp.x + cos(a) * r, z = cp.z + sin(a) * r, fl = terrain(x, z) + pitDrop(x, z);
+      if (TO[4] > 0.02 || fl > -10) continue;
+      d[o] = x; d[o + 1] = min(max(cp.y + (Math.random() - 0.5) * 6, fl + 5), -4); d[o + 2] = z; d[o + 3] = 4.5 + 3.5 * Math.random(); ch = true;
+    }
+    if (ch) schools.tex.needsUpdate = true;
+  }
+
   function update(dt, camera, P) {
     const cp = camera.position, under = cp.y < 0;
     group.visible = cp.y < 40;
     if (!group.visible) return;
     uRockFar.value = 150 * G.uDet.value; uGardenFar.value = (tier > 1 ? 60 : 85) * G.uDet.value;
     updateProps(camera); schools.update(cp.x, cp.z); mantas.update(cp.x, cp.z); vents.update(cp.x, cp.z);
+    nearSchools(cp, camera.matrixWorld.elements, dt); // sea pass
     // the trail: more bubbles the faster the duck goes
     if (P && P.pos.y < -0.3 && P.mode !== 'walk') {
       trAcc += dt * (P.speed * 1.6 + 60 * P.boost);

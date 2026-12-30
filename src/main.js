@@ -548,17 +548,16 @@ async function boot() {
     if (light.ok) tb('tSpace', 'The deep hole · Light gem', () => go('light'));
     $('testBtn').onclick = () => { panel('opts', false); panel('tests', true); }; $('testClose').onclick = () => panel('tests', false);
   }
-  const MILES = [{ v: 343, name: 'Mach 1', sub: 'The speed of sound · 343 m/s', air: true }, { v: 7900, name: 'Orbital speed', sub: '7.9 km/s · fast enough to circle the Earth', home: true },
-    { v: 11200, name: 'Escape speed', sub: '11.2 km/s · fast enough to leave the Earth', home: true }, { v: 2997925, name: '1 % of light speed', sub: '2,998 km/s' }];
+  const MILES = [{ v: 343, name: 'Mach 1', sub: 'The speed of sound · 343 m/s', air: true }, { v: 7900, name: 'Orbital speed', sub: '7.9 km/s · fast enough to circle the Earth' },
+    { v: 11200, name: 'Escape speed', sub: '11.2 km/s · fast enough to leave the Earth' }, { v: 2997925, name: '1 % of light speed', sub: '2,998 km/s' }];
   const boom = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 56), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 3.2, 3.4), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false }));
   boom.frustumCulled = false; boom.visible = false; boom.renderOrder = 33; scene.add(boom);
-  const mile = { i: 0, t: 9, said: {}, dir: new THREE.Vector3(), p: new THREE.Vector3() };
+  const mile = { i: 0, t: 9, said: {}, dir: new THREE.Vector3() };
   function miles(dt) {
     const v = P.speed, flying = P.mode === 'fly' || P.mode === 'jet';
     while (mile.i > 0 && v < MILES[mile.i - 1].v * 0.6) mile.i--;
     while (flying && mile.i < MILES.length && v >= MILES[mile.i].v) {
       const m = MILES[mile.i++]; if (m.air && (P.dry || P.pos.y > 30000)) continue; // no sound barrier where there is no air
-      if (m.home && space.toUniverse(mile.p.copy(P.pos)).length() > 3e6) continue; // the Earth's two speeds are told within 3,000 km of it, not far out in space
       const n = mile.said[m.name] = (mile.said[m.name] || 0) + 1;
       if (m.air) { // the ring, every time; the words, the first two times
         mile.t = 0; mile.dir.copy(P.vel).normalize(); boom.position.copy(P.pos); boom.quaternion.setFromUnitVectors(Z1, mile.dir); boom.visible = true;

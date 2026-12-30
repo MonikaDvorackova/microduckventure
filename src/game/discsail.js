@@ -3,7 +3,7 @@ import { max, min, clamp, damp, sin, cos, atan2 } from '../core/math.js';
 
 export function createDiscSail({ P, player, space, boat, duck, camera, can, hasBoat }) {
   const H = space.layout && space.layout.hole, F = space.frame;
-  const st = { mode: 'free', rho: 0, th: 0, head: 0, v: 0, side: 1, h0: 0, land: 1, landT: 1, roll: 0, cool: 0, away: false, out: 0, told: false, rides: 0, camK: 0, rho0: 0, rhoT: 0 };
+  const st = { mode: 'free', rho: 0, th: 0, head: 0, v: 0, side: 1, h0: 0, land: 1, landT: 1, roll: 0, cool: 0, away: false, out: 0, told: false, rides: 0, camK: 0 };
   const api = { st, on: {} };
   if (!H || !F) { Object.assign(api, { frame() {}, update() {}, wrapRide: (n) => n }); return api; }
   const V3 = THREE.Vector3, RS = H.rs, KM = 1000, ax = new V3(), az = new V3(), Z = new V3(0, 0, 1);
@@ -32,14 +32,11 @@ export function createDiscSail({ P, player, space, boat, duck, camera, can, hasB
     P.yaw = atan2(hG.x, -hG.z); P.pitch = 0;
     P.vel.copy(tG).multiplyScalar(vt).addScaledVector(inG, vi);
   }
-  function start(w, held) {
+  function start(w) {
     // it keeps the way it came, as seen on the disc, and comes down onto the disc from where it is
     v.copy(P.vel); F.dirToUniverse(v); const c = cos(w.th), s = sin(w.th), vt = v.dot(az) * c - v.dot(ax) * s, vi = -v.dot(ax) * c - v.dot(az) * s, sp = Math.hypot(vt, vi);
     can(true); player.setMode('boat'); P.spin = 0; P.spinRate = 0; P.hops = 9;
     st.mode = 'sail'; st.rho = w.rho; st.th = w.th; st.side = w.h < 0 ? -1 : 1; st.h0 = w.h; st.land = 0; st.landT = clamp(Math.abs(w.h) * RS / (400 * KM), 0.4, 3);
-    // (held by the hole: it comes down onto the rim just inside the hold, as far out as it is from the heart)
-    st.rho0 = w.rho; st.rhoT = held ? clamp(Math.hypot(w.rho, w.h), H.r0 * 1.2, 2.9) : w.rho;
-    if (held) st.landT = clamp(Math.hypot(st.rhoT - w.rho, w.h) * RS / (450 * KM), 0.8, 2.2);
     st.head = sp > 100 ? atan2(vi, vt) : 0.6; st.v = min(sp, 190 * KM); st.roll = 0; st.rides++;
     put(0, 0); api.on.start?.();
   }
@@ -64,7 +61,6 @@ export function createDiscSail({ P, player, space, boat, duck, camera, can, hasB
     if (d > 12) st.told = false;
     if (!live() || st.cool > 0 || !hasBoat() || (hs !== 'far' && hs !== 'pull') || !(P.mode === 'jet' || P.mode === 'fly' || P.mode === 'boat' || P.sky)) return;
     if (!st.told && st.rides < 2 && coming && d < 9 && d > 3.2) { st.told = true; api.on.offer?.(); }
-    if (space.hole && space.hole.hold >= 0.999 && d > H.r0 * 1.2 && !st.away) { start(w, true); return; }   // held: onto the rim
     if (on && (ah < 0.08 || crossed || (near && down && !st.away))) start(w);
   };
   function ride(dt) {
@@ -77,11 +73,9 @@ export function createDiscSail({ P, player, space, boat, duck, camera, can, hasB
     const d = st.rho * RS, own = st.v * sin(st.head), hr = hold(), q = H.r1 / st.rho;   // own: its sailing towards the hole, m/s
     let vi;
     if (hr && st.rho < hr && space.hole.sink) vi = space.hole.sink(d, clamp(-own / (150 * KM), -1, 1));   // held: the hole's law
-    else vi = own + 30 * KM * q * q;                                                                    // free: its sailing, and a drift inwards
+    else vi = own + 20 * KM * q * q;                                                                    // free: its sailing, and a drift inwards
     const vt = st.v * cos(st.head) + 0.09 * Math.pow(q, 1.5) * d;                                         // its sailing, and the disc's turn
-    if (st.land < 1 && st.rhoT !== st.rho0) { const k = st.land * st.land * (3 - 2 * st.land); st.rho = st.rho0 + (st.rhoT - st.rho0) * k; vi = 0; }   // coming down onto the rim
-    else st.rho -= vi * dt / RS;
-    st.th += vt * dt / d;
+    st.rho -= vi * dt / RS; st.th += vt * dt / d;
     P.hops = 9; P.water = P.swell = P.pop = 0; P.spin = 0; P.restT = -10;
     put(st.v * cos(st.head), vi);   // (the speed shown, and the star streaks: its own way over the disc, without the disc's turn)
     if (st.rho <= H.r0 * 1.02) { end('slip'); return false; }
