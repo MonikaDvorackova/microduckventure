@@ -72,65 +72,6 @@ const HQ = [0, 0, 0];
 // a closed eye: a smooth hanging arc from (x0, y0) to (x1, y1), `sag` deep
 const lid = (x0, y0, x1, y1, sag, n = 7) => Array.from({ length: n }, (_, i) => { const t = i / (n - 1); return [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t - sag * 4 * t * (1 - t)]; });
 
-// ---- the cat, curled up asleep: its back goes round behind, its tail comes round in front, its chin rests on it
-function cat() {
-  const b = sculpt(), ring = (a, r = 0.70, y = 0.42) => [r * sin(a), y, -0.12 + 0.9 * r * cos(a)];
-  const deg = PI / 180;
-  // the back, from the shoulders (its right) round behind to the hips (its left)
-  for (const [a, r, y] of [[78, 0.45, 0.44], [112, 0.49, 0.47], [148, 0.52, 0.50], [184, 0.54, 0.52], [220, 0.56, 0.53], [254, 0.57, 0.51]]) b.ball(ring(a * deg, 0.70, y), [r, r * 1.02, r], 0.2);
-  b.ball([0, 0.25, 0.1], [0.75, 0.42, 0.6], 0.15);
-  b.ball([0, 0.16, -0.30], [1.13, 0.42, 0.84], 0.15);                               // its weight, settled on the grass
-  b.ball([-0.66, 0.40, 0.30], [0.46, 0.47, 0.52], 0.07, frame([0, 0, 0], 0.35));    // the thigh
-  b.limb([-0.62, 0.13, 0.74], [-0.02, 0.11, 0.92], 0.15, 0.12, 0.06); b.ball([0.08, 0.10, 0.94], [0.18, 0.11, 0.13], 0.05);
-  b.limb([1.02, 0.30, 0.35], [0.98, 0.14, 0.98], 0.23, 0.14, 0.08);                 // the forepaw, tucked under the chin
-  b.ball([0.93, 0.12, 1.10], [0.17, 0.12, 0.20], 0.05);
-  const tail = [[-0.98, 0.26, -0.10], [-1.18, 0.18, 0.40], [-1.02, 0.16, 0.88], [-0.62, 0.15, 1.17], [-0.12, 0.15, 1.31], [0.36, 0.16, 1.36], [0.72, 0.20, 1.40]];
-  b.path(tail, [0.20, 0.165, 0.16, 0.16, 0.16, 0.155, 0.11], 0.04);
-  b.ball([0.58, 0.06, 0.62], [0.42, 0.40, 0.36], 0.1);                               // the chest, behind the chin
-  const H = frame([0.55, 0.565, 0.80], -0.22, -0.16, 0.13); b.at(H);
-  b.ball([0, 0.02, 0], [0.47, 0.40, 0.40], 0.05);                                     // skull
-  for (const s of [-1, 1]) {
-    b.ball([s * 0.23, -0.12, 0.14], [0.22, 0.19, 0.22], 0.08);                       // cheeks
-    b.limb([s * 0.27, 0.25, -0.03], [s * 0.375, 0.60, -0.06], 0.175, 0.03, 0.05);     // ears
-  }
-  b.ball([0, -0.03, 0.33], [0.12, 0.13, 0.12], 0.08);                                // the bridge
-  for (const s of [-1, 1]) b.ball([s * 0.08, -0.13, 0.37], [0.115, 0.09, 0.10], 0.03);  // the pads of the muzzle
-  b.ball([0, -0.22, 0.32], [0.10, 0.07, 0.09], 0.03);
-  b.ball([0, -0.045, 0.455], [0.052, 0.034, 0.032], 0.015);                             // nose
-  for (const s of [-1, 1]) b.ball([s * 0.335, 0.42, 0.115], [0.085, 0.17, 0.115], 0.04, frame([0, 0, 0], s * 0.15, 0, -s * 0.28), true);
-  b.at();
-  const eye = lid(0.105, 0.040, 0.265, 0.045, 0.05);
-  return {
-    name: 'cat', size: 430, D: b.D, H, box: { lo: [-1.40, -0.10, -1.38], hi: [1.42, 1.34, 1.66] }, cell: 0.042,
-    curl: [0, -0.12, 0.62], breathAt: [0, 0.6, -0.45, 1.0, 0.8, 0.8], fur: 1,
-    lines: [[eye, 0.0125], [[[0, -0.075], [0, -0.115], [0.035, -0.155], [0.085, -0.165], [0.125, -0.145]], 0.008]],
-    spots: [[0, -0.045, 0.475, 0.056]], spotC: [0.95, 0.46, 0.42], dark: [0.10, 0.04, 0.02],
-    // ginger, striped; white on the muzzle, the paws and the tip of the tail
-    colour(x, y, z, c) {
-      c[0] = 0.86; c[1] = 0.43; c[2] = 0.14;
-      const h = into(H, x, y, z, HQ), hd = hypot(h[0] / 0.56, (h[1] - 0.08) / 0.60, h[2] / 0.52), T = along(tail, x, y, z), white = [0.96, 0.90, 0.82];
-      if (hd < 1 && h[2] > -0.2) {
-        const X = abs(h[0]), Y = h[1];
-        let s = sst(0.12, 0.17, Y) * sst(0.40, 0.33, Y) * (sst(0.040, 0.018, X) + sst(0.035, 0.015, abs(X - 0.115 - 0.12 * (Y - 0.15))));   // the forehead's marks
-        s += sst(0.24, 0.30, X) * sst(0.024, 0.008, abs(((Y + 0.55 * (X - 0.3) + 0.2) % 0.105) - 0.05)) * sst(0.06, 0.0, Y);   // the cheeks'
-        mix3(c, [0.55, 0.20, 0.05], min(s, 1) * 0.75);
-        mix3(c, white, sst(0.05, -0.05, Y + 1.0 * max(X - 0.10, 0)) * sst(0.12, 0.25, h[2]));      // muzzle and chin
-        mix3(c, white, sst(0.05, 0.02, X - 0.05 + 0.25 * Y) * sst(0.18, 0.05, Y) * sst(0.2, 0.3, h[2]));  // a blaze between the eyes
-        const e = hypot((X - 0.335 + 0.0) / 0.10, (Y - 0.40) / 0.19); mix3(c, [0.95, 0.58, 0.50], sst(1.05, 0.75, e) * sst(-0.06, 0.02, h[2]));   // inside the ears
-      } else if (T[0] < 0.235 && z > -0.1 && y < 0.36) {
-        const t = T[1] * 9; mix3(c, [0.55, 0.20, 0.05], sst(0.30, 0.42, abs((t % 1) - 0.5)) * 0.75);
-        mix3(c, white, sst(0.84, 0.88, T[1]));
-      } else {
-        const a = atan2(x, z + 0.12), r = hypot(x, (z + 0.12) / 0.9), w = a * 2.55 + 0.22 * sin(r * 7 + a * 2);
-        const s = sst(0.27, 0.40, abs((((w % 1) + 1) % 1) - 0.5)) * sst(0.18, 0.36, r) * sst(0.12, 0.34, y);
-        mix3(c, [0.55, 0.20, 0.05], s * 0.72);
-        mix3(c, white, sst(0.24, 0.12, y) * sst(0.62, 0.78, z) * (x > -0.25 ? 1 : 0.0));     // paws
-        mix3(c, [0.95, 0.70, 0.42], sst(0.30, 0.05, y) * 0.5);
-      }
-    },
-  };
-}
-
 // ---- the rabbit: a round loaf, its ears laid back over its shoulders
 function rabbit() {
   const b = sculpt();
@@ -233,7 +174,7 @@ function tortoise() {
   };
 }
 // (named here, not by make.name: the release build renames functions, and PLACES[make.name] was undefined there)
-export const MAKERS = [['cat', cat], ['rabbit', rabbit], ['tortoise', tortoise]];
+export const MAKERS = [['rabbit', rabbit], ['tortoise', tortoise]];
 
 // ---------------------------------------------------------------- working one out, a little at a time
 // The marks of a face, laid on the skin: each point is carried along `dir` of the head's frame until it meets the skin
@@ -424,7 +365,7 @@ void main() { if (vD < .01) discard; fragColor = vec4(vec3(.035, .075, .10), .80
 // where each lies: how far from the lake over the ground (m), which way from it (0: f0, towards its right as seen from above),
 // and which way its nose points (0: back to the lake). The sun stands
 // 45 to 60 degrees high there, and a little to one side of each face
-const PLACES = { cat: [8000, 2.6, 0], rabbit: [20000, -1.7, -0.4], tortoise: [35000, 1.3, 0.45] };
+const PLACES = { rabbit: [20000, -1.7, -0.4], tortoise: [35000, 1.3, 0.45] };
 const BUILD = 80e3, SHOW = 150e3, V3 = THREE.Vector3;
 
 // U: the space uniforms, F: the frame, wd: the lake's world, m: the unit direction of the lake from its centre, f0: a unit
