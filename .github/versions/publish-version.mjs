@@ -1,7 +1,7 @@
 // Publishes one player version on the versions site. Runs in the builder's publish job, from main's copy of this file,
 // on a page that main's own check has already passed. It never runs the version's code.
 //   node .github/versions/publish-version.mjs --in <folder> --out <site folder> --author <login> --issue <url>
-//        --branch <name> --commit <sha> [--pr <url>] [--site <versions site url>]
+//        --branch <name> --commit <sha> [--pr <url>] [--base-commit <sha> --base-date <iso>] [--site <versions site url>]
 // <folder> holds index.html (the built page), card.json (versions/<slug>.json from the branch) and up to 3 pictures
 // (1.jpg, 2.jpg, 3.jpg). It writes <site folder>/v/<slug>/{index.html,version.txt}, media/<slug>/<n>.jpg and
 // versions.json (the live list with this version's card added or updated), ready for `hf upload`.
@@ -84,7 +84,10 @@ for (const n of [1, 2, 3]) {
 }
 
 // ---- built on: main, or another version that came from GitHub
-let base = { slug: 'main', name: 'MicroDuckventure', build: new Date().toISOString().slice(0, 16) + 'Z' };
+const BASE_COMMIT = arg('base-commit', ''), BASE_DATE = arg('base-date', '');   // main's commit the version started from
+if (BASE_COMMIT && !/^[0-9a-f]{7,40}$/.test(BASE_COMMIT)) die('bad base commit');
+if (BASE_DATE && isNaN(Date.parse(BASE_DATE))) die('bad base date');
+let base = { slug: 'main', name: 'MicroDuckventure', build: new Date(BASE_DATE || Date.now()).toISOString().slice(0, 16) + 'Z', ...(BASE_COMMIT ? { commit: BASE_COMMIT.slice(0, 7) } : {}) };
 if (card.base && card.base !== 'main') {
   const b = list.versions.find((v) => v.slug === String(card.base));
   if (!b) die(`"base" names a version that is not on the shelf: ${String(card.base).slice(0, 40)}`);

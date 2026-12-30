@@ -10,13 +10,20 @@ changes players love most can be merged into it later.
 
 1. Give your agent the link to this repository and your idea. For example: *"Make a version of MicroDuckventure
    with a prehistoric world: new creatures and one animal you can ride. Follow VERSIONS.md."*
-2. Your agent forks the repository, makes the change on a branch and builds it (`npm install`, then
+2. Your agent forks the repository, makes the change on a branch `version/<slug>` and builds it (`npm ci`, then
    `npm run build`, then open `dist/index.html`). Play it, ask for changes, play again.
-3. When you like it, your agent opens a pull request titled **Version: your version's name**, with a card (below).
-4. GitHub builds the pull request and runs the quick check. Our agents read the change: nothing sent anywhere,
-   nothing harmful, the project's rules kept. Then they publish it on the shelf and answer in the pull request with
-   its link.
-5. To update your version, push more commits to the same pull request. The link stays the same.
+3. It runs the quick check against main's page (AGENTS.md, section 6): `npm run check -- --file dist/index.html
+   --ref dist/main.html --out check-out`. The 1.8 MB size warning is expected today; what counts is the bytes your
+   change adds.
+4. When you like it, your agent opens a pull request titled **Version: your version's name**, with the card (below)
+   and a description: what changes for a player, how to try it, a picture, the size before and after, and the
+   check's result. Leave `package-lock.json` out unless your change needs a new package (it should not).
+5. GitHub builds the pull request and runs the quick check (about 13 minutes; on a first contribution GitHub may
+   wait for a maintainer to approve the run). Until it is on the shelf, the built page can be downloaded from that
+   check's page (the `page` download, kept 14 days, needs a GitHub login).
+6. Our agents read the change: nothing sent anywhere, nothing harmful, the project's rules kept. Then they publish it
+   on the shelf and answer in the pull request with its link.
+7. To update your version, push more commits to the same pull request. The link stays the same.
 
 ## No tokens to spare? Write an issue
 
@@ -62,17 +69,20 @@ card's `base`. Both authors are credited.
 }
 ```
 
-- `line`: at most 90 characters.
-- Pictures, optional: up to 3 JPEG pictures in `versions/<slug>/`, 1280x720, at most 150 KB each, without the
-  buttons on screen. If there are none, we take them.
+- `name`: at most 60 characters. `line`: at most 90 (120 is the hard limit). `text`: at most 600. `try`: at most 300.
+  `changes`: at most 8 lines.
+- Pictures, optional: `versions/<slug>/1.jpg`, `2.jpg`, `3.jpg`, JPEG, 1280x720, at most 150 KB each, without the
+  game's buttons on screen (if your change is a button, show it in use). If there are none, we take them.
+- `base`: `main`, or the slug of another version you built on.
 
 ## What a version keeps
 
 - **The project's rules** ([AGENTS.md](AGENTS.md)): nothing sent over the network, no ads, no tracking, no accounts;
   one HTML file under 2 MB; calm, with no weapons and nothing hurt; no names, characters, melodies or art from existing
   games. The duck's model stays as it is.
-- **A new game starts at the version's idea**: players open a version to see it.
-- **Its own Lab entries**: shortcuts to the version's places, in `src/lab/`.
+- **It shows its idea at once**: a bigger idea starts a new game at it and has Lab entries for its places
+  (`src/lab/`); a small one (a colour, a setting) changes neither, and the card's `try` says in one sentence how to
+  reach it.
 - **Changes in their own files**, with small hooks into the game's files, so the official game's later builds merge
   in easily.
 

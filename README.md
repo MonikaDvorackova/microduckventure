@@ -61,10 +61,10 @@ The game is plain JavaScript on [three.js](https://threejs.org). To change somet
 [Node.js](https://nodejs.org) 20 or newer:
 
 ```bash
-npm install
+npm ci
 npm run build    # dist/index.html: the whole game in one file
 npm run dev      # dist/dev.html: readable, with test hooks in window.DV
-npm run check    # the quick check every pull request must pass (first: npx playwright install)
+npm run check    # the quick check (first: npx playwright install chromium firefox webkit); AGENTS.md section 6
 ```
 
 | Where | What's inside |
@@ -75,7 +75,7 @@ npm run check    # the quick check every pull request must pass (first: npx play
 | `src/duck/` | The duck, drawn from the real robot's meshes |
 | `src/core/` | Rendering helpers, input, sound and music, saves |
 | `src/lab/` | The Lab: shortcuts to every place, and ideas that are not in the game yet |
-| `src/petting/` | The side room |
+| `src/petting/` | The side room, “Customize & pet your duck”: pet, coat, paint, dress (the colours are in `look.js`) |
 | `src/template.html` | The page, its first screen and its menu |
 | `tools/` | The build and the tests |
 
