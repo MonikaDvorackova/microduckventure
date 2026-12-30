@@ -188,24 +188,6 @@ export function kelpDensity(x, z) {
   const clear = ss(14, 36, hypot(x, z)); // the start is a clearing, with kelp standing round it // sea pass
   return ss(0.47, 0.6, T4[3]) * clear * ss(PIT.r2, PIT.r2 + 18, pitDist(x, z)); // none in the pit, few around it
 }
-// where the sea floor's small plants grow and which kind (src/sea/flora.js places them; the floor's shader tints the // sea pass
-// ground under them with the same field, floraF in GLSL): FL = [density 0..1, kind 0..1, hue 0..1] // sea pass
-const FA = { c: cos(2.3) / 110, s: sin(2.3) / 110, ou: 0.53, ov: 0.11 }, FB = { c: cos(0.8) / 170, s: sin(0.8) / 170, ou: 0.21, ov: 0.67 }; // sea pass
-export const FL = new Float64Array(3); // sea pass
-export function floraField(x, z) { // sea pass
-  x = wrapW(x); z = wrapW(z); const X = x + OFF.x, Z = z + OFF.z, h = 1 - ss(14, 34, hypot(x, z)); // (fuller and more colourful round the start) sea pass
-  tileAt(FA.c * X - FA.s * Z + FA.ou, FA.s * X + FA.c * Z + FA.ov); FL[0] = ss(0.5 - 0.12 * h, 0.62 - 0.12 * h, T4[3]); // sea pass
-  tileAt(FB.c * X - FB.s * Z + FB.ou, FB.s * X + FB.c * Z + FB.ov); FL[1] = T4[0] + 0.2 * h; FL[2] = T4[3]; // sea pass
-} // sea pass
-export const FLORA_GLSL = /* glsl */` // sea pass
-vec3 floraF(vec2 pw0) {
-  vec2 pw = pw0 - ${WORLD}. * floor((pw0 + ${HALFW}.) / ${WORLD}.), p = pw + uTerrOff;
-  float a = texture(uNoiseH, vec2(${FA.c} * p.x - ${FA.s} * p.y, ${FA.s} * p.x + ${FA.c} * p.y) + vec2(${FA.ou}, ${FA.ov})).a;
-  vec4 b = texture(uNoiseH, vec2(${FB.c} * p.x - ${FB.s} * p.y, ${FB.s} * p.x + ${FB.c} * p.y) + vec2(${FB.ou}, ${FB.ov}));
-  float h = 1. - ss_(14., 34., length(pw));
-  return vec3(ss_(.5 - .12 * h, .62 - .12 * h, a), b.r + .2 * h, b.a);
-}
-`; // sea pass
 export const KELP_GLSL = /* glsl */`
 float kelpDens(vec2 pw0) {
   vec2 pw = pw0 - ${WORLD}. * floor((pw0 + ${HALFW}.) / ${WORLD}.), p = pw + uTerrOff;
