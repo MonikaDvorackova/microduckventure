@@ -124,7 +124,7 @@ jobs:
             git checkout -b "$BRANCH" && echo "new=yes" >> "$GITHUB_OUTPUT"
           fi
           echo "start=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          npm ci
+          npm ci --ignore-scripts   # a version branch's install scripts never run
           npx playwright install --with-deps chromium firefox webkit
           sudo apt-get install -y --no-install-recommends libgl1-mesa-dri libegl-mesa0 libglx-mesa0 bubblewrap socat
           [ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ] && sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
@@ -267,7 +267,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium firefox webkit
       - run: sudo apt-get install -y --no-install-recommends libgl1-mesa-dri libegl-mesa0 libglx-mesa0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

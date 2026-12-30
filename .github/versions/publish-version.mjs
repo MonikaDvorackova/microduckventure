@@ -97,7 +97,7 @@ if (card.base && card.base !== 'main') {
 const today = new Date().toISOString().slice(0, 10);
 const entry = {
   slug, name, author: AUTHOR, line,
-  pictures, marks: ['Passed the quick check'],
+  pictures, marks: ['Passed the quick check', ...(pictures.length ? [] : ['Picture coming'])],
   text: text('text', 600), try: text('try', 300), changes: changes.map(clean),
   tested: `${today}: the quick check on GitHub (build, size, nothing private, no network, Chromium, Firefox and WebKit, saves, walking, a phone)`,
   base, made: old ? old.made : today, updated: today, commit: COMMIT.slice(0, 7), href: `v/${slug}/`,
