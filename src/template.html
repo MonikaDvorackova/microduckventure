@@ -209,9 +209,8 @@ body.scene :is(#arrow, #arrowD, #goal, #gems, #snd, #shot, #jrn, #nest, #sizeBtn
 .gm.pop .gw b { color: #fff; text-shadow: 0 0 10px #ffd27a; }
 .gm .gw small { font-size: 1em; color: #ffd27a; opacity: .8; }
 #gearM .gh { font-size: .82em; }
-#gearM { position: absolute; left: calc(max(1em, env(safe-area-inset-left)) + 4px); bottom: calc(max(.8em, env(safe-area-inset-bottom)) + 5.6em + 226px); max-width: 62vw; pointer-events: none; }
-/* (above the thumb's circle and the stick's own gauge over the thumb; on a short screen, beside the circle) */
-@media (max-height: 520px) { #gearM { left: calc(max(1em, env(safe-area-inset-left)) + 158px); bottom: calc(max(.8em, env(safe-area-inset-bottom)) + 5.6em + 8px); max-width: 44vw; } }
+#gearM { position: absolute; left: calc(max(1em, env(safe-area-inset-left)) + 10px); bottom: calc(max(.8em, env(safe-area-inset-bottom)) + 5.6em + 126px); max-width: 62vw; pointer-events: none; }
+@media (max-height: 520px) { #gearM { max-width: 70vw; } #gearM .gm { flex-wrap: nowrap; } }
 #gearM .gm { margin: 0; font-size: max(10px, .84em); gap: .4em .5em; }
 #gearM .gp i { width: 1.3em; height: .9em; }
 /* the boost key, always shown on a keyboard, over the speed */
@@ -305,6 +304,7 @@ body.t #jump { display: grid; }
 #stick .ring { width: 120px; height: 120px; margin: -60px; box-shadow: inset 0 0 0 2px #ffffff66; background: #ffffff0d; }
 #stick .dot { width: 52px; height: 52px; margin: -26px; background: #ffffff59; box-shadow: 0 0 12px #fff6; }
 /* the stick's gauge, over the thumb: its level, 1 to 4 (the cruise, then the boost's three gears) */
+#stick .lv { display: none !important; } /* (the gear meter above the thumb's circle says it: one gear display) */
 #stick .lv { position: absolute; left: 0; top: -88px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 #stick .lv i { width: 13px; height: 7px; border-radius: 4px; background: #ffffff3d; box-shadow: 0 1px 3px #0006; }
 #stick .lv i.on { background: #ffd27a; box-shadow: 0 0 7px #ffb238; }
