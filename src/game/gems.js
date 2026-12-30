@@ -93,7 +93,7 @@ export function createGems({ scene, on = {} }) {
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 1, 1, 16, 6, true).translate(0, 0.5, 0), mat(F_BEAM, { ...addBlend, blendDst: THREE.OneMinusSrcAlphaFactor }, V_BEAM)); // (alpha 0 = light added)
     crystal.frustumCulled = halo.frustumCulled = beam.frustumCulled = false; crystal.renderOrder = 29; beam.renderOrder = 30; halo.renderOrder = 31;
     g.add(beam, halo, crystal);
-    return { def, id: def.id, group: g, crystal, halo, beam, u, pos: g.position, home: new THREE.Vector3(), placed: false, got: false, earth: true, live: null, upv: null, aim: null, need: null, r: 3.4, mag: 16, zone: 1500, beamH: 160, lift: 0, pulled: false, pullT: 0, saidT: 0, seen: false };
+    return { def, id: def.id, group: g, crystal, halo, beam, u, pos: g.position, home: new THREE.Vector3(), placed: false, got: false, earth: true, live: null, upv: null, aim: null, need: null, r: 3.4, mag: 16, zone: 1500, beamH: 160, lift: 0, pulled: false, pullT: 0, saidAt: -1e9, seen: false };
   });
   const by = (id) => items.find((o) => o.id === id), tmp = new THREE.Vector3(), AY = new THREE.Vector3(0, 1, 0);
 
@@ -149,7 +149,10 @@ export function createGems({ scene, on = {} }) {
     }
   }
 
+  // (clock: the gems' own time, for the refusal's cool-down)
+  let clock = 0;
   function update(dt, camera, P, away) {
+    clock += dt;
     for (const o of items) {
       let here = o.placed && !o.got;
       // (on a world the way up is not +y everywhere: upv gives it where the gem is)
@@ -190,7 +193,7 @@ export function createGems({ scene, on = {} }) {
       if (can && !o.pulled && d < o.mag * size) { o.pulled = true; o.pullT = 0; }
       if (o.pulled) { o.pullT += dt; o.pos.lerp(P.pos, 1 - Math.exp(-dt * (2 + 9 * o.pullT))); }
       if (can && o.pos.distanceTo(P.pos) < o.r * size) { give(o.id); continue; }
-      if (!can && d < max(o.mag, o.near || 0) * size) { o.saidT -= dt; if (o.saidT <= 0) { o.saidT = 6; on.refused?.(o.def, slow ? 'slow' : o.need); } }
+      if (!can && d < max(o.mag, o.near || 0) * size && clock - o.saidAt >= 8) { o.saidAt = clock; on.refused?.(o.def, slow ? 'slow' : o.need); }
     }
     crownStep(dt, P);
   }

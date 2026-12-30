@@ -326,7 +326,7 @@ async function boot() {
   }
   if (PIT) gems.put('pressure', { x: PIT.x, z: PIT.z, y: terrain(PIT.x, PIT.z) + 1.8, zone: 330, beamH: 200, mag: 9 });
   { const b = quest.spots.boat, j = quest.spots.jet, L = hypot(j.x - b.x, j.z - b.z) || 1, r = ramps.near(b.x - (j.x - b.x) / L * 1100, b.z - (j.z - b.z) / L * 1100);
-    if (r) gems.put('freedom', { x: r.x + r.dx * 33, z: r.z + r.dz * 33, y: 10.5, need: 'boat', fast: 52.8, r: 3.4, mag: 3.4, near: 7, zone: 1700, beamH: 230 }); }
+    if (r) gems.put('freedom', { x: r.x + r.dx * 33, z: r.z + r.dz * 33, y: 10.5, need: 'boat', fast: 52.8, r: 3.4, mag: 3.4, near: 14, zone: 1700, beamH: 230 }); }
   { const h = quest.spots.jet, x = h.x + HALFW, z = h.z + HALFW; gems.put('distance', { x, z, y: max(terrain(x, z), 0) + 8, zone: 3200, far: true, ground: () => (space.frame && !space.frame.turned ? space.frame.t.y : 0) }); }
   // Current: inside the storm cloud, a short flight from home, on the side away from the boat
   const storm = (() => { const b = quest.spots.boat, j = quest.spots.jet, L = hypot(j.x - b.x, j.z - b.z) || 1, ux = (j.x - b.x) / L, uz = (j.z - b.z) / L;
@@ -644,7 +644,20 @@ async function boot() {
     const drops = r < 3 && (P.mode === 'fly' || P.mode === 'jet') && P.pos.y - Math.max(terrain(P.pos.x, P.pos.z), P.dry ? -1e9 : 0) > 12 * P.size;
     save.ride = r; save.sky = 0; store(save); applyParts(); audio.chirp(); buzz(10);
     if (r >= 3 && ((P.mode === 'walk' && !P.grounded) || (P.mode === 'swim' && P.pos.y > 3 * P.size))) { player.setMode('fly'); P.pitch = 0; P.grounded = false; }
+    if (!drops && r >= 3) { const inv = invTip(); toast(RIDES[r].name, (r === 4 ? 'Rockets to space · ' : '') + flyTip() + inv, inv ? 6500 : 4200); return; }
     toast(RIDES[r].name, drops ? 'No wings: it falls · keys 4 or 5 to fly again' : RIDES[r].tip + (touchUI() ? '' : ' · keys 1 to 5 change vehicle'), 2000);
+  }
+  // The wings and the jetpack: how to take off from where the duck is, and how to land (back on foot: key 1, or the
+  // vehicle chip's left arrow on a phone). Already in the air: the landing only.
+  function flyTip() {
+    const t = touchUI(), up = P.mode === 'fly' || P.mode === 'jet' || P.mode === 'boat';
+    const off = up ? '' : P.mode === 'swim' ? (t ? 'Stick up at the surface to take off · ' : 'Up at the surface to take off · ') : t ? 'JUMP to take off · ' : 'Space to take off · ';
+    return off + (t ? 'To land: the \u2039 arrow top left, back to On foot' : 'To land: key 1, back on foot');
+  }
+  function invTip() {
+    if (save.toldInv || save.invY) return '';
+    save.toldInv = 1; store(save);
+    return '<br>Up and down feel reversed? ' + (touchUI() ? 'Pause, then Options' : 'Key I swaps them');
   }
   $('rideL').onclick = () => setRide(-1); $('rideR').onclick = () => setRide(1);
   function give(id) {
@@ -654,7 +667,7 @@ async function boot() {
     if (id === 'boat') { const b = quest.spots.boat, w = quest.spots.wings, ct = boat.chainTop, on = ct.y > -100; player.board(on ? ct.x : b.x, on ? ct.z : b.z, b.x, b.z, boat.st.yaw); } // (facing the way the moored boat points, so nothing snaps)
     audio.pickup(aState.medium === 'water' ? 0 : -2); setTimeout(() => audio.quack(1.2, 1), 500); flash.v = 0.9; buzz([20, 50, 40]);
     if (P.pos.y < 0) life.burst(P.pos.x, P.pos.y + 0.5, P.pos.z, 40, 2.2, 0.14);
-    toast(it.got, it.how[touchUI() ? 0 : 1], 6000);
+    toast(it.got, it.how[touchUI() ? 0 : 1] + (id === 'wings' || id === 'jet' ? ' · ' + (touchUI() ? 'To land: the \u2039 arrow top left, back to On foot' : 'To land: key 1, back on foot') + invTip() : ''), 6000);
     if (id === 'giant') { gl.fx.flash = 1; flash.v = 1.4; }
     // the duck jumps for joy and, with new webbed feet, floats up into its first swim
     if (id === 'palms') { player.setMode('swim'); P.pitch = 0.9; P.vel.y = 9; P.grounded = false; }
@@ -716,7 +729,10 @@ async function boot() {
   // by the first of those letter keys pressed (its place against its letter).
   let azerty = /^fr(?![-_](ca|ch))/i.test(navigator.language || '');
   const wasd = () => (azerty ? 'ZQSD' : 'WASD');
-  const keysLearnt = (v) => { if (v !== azerty) { azerty = v; setHow(); } };
+  const keysLearnt = (v) => { if (v !== azerty) { azerty = v; setHow(); rideKeys(); } };
+  // the vehicle chip's arrows show their keys on a keyboard (the letters printed where KeyQ and KeyE sit)
+  function rideKeys() { const q = azerty ? 'A' : 'Q'; $('rideL').dataset.k = q; $('rideR').dataset.k = 'E'; $('rideL').title = 'Previous vehicle · ' + q; $('rideR').title = 'Next vehicle · E'; }
+  rideKeys();
   const learnKeys = (e) => {
     const c = e.code, k = (e.key || '').toLowerCase();
     if (!/^Key[AQWZ]$/.test(c) || k.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -748,7 +764,7 @@ async function boot() {
   // Shift is the boost: a Shift + click must stay a click on the game, never the browser's "open in a new window"
   // or "extend the selection"
   for (const n of ['click', 'auxclick', 'mousedown', 'selectstart', 'dragstart']) addEventListener(n, (e) => { if (!menu && !inRoom && (e.shiftKey || n === 'selectstart' || n === 'dragstart' || e.button === 1)) e.preventDefault(); }, true);
-  function setHow() { $('how').textContent = body.classList.contains('t') ? 'The left thumb moves the duck: put it in the circle at the bottom left and slide it, left and right to turn, up and down to climb and dive. Tap it, a quick tap, to go faster, up to 3 times (the small gauge over the stick says 2, 3 and 4 of 4); a brake, or the thumb off for more than a second and a half, brings back the cruise. The button on the right jumps on the ground and stops the duck in water and air; held close over the land, it lands a flier. The arrows beside the vehicle name change vehicle. Once you have the star, the Giant button above JUMP makes you giant or tiny.' : `Arrows or ${wasd()} steer and move,` + ' the same everywhere: left and right turn, up and down climb and dive. Hold Shift to go fast; let go and press it again for a faster gear (3 in all). Space jumps on the ground and stops the duck in water and air; held close over the land, it lands a flier. The keys 1 to 5 change vehicle; G makes you giant or tiny once you have the star. Mouse: drag to steer, right button to go fast.'; }
+  function setHow() { $('how').textContent = body.classList.contains('t') ? 'The left thumb moves the duck: put it in the circle at the bottom left and slide it, left and right to turn, up and down to climb and dive. Tap it, a quick tap, to go faster, up to 3 times (the small gauge over the stick says 2, 3 and 4 of 4); a brake, or the thumb off for more than a second and a half, brings back the cruise. The button on the right jumps on the ground and stops the duck in water and air; held close over the land, it lands a flier. The arrows beside the vehicle name change vehicle. Once you have the star, the Giant button above JUMP makes you giant or tiny.' : `Arrows or ${wasd()} steer and move,` + ' the same everywhere: left and right turn, up and down climb and dive. Hold Shift to go fast; let go and press it again for a faster gear (3 in all). Space jumps on the ground and stops the duck in water and air; held close over the land, it lands a flier. The keys 1 to 5 change vehicle, and ' + (azerty ? 'A' : 'Q') + ' and E step to the one before and after; G makes you giant or tiny once you have the star. Mouse: drag to steer, right button to go fast.'; }
   setHow();
   // the "load" mark is cleared here and not only on pagehide: in a frame without storage, what is written while the page
   // is being left is lost, and the next load took the reload for a crash and lowered the quality
@@ -1037,6 +1053,7 @@ async function boot() {
     if (P.mode === 'walk' && (modeWas === 'fly' || modeWas === 'jet') && P.can.fly && !save.toldTakeOff && !menu && !DV.pilot) {
       save.toldTakeOff = 1; store(save); toast('On foot', (touchUI() ? 'JUMP' : 'Space') + (P.size > 1.5 ? ' twice' : '') + ' takes off again · ' + (touchUI() ? 'tap the stick to run' : 'Shift runs'), 3600);
     }
+    if ((P.mode === 'fly' || P.mode === 'jet') && modeWas && modeWas !== 'fly' && modeWas !== 'jet' && !save.toldInv && !save.invY && !menu && !DV.pilot) { const inv = invTip(); if (inv) toastLater('Flying', inv.slice(4), 4200); }
     if (P.mode !== modeWas || sail !== sailWas) { // the boat is the duck's while it rides; left on the water, it stays moored where it was
       if (sail && !sailWas) boat.ride(true); else if (!sail && sailWas) { boat.ride(false); if (modeWas === 'boat') boat.moor(P.pos.x, P.pos.z); else boat.moor(null); }
       modeWas = P.mode; sailWas = sail;
@@ -1145,7 +1162,7 @@ async function boot() {
       const gt = inPit ? `Depth <b>${round(-P.pos.y)} m</b> · pressure <b>${((101325 + 1025 * 9.81 * -P.pos.y) / 1e6).toFixed(2)} MPa</b>` : onRail ? (save.gems.time ? '' : `Lap <b>${max(lap.pct, 0)} %</b> · ${touchUI() ? 'tap the stick and hold' : 'hold Shift'}: faster and faster`) : !gearOk ? (!menu && performance.now() < shiftTip.until ? (touchUI() ? speedTip() : shiftTip.t) : gemSeen && time < gemSeen.until && !menu ? `The <b>${gemSeen.name}</b> gem is near: follow its beam` : '') : touchUI() ? (stickK() < P.gearMax + 1 ? `Speed <b>${stickK()}</b> of ${P.gearMax + 1} · tap the stick: <b>3 times faster</b>` : `Speed <b>${stickK()}</b> of ${P.gearMax + 1} · top speed`) // (counted as the stick's gauge counts them)
         : P.gear < P.gearMax ? `Gear <b>${P.gear}</b> of ${P.gearMax} · tap Shift again: <b>3 times faster</b>` : `Gear <b>${P.gear}</b> of ${P.gearMax} · top gear`;
       if (gt !== gearText) { gearText = gt; if (gt) gearTip.innerHTML = gt; gearTip.classList.toggle('on', !!gt); }
-      spd.innerHTML = (P.speed > 2778 ? `<b>${(P.speed / 1000).toFixed(P.speed < 99500 ? 1 : 0)}</b> km/s` : `<b>${round(P.speed * 3.6)}</b> km/h`) + (touchUI() ? '' /* (on a phone the stick's gauge says the level) */ : P.gear > 1 ? ` &nbsp;gear <b>${P.gear}</b>` : P.lg > 1 && P.boostHeld && !gearOk ? ` &nbsp;gear <b>${P.lg}</b>` : '') + (rings.total ? ` &nbsp;<b>${rings.total}</b> ring${rings.total > 1 ? 's' : ''}` : '') + (featherN ? ` &nbsp;<b>${featherN}</b> feather${featherN > 1 ? 's' : ''}` : '');
+      spd.innerHTML = (touchUI() ? '' : '<span class="kh"><kbd>Shift</kbd>boost</span>') + (P.speed > 2778 ? `<b>${(P.speed / 1000).toFixed(P.speed < 99500 ? 1 : 0)}</b> km/s` : `<b>${round(P.speed * 3.6)}</b> km/h`) + (touchUI() ? '' /* (on a phone the stick's gauge says the level) */ : P.gear > 1 ? ` &nbsp;gear <b>${P.gear}</b>` : P.lg > 1 && P.boostHeld && !gearOk ? ` &nbsp;gear <b>${P.lg}</b>` : '') + (rings.total ? ` &nbsp;<b>${rings.total}</b> ring${rings.total > 1 ? 's' : ''}` : '') + (featherN ? ` &nbsp;<b>${featherN}</b> feather${featherN > 1 ? 's' : ''}` : '');
       if (hudStats) fpsEl.textContent = `${(1000 / (perf.sum / max(perf.n, 1))).toFixed(0)} fps  worst ${perf.max.toFixed(0)} ms\n${gl.st.W}x${gl.st.H} ${Q.auto ? 'auto' : 'fixed'} r${gl.st.rung} aa${gl.st.aa} det ${gl.st.det.toFixed(2)}  ${renderer.info.render.calls} calls ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris\n${P.mode} ${P.pos.x.toFixed(0)},${P.pos.y.toFixed(0)},${P.pos.z.toFixed(0)}`;
       if (hudStats && perf.n > 600) { perf.n = 0; perf.sum = 0; perf.max = 0; }
     }
