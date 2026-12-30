@@ -25,7 +25,7 @@ ${GLSL_COMMON}${SPACE_GLSL}${OUT}
 in vec2 vUv; in float vA; in vec3 vWp;
 void main() {
   float d = dot(vUv, vUv); if (d > 1.) discard;
-  float a = (1. - d) * (1. - d) * vA * ss(6., 40., length(vWp));   // (soft; thin right in front of the camera)
+  float a = (1. - d) * (1. - d) * vA * ss(12., 90., length(vWp));   // (soft; thin right in front of the camera)
   vec3 c = vec3(.93, .97, 1.) * (SUNC * 1.5 + vec3(.22, .27, .34)), rd = normalize(vWp);
   // a rainbow in the spray: 40 to 42 degrees round the point opposite the sun, red outside
   float g = acos(clamp(dot(rd, -uSun), -1., 1.)) * 57.296;

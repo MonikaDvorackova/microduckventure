@@ -503,7 +503,7 @@ void main() {
         // pixels wide. In a pond, the pond's own water.
         float fp = max(t * pix, .02) * 1.5 / max(dot(nrm, -rdu), .12), rx = rv.x - .9 * max(fp - 8., 0.), re = rv.w < uRivN.x ? uRivE[int(rv.w)] : 0.;
         float keep = (lava > .5 ? ss(-3., 2., sdP) : 1.) * ss(re - 60., re + 10., aw);
-        float cv = ss(.75 * fp, -.75 * fp, rx) * keep, bk = ss(14. + fp, 0., rx) * keep * (1. - cv) * (1. - ss(15., 120., fp));   // the water; its banks of pale sand
+        float cv = ss(.75 * fp, -.75 * fp, rx) * keep, bk = ss(10. + .6 * fp, 0., rx) * keep * (1. - cv) * (1. - ss(12., 90., fp));   // the water; its banks of pale sand
         if (cv + bk > 0.) {
           float fall = ss(uRiv.z - 30., uRiv.z + 90., aw) * ss(uRiv.w + 90., uRiv.w - 30., aw);   // down the bowl's bank: a cascade
           float sp = 7. + 15. * fall, mid = 1. - sat(abs(rv.y) / rv.z);
@@ -516,7 +516,7 @@ void main() {
           vec3 wc = mix(vec3(.10, .62, .62), vec3(.03, .33, .56), mid * mid);   // turquoise by the banks, a deeper blue down its middle
           vec3 nr = normalize(nrm + (uVolE * (w1 - .5) + cross(uVolM, uVolE) * (w2 - .5)) * (.18 + .4 * fall));
           alb = mix(alb, mix(wc * (.8 + .3 * w1), vec3(.92, .96, .98), foam), cv);
-          alb = mix(alb, mix(vec3(.72, .66, .54), vec3(.84, .82, .78), w1) * (.8 + .3 * tex), bk * .8);
+          alb = mix(alb, mix(vec3(.66, .60, .47), vec3(.80, .77, .70), w1) * (.8 + .3 * tex), bk * .8);
           N = normalize(mix(N, nr, cv)); gloss = mix(gloss, .35 * (1. - foam), cv);
           float fr = .2 + .8 * pow(sat(1. - dot(nr, -rdu)), 3.);
           em = mix(em, vec3(.30, .52, .78) * (.35 * fr * (1. - foam)), cv);   // the sky in it
