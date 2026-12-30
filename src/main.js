@@ -157,8 +157,8 @@ async function boot() {
   }
   const goalAim = { s: 0 }, topAim = { s: 0 }, topV = new THREE.Vector3();
   const placeEls = new Map(), NEST_PL = { id: '_kids' }, faceV = new THREE.Vector3();
-  const HUD_IDS = ['toast', 'verHud', 'goal', 'gems', 'snd', 'menuBtn', 'shot', 'jrn', 'nest', 'sizeBtn', 'ride', 'look', 'jump', 'stickRest', 'gearTip', 'spd', 'stick', 'labSmoke', 'labPill'];
-  const hudBox = { t: -1, r: [] }, RING_HUD = ['ride', 'gems', 'goal', 'nest', 'sizeBtn', 'gearTip']; let hudSent = -1;
+  const HUD_IDS = ['toast', 'verHud', 'goal', 'gems', 'snd', 'menuBtn', 'shot', 'jrn', 'nest', 'sizeBtn', 'ride', 'rideOff', 'look', 'jump', 'stickRest', 'gearTip', 'spd', 'stick', 'labSmoke', 'labPill'];
+  const hudBox = { t: -1, r: [] }, RING_HUD = ['ride', 'rideOff', 'gems', 'goal', 'nest', 'sizeBtn', 'gearTip']; let hudSent = -1;
   const hudRects = () => {
     if (Math.abs(time - hudBox.t) < 0.5) return hudBox.r;
     hudBox.t = time; hudBox.r.length = 0;
@@ -670,6 +670,14 @@ async function boot() {
     return '<br>Up and down feel reversed? ' + (touchUI() ? 'Pause, then Options' : 'Key I swaps them');
   }
   $('rideL').onclick = () => setRide(-1); $('rideR').onclick = () => setRide(1);
+  let offHtml = null;
+  function showOff() {
+    const t = touchUI(), air = P.mode === 'fly' || P.mode === 'jet', riding = !menu && !inRoom && (P.mode === 'drive' || P.mode === 'boat' || air), k = (c, w) => `<span><kbd>${c}</kbd>${w}</span>`;
+    let h = '';
+    if (riding) h += t ? `<span>${air ? 'To land: <b>\u2039</b> back to On foot' : 'Tap <b>\u2039</b> to get off'}</span>` : k('1', air ? 'back on foot' : 'get off');
+    if (!t && save.got.giant && !menu && !inRoom) h += k('G', save.small ? 'giant' : 'tiny');
+    if (h !== offHtml) { offHtml = h; const e = $('rideOff'); e.innerHTML = h; e.classList.toggle('on', !!h); }
+  }
   function give(id) {
     if (id === 'giant' && P.veh) stepOut();
     const it = PARTS.find((p) => p.id === id); save.got[id] = 1; if (id === 'giant') save.small = 0; delete save.ride; store(save); applyParts(); quest.load(save.got);
@@ -1172,6 +1180,7 @@ async function boot() {
       const gt = inPit ? `Depth <b>${round(-P.pos.y)} m</b> · pressure <b>${((101325 + 1025 * 9.81 * -P.pos.y) / 1e6).toFixed(2)} MPa</b>` : onRail ? (save.gems.time ? '' : `Lap <b>${max(lap.pct, 0)} %</b> · ${touchUI() ? 'tap the stick and hold' : 'hold Shift'}: faster and faster`) : !gearOk ? (!menu && performance.now() < shiftTip.until ? (touchUI() ? speedTip() : shiftTip.t) : gemSeen && time < gemSeen.until && !menu ? `The <b>${gemSeen.name}</b> gem is near: follow its beam` : '') : touchUI() ? (stickK() < P.gearMax + 1 ? `Speed <b>${stickK()}</b> of ${P.gearMax + 1} · tap the stick: <b>3 times faster</b>` : `Speed <b>${stickK()}</b> of ${P.gearMax + 1} · top speed`) // (counted as the stick's gauge counts them)
         : P.gear < P.gearMax ? `Gear <b>${P.gear}</b> of ${P.gearMax} · tap Shift again: <b>3 times faster</b>` : `Gear <b>${P.gear}</b> of ${P.gearMax} · top gear`;
       if (gt !== gearText) { gearText = gt; if (gt) gearTip.innerHTML = gt; gearTip.classList.toggle('on', !!gt); }
+      showOff();
       spd.innerHTML = (touchUI() ? '' : '<span class="kh"><kbd>Shift</kbd>boost</span>') + (P.speed > 2778 ? `<b>${(P.speed / 1000).toFixed(P.speed < 99500 ? 1 : 0)}</b> km/s` : `<b>${round(P.speed * 3.6)}</b> km/h`) + (touchUI() ? '' /* (on a phone the stick's gauge says the level) */ : P.gear > 1 ? ` &nbsp;gear <b>${P.gear}</b>` : P.lg > 1 && P.boostHeld && !gearOk ? ` &nbsp;gear <b>${P.lg}</b>` : '') + (rings.total ? ` &nbsp;<b>${rings.total}</b> ring${rings.total > 1 ? 's' : ''}` : '') + (featherN ? ` &nbsp;<b>${featherN}</b> feather${featherN > 1 ? 's' : ''}` : '');
       if (hudStats) fpsEl.textContent = `${(1000 / (perf.sum / max(perf.n, 1))).toFixed(0)} fps  worst ${perf.max.toFixed(0)} ms\n${gl.st.W}x${gl.st.H} ${Q.auto ? 'auto' : 'fixed'} r${gl.st.rung} aa${gl.st.aa} det ${gl.st.det.toFixed(2)}  ${renderer.info.render.calls} calls ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris\n${P.mode} ${P.pos.x.toFixed(0)},${P.pos.y.toFixed(0)},${P.pos.z.toFixed(0)}`;
       if (hudStats && perf.n > 600) { perf.n = 0; perf.sum = 0; perf.max = 0; }
