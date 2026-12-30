@@ -201,8 +201,8 @@ function castWide() {
   let seed = 977; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const L = [], between = (a, b) => a + (b - a) * rnd(), sq = (T) => [between(-T / 2, T / 2), between(-T / 2, T / 2)];
   const add = (kind, c, R, v, h, bob, size) => L.push({ kind, c, R, th: rnd() * 2 * PI, w: (rnd() < 0.4 ? -1 : 1) * v / Math.abs(R), h, bob, yaw: rnd() * PI, size, hue: rnd(), ph: rnd(), side: 0 });
-  const KINDS = [[0, 5, 200, 300], [1, 11, 90, 200], [2, 12, 60, 120], [3, 8, 70, 140], [5, 10, 45, 85]];
-  for (const [k, n, s0, s1] of KINDS) for (let i = 0; i < n; i++) { const size = between(s0, s1); add(k, sq(12000), (rnd() < 0.3 ? -1 : 1) * between(400, 1500), between(6, 13), between(50, 380) + 0.6 * size, between(20, 80), size); }
+  const KINDS = [[0, 4, 200, 300], [1, 9, 90, 200], [2, 10, 60, 120], [3, 7, 70, 140], [5, 8, 45, 85]];
+  for (const [k, n, s0, s1] of KINDS) for (let i = 0; i < n; i++) { const size = between(s0, s1); add(k, sq(12000), (rnd() < 0.3 ? -1 : 1) * between(400, 1500), between(6, 13), between(120, 700) + size, between(20, 80), size); }
   for (let i = 0; i < 170; i++) add(6, sq(1200), 1, 0, 0, 0, between(16, 36));
   for (let i = 0; i < 140; i++) add(7, sq(1200), 1, 0, 0, 0, between(3, 8));
   return L;
