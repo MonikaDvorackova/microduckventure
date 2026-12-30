@@ -1,33 +1,64 @@
 # MicroDuckventure
 
-A calm exploration game in your browser: pilot a small robot duck from the sea floor to the moons.
+**A calm adventure you play right in your browser: pilot a small robot duck from the sea floor to the moons.**
+
+Swim with the duck through kelp and coral, sail the sea, fly over the islands, drive on the moons and cross space to a
+black hole. Everything you see and hear is made by code: no images, no 3D models, no sound files except the duck
+itself. The whole game fits in **one HTML file under 2 MB**.
 
 ## ▶ [Play it](https://remifabre-microduckventure.static.hf.space/)
 
-On a phone or a computer. Nothing to install, no account, no ads, nothing sent anywhere.
+On a phone or a computer, in Chrome, Firefox, Safari or Edge. Nothing to install, no account, no ads, nothing sent
+anywhere; your progress stays in your browser. If it feels slow, check that your browser uses the graphics card
+(hardware acceleration, on by default in Chrome and Firefox).
 
 ![The sea floor, the boat, the sky over the home island, and the black hole](docs/media/tour.jpg)
 
-You find webbed feet, a boat, wings and a jetpack, collect gems, meet creatures and wander. A side room lets you pet
-the duck and paint it. The whole game is one HTML file, and your progress stays in your browser.
+## What's out there
+
+- **The sea**: kelp forests, light rays, caustics, creatures, and a sea floor you can walk on
+- **The islands**: a volcano, snow, ramps for the boat, and a waterspout that throws you into the sky
+- **Space**: moons you can drive on, a lava planet, and a black hole at the end
+- **Vehicles that go anywhere**: webbed feet, a boat (it sails in space too), wings, a jetpack, rovers, and a train
+  on the Cheese Moon
+- **Gems** named after the units of physics, each one giving the duck a new power
+- **Creatures**, some rarer than others, and a **Journal** of what you found, with postcards you take
+- **A side room** where you pet the duck and paint it
+- **Music** played live by code: a few notes and voices, in the spirit of old consoles
+
+| | |
+|---|---|
+| ![The start, under the sea](docs/media/start.jpg) | ![A ramp for the boat](docs/media/ramp.jpg) |
+| ![The volcano](docs/media/volcano.jpg) | ![The black hole](docs/media/black-hole.jpg) |
 
 ## Controls
 
-- **Computer**: arrows or WASD steer, Shift goes fast (press it again for a faster gear), Space jumps or stops,
-  1 to 5 change vehicle, C takes a postcard, Escape pauses.
-- **Phone**: one thumb anywhere steers, BOOST goes fast, the small button jumps or stops, the arrows beside the
-  vehicle's name change vehicle.
+| | Computer | Phone |
+|---|---|---|
+| Steer | Arrows or `W` `A` `S` `D` | The stick, bottom left |
+| Go faster | `Shift` (press again for a faster gear) | Tap the stick (up to speed 4 of 4) |
+| Jump, take off, stop | `Space` | The jump button |
+| Change vehicle | `1` to `5` | The arrows beside the vehicle's name |
+| Take a postcard | `C` | The camera button |
+| Pause and menu | `Esc` | The pause button |
 
-## Ideas and player versions
+Other buttons appear only when they apply, such as getting into a vehicle.
 
-Have an idea? [Write it in an issue](../../issues/new/choose), in any language. Ideas can become **player
-versions**: separate copies of the game with their own link, credited to their author, that never change the main
-game. The best ones can be merged into it. (The agent that builds versions is not switched on yet: ideas wait in the
-issues until it is.)
+## Make your own version
 
-Want to write code? Read [AGENTS.md](AGENTS.md), then open a pull request. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Give your coding agent the link to this repository and your idea, for example *"a prehistoric world with new
+creatures and one you can ride"*. It makes a whole copy of the game with your change, for you to play and improve.
+When you like it, it opens a pull request; we review it and put your version on the **Player versions** shelf in the
+game, with your name on it. Players vote for the changes that should reach the official game. How it works:
+[VERSIONS.md](VERSIONS.md).
 
-## Run it yourself
+No agent, or no tokens to spare? [Write your idea in an issue](../../issues/new/choose), in any language: an agent may
+build it for you.
+
+## Make it your own
+
+The game is plain JavaScript on [three.js](https://threejs.org). To change something and rebuild it you need
+[Node.js](https://nodejs.org) 20 or newer:
 
 ```bash
 npm install
@@ -36,14 +67,20 @@ npm run dev      # dist/dev.html: readable, with test hooks in window.DV
 npm run check    # the quick check every pull request must pass (first: npx playwright install)
 ```
 
-<details>
-<summary>Where things are in the code</summary>
+| Where | What's inside |
+|---|---|
+| `src/main.js` | The game loop, the menu, the gears and the guide of the first minute. **A good place to start.** |
+| `src/world/` | The places: terrain, sea, sky, islands, space and its worlds |
+| `src/game/` | The player, the vehicles, the gems, the quest, the creatures, the rings, the storm |
+| `src/duck/` | The duck, drawn from the real robot's meshes |
+| `src/core/` | Rendering helpers, input, sound and music, saves |
+| `src/lab/` | The Lab: shortcuts to every place, and ideas that are not in the game yet |
+| `src/petting/` | The side room |
+| `src/template.html` | The page, its first screen and its menu |
+| `tools/` | The build and the tests |
 
-`src/main.js` the game loop · `src/core/` rendering helpers, input, audio, music, saves · `src/game/` player,
-vehicles, gems, quest, creatures, rings, storm · `src/world/` terrain, sea, sky, land, space · `src/duck/` the duck ·
-`src/petting/` the side room · `src/template.html` the page and its first screen · `tools/` build and tests.
-
-</details>
+Read [AGENTS.md](AGENTS.md) before a bigger change: the game's rules and limits, for people and for their coding
+agents. Then share it as a player version (above).
 
 <details>
 <summary>About the history</summary>
@@ -59,6 +96,7 @@ commits gather several changes. Since 29 December each change is committed as it
 - The duck is the Microduck robot by Pollen Robotics, made from its real meshes in
   [pollen-robotics/microduck_rl](https://github.com/pollen-robotics/microduck_rl) (Apache License 2.0). The licence
   gives no right to the names "Microduck" or "Pollen Robotics".
-- The sea is based on [Abyssal Garden](https://github.com/Noniv/abyssal-garden) by Noniv (MIT License).
+- The underwater world is inspired by, and partly adapted from, [Abyssal Garden](https://github.com/Noniv/abyssal-garden)
+  by Noniv (MIT License).
 - [three.js](https://threejs.org) (MIT License).
 - Everything else: MIT ([LICENSE](LICENSE)). Full notices: [NOTICE.md](NOTICE.md).

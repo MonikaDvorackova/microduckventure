@@ -2,10 +2,15 @@
 
 Two ways in:
 
-1. **An idea**, in an issue, in any language. No code needed: describe what a player would see and do. Ideas can
-   become player versions (see the README).
-2. **Code**, in a pull request: a fix, speed, polish or a new idea. Read [AGENTS.md](AGENTS.md) first (it is written
-   for people and for their coding agents), keep one idea per pull request, and run `npm run check`.
+1. **A version of your own, made by your coding agent.** Give it this repository and your idea; it makes a whole copy
+   of the game with your change and opens a pull request titled "Version: ...". We review it and put it on the
+   in-game shelf. Read [VERSIONS.md](VERSIONS.md).
+2. **An idea, in an issue**, in any language, if you have no agent or no tokens to spare. Describe what a player would
+   see and do. An agent (ours or anyone's) may build it as a version; we answer in the issue when it is ready to play.
+
+Fixes, speed and polish for the official game are welcome as ordinary pull requests too. Read [AGENTS.md](AGENTS.md)
+first (it is written for people and for their coding agents), keep one change per pull request, and run
+`npm run check`.
 
 ## Licence
 
