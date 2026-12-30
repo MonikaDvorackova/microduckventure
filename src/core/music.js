@@ -295,6 +295,32 @@ export const LEAVE_EARTH = {
       { sound: 'air', vol: 0.016, pan: 0, swell: 2.5, notes: '-:16 x:18' },
     ],
   },
+  k: {
+    name: "The whole tune at the book's own steady tempo, on the soft flute, a light echo", bpm: 87, hold: 0.6, echo: 0.1, echoBeats: 1, wet: 0.4, vol: 0.89,
+    parts: [
+      { sound: 'soft', vol: 0.1, pan: -0.05, notes: 'C#5:2 D5:2 C#5:2 B4:2 C#5:2 D5:2 E5:2 F#5:4 E5:2 D5:2 C#5:4 E5:2 F#5:2 B4:2 C#5:2 D5:2 C#5:2 B4:2 C#5:2 D5:2 E5:2 F#5:2 E5:2 D5:2 C#5:2 B4:4' },
+      { sound: 'tri', vol: 0.075, pan: 0, notes: 'F#2:2 B2:8 D3:8 E3:4 F#2:4 G2:2 F#2:2 B2:4 B2:8 D3:8 G2:2 F#2:2 B2:4' },
+      { sound: 'pad', vol: 0.012, pan: 0.2, notes: '-:2 B3+D4+F#4:8 A3+D4+F#4:8 G3+B3+E4:4 F#3+A#3+C#4:4 G3+B3+D4:2 F#3+A#3+C#4:2 B3+D4+F#4:4 B3+D4+F#4:8 A3+D4+F#4:8 G3+B3+D4:2 F#3+A#3+C#4:2 B3+D4+F#4:4' },
+    ],
+  },
+  l: {
+    name: "The whole tune in f's take-off sound: the first phrase at the book's tempo, the speed-up only in the second", bpm: 87, bpm2: 160, accelFrom: 32, hold: 0.7, echo: 0.12, echoBeats: 0.5, wet: 0.5, vol: 1.08,
+    parts: [
+      { sound: 'pulse', vol: 0.065, pan: -0.1, notes: 'C#5:2 D5:2 C#5:2 B4:2 C#5:2 D5:2 E5:2 F#5:4 E5:2 D5:2 C#5:4 E5:2 F#5:2 B4:2 C#5:2 D5:2 C#5:2 B4:2 C#5:2 D5:2 E5:2 F#5:2 E5:2 D5:2 C#5:2 B4:4' },
+      { sound: 'box', vol: 0.035, pan: 0.2, roll: 0.05, notes: 'C#6:2 D6:2 C#6:2 B5:2 C#6:2 D6:2 E6:2 F#6:4 E6:2 D6:2 C#6:4 E6:2 F#6:2 B5:2 C#6:2 D6:2 C#6:2 B5:2 C#6:2 D6:2 E6:2 F#6:2 E6:2 D6:2 C#6:2 B4+D5+F#5+B5:4' },
+      { sound: 'tri', vol: 0.1, pan: 0, notes: 'F#2:2 B2:2 B2:2 B2:2 B2:2 D3:2 D3:2 D3:2 D3:2 E3:2 E3:2 F#2:2 F#2:2 G2:2 F#2:2 B2:2 B2:2 B2:2 B2:2 B2:2 B2:2 D3:2 D3:2 D3:2 D3:2 G2:2 F#2:2 B2:4' },
+      { sound: 'air', vol: 0.02, pan: 0, swell: 3, notes: '-:32 x:26' },
+    ],
+  },
+  m: {
+    name: 'The whole tune on the gentle bell over a soft choir, a low bass, the steady tempo of the book', bpm: 87, hold: 1, echo: 0.15, echoBeats: 1, wet: 0.7, vol: 0.49,
+    parts: [
+      { sound: 'bell', vol: 0.14, pan: -0.05, notes: 'C#5:2 D5:2 C#5:2 B4:2 C#5:2 D5:2 E5:2 F#5:4 E5:2 D5:2 C#5:4 E5:2 F#5:2 B4:2 C#5:2 D5:2 C#5:2 B4:2 C#5:2 D5:2 E5:2 F#5:2 E5:2 D5:2 C#5:2 B4:4' },
+      { sound: 'pad', vol: 0.02, pan: 0.15, grow: 1.6, open: 1.8, notes: '-:2 B3+D4+F#4:8 A3+D4+F#4:8 G3+B3+E4:4 F#3+A#3+C#4:4 G3+B3+D4:2 F#3+A#3+C#4:2 B3+D4+F#4:4 B3+D4+F#4:8 A3+D4+F#4:8 G3+B3+D4:2 F#3+A#3+C#4:2 B3+D4+F#4:4' },
+      { sound: 'tri', vol: 0.07, pan: 0, notes: '-:2 B2:8 D3:8 E3:4 F#2:4 G2:2 F#2:2 B2:4 B2:8 D3:8 G2:2 F#2:2 B2:4' },
+      { sound: 'bell', vol: 0.05, pan: 0.3, roll: 0.08, notes: '-:54 B4+F#5+B5:4' },
+    ],
+  },
 };
 const JINGLE = 1;    // all the jingles; each variant's vol puts it at -24 LUFS in tools/jingle_render.mjs, 2.7 dB over the sky theme there
 // decay: struck, then dies away with this time constant and is cut after `ring` s. Otherwise held: up in att, down
@@ -327,7 +353,8 @@ export function playJingle(ac, { out, wet }, id = 'a', at = ac.currentTime + 0.0
   const W = jgear(ac), N = (C, o, ...to) => { const n = new C(ac, o); for (const d of to) n.connect(d); return n; }, G = (gain, ...to) => N(GainNode, { gain }, ...to);
   const parts = v.parts.map((p) => ({ p, ...jparse(p.notes) })), S = parts[0].len;
   for (const x of parts) if (x.len !== S) throw new Error(`music: jingle ${id}, a part has ${x.len} steps for ${S}`);
-  const d0 = 15 / v.bpm, d1 = 15 / (v.bpm2 || v.bpm), time = (s) => at + d0 * s + (d1 - d0) * s * s / (2 * S); // a step's length goes from d0 to d1
+  // a step's length goes from d0 to d1, from step s0 (accelFrom, 0 if not given) to the end
+  const d0 = 15 / v.bpm, d1 = 15 / (v.bpm2 || v.bpm), s0 = v.accelFrom || 0, time = (s) => { const u = Math.max(0, s - s0); return at + d0 * s + (d1 - d0) * u * u / (2 * (S - s0)); };
   const master = G(JINGLE * v.vol, out), mix = G(1, master), tap = N(DelayNode, { maxDelayTime: 1, delayTime: Math.min(0.99, v.echoBeats * 4 * d0) }, G(v.echo, N(StereoPannerNode, { pan: 0.4 }, master)));
   mix.connect(tap); const send = wet ? G(v.wet, wet) : null; if (send) master.connect(send);
   const live = []; let sung = at, stop = at;
