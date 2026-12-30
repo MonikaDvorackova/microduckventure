@@ -185,7 +185,12 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     const inWater = pos.y < 0 && !P.dry, deep = pos.y + 0.55 * S < 0 && !P.dry; // deep: the head is under water too
     const boostStart = I.boost && !P.boostHeld; P.boostHeld = !!I.boost;
     P.boost = damp(P.boost, I.boost ? 1 : 0, I.boost ? 9 : 4, dt);
-    const backIn = I.y < -0.6 || !!I.back;
+    const fvA = vel.x * sin(P.yaw) - vel.z * cos(P.yaw);
+    P.backMem = max(0, (P.backMem || 0) - dt);
+    const goingBack = (P.mode === 'drive' && P.veh && P.veh.rail ? P.drv : fvA) < -0.5 || P.backMem > 0;
+    const backTap = I.sg > 0 && goingBack && I.y < 0.2;
+    const backIn = I.y < -0.6 || !!I.back || backTap;
+    if (backIn && I.go) P.backMem = 0.8;
     const ahead = !!((I.boost && !backIn) || I.y > 0.2 || I.cruise); P.ahead = ahead;
     P.rev = I.boost ? min(1, (P.rev || 0) + dt * P.pow.surge / 2.2) : max(0, (P.rev || 0) - dt / 0.6); // (the Time gem: the boost builds up twice as fast)
     const revK = P.rev * P.rev * (3 - 2 * P.rev);
@@ -196,7 +201,6 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     const C = P.cam;
     {
       const rail = P.mode === 'drive' && P.veh && P.veh.rail, geared = P.mode !== 'climb' && !rail, inSpace = P.mode === 'jet' && pos.y > 12000;
-      const fvA = vel.x * sin(P.yaw) - vel.z * cos(P.yaw);
       const brk = ((P.mode === 'swim' || P.mode === 'fly' || P.mode === 'jet' || rail) && I.brake) || ((P.mode === 'boat' || P.mode === 'drive') && !I.boost && I.y < -0.45 && fvA > 0.5);
       P.brk = brk;
       if (I.boost && !brk) {
@@ -353,7 +357,7 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       P.yawRate = damp(P.yawRate, onWater ? I.x * (0.75 + 0.95 * sf_) : 0, 6, dt); P.yaw += P.yawRate * dt;
       P.pitch = damp(P.pitch, 0, 8, dt); P.fwd.set(sin(P.yaw), 0, -cos(P.yaw));
       P.surge = max(0, P.surge - dt / (1.7 * P.pow.surge));
-      const pull = -I.y, back = (pull > 0.45 && pull > abs(I.x) * 0.8) || !!I.back, fv0 = vel.x * P.fwd.x + vel.z * P.fwd.z;
+      const pull = -I.y, back = (pull > 0.45 && pull > abs(I.x) * 0.8) || !!I.back || backTap, fv0 = vel.x * P.fwd.x + vel.z * P.fwd.z;
       P.bow = damp(P.bow, back && onWater ? min(1, max(0, fv0) / 14) : 0, back ? 7 : 4, dt);
       const target = (back ? (fv0 < 2.5 ? -(I.boost ? max(4.5, 0.5 * (sp[0] + (sp[1] - sp[0]) * gk * revK)) : 4.5) : 0) : I.boost ? sp[0] + (sp[1] - sp[0]) * gk * revK : I.go && ahead ? sp[0] : 0) * (1 + 0.38 * min(P.surge, 1.5)), k = back ? 2.6 : I.boost ? 2.3 : I.go && ahead ? 1.8 : 0.8;
       if (onWater) {
