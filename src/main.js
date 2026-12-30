@@ -262,12 +262,13 @@ async function boot() {
     gemCardEl.classList.add('on'); clearTimeout(gemCard.t); gemCard.t = setTimeout(() => gemCardEl.classList.remove('on'), 6200);
   }
   gemCardEl.onclick = () => gemCardEl.classList.remove('on');
-  let gemSeen = null;
+  let gemSeen = null, wampoTest = false;   // (wampoTest: a test visit opens the lake without the gems)
   function allGems() {
     save.allGems = 1; store(save); applyParts(); gems.crown(true, true); tel.ev('allgems');
-    gemCardEl.innerHTML = `<div class="all">${GEMS.map((d) => `<i style="--c:${d.css}"></i>`).join('')}</div><h3>All ${GEMS.length} gems</h3><p class="u">everything that can be measured, and freedom</p><p class="p">One more gear in space: 3 times faster again</p><p class="n">${(save.rings | 0).toLocaleString('en-US')} rings · ${featherN} feathers · ${((m) => m + (m > 1 ? ' minutes' : ' minute'))(Math.max(1, Math.round((save.secs || 0) / 60)))} of play</p>`;
+    gemCardEl.innerHTML = `<div class="all">${GEMS.map((d) => `<i style="--c:${d.css}"></i>`).join('')}</div><h3>All ${GEMS.length} gems</h3><p class="u">everything that can be measured, and freedom</p><p class="p">One more gear in space: 3 times faster again</p><p class="p">Far among the stars a giant wakes: Lake Wampo is open</p><p class="n">${(save.rings | 0).toLocaleString('en-US')} rings · ${featherN} feathers · ${((m) => m + (m > 1 ? ' minutes' : ' minute'))(Math.max(1, Math.round((save.secs || 0) / 60)))} of play</p>`;
     gemCardEl.classList.add('on'); clearTimeout(gemCard.t); gemCard.t = setTimeout(() => gemCardEl.classList.remove('on'), 9000);
     audio.pickup(0); setTimeout(() => audio.pickup(4), 350); setTimeout(() => audio.pickup(7), 700); flash.v = 1.2; buzz([30, 60, 30, 60, 90]);
+    setTimeout(() => toastLater('A giant wakes among the stars', 'Lake Wampo is open: fly up to space and follow the star dust', 8000), 9600);
   }
   // anonymous play data (core/telemetry.js: what goes out, and the switch in Options)
   const telWas = { n: 0, sum: 0 };
@@ -524,6 +525,9 @@ async function boot() {
     reactor() { return overWorld(space.reactorWorld || 'snow', () => overSpot(space.spots.reactor, space.reactorWorld || 'snow', 110)) ? 'The reactor' : ''; },
     star() { return overWorld(space.goalWorld || 'moon', () => overSpot(space.goal, space.goalWorld || 'moon', space.bramble ? 14 : 110)) ? (space.bramble ? 'The Amount gem' : 'The star') : ''; },
     nest() { return goNest(); },
+    // (placed again a few frames later: the lake's own frame settles round the duck as it arrives, its water's level the game's y = 0)
+    wampo() { wampoTest = true; space.wampo.open = true; const put = () => overSpot(space.spots.wampo, 'wampo', 40);
+      return overWorld('wampo', () => { put(); goWait = { n: 0, f: () => { put(); goWait = { n: 0, f: () => (put(), true) }; return true; } }; }) ? 'Lake Wampo' : ''; },
     light() { return light.spot() && overWorld('cheese', () => overSpot(light.spot(), 'cheese', 70)) ? 'The deep hole' : ''; },
     hole() { // 6,000 km from it, on the home side, looking at it (first gear still holds its own there)
       const b = space.spots && space.spots.blackhole, h = (space.places || []).find((p) => p.id === 'home'); if (!b || !h) return '';
@@ -560,6 +564,7 @@ async function boot() {
     tb('tSpace', 'Volcano · Energy', () => go('volcano')); tb('tSpace', 'Black hole · Mass', () => go('hole'));
     tb('tSpace', 'The Nest · ducklings', () => go('nest'));
     if (light.ok) tb('tSpace', 'The deep hole · Light gem', () => go('light'));
+    tb('tSpace', 'Lake Wampo · all gems', () => go('wampo'));
     $('testBtn').onclick = () => { panel('opts', false); panel('tests', true); }; $('testClose').onclick = () => panel('tests', false);
   }
   const MILES = [{ v: 343, name: 'Mach 1', sub: 'The speed of sound · 343 m/s', air: true }, { v: 7900, name: 'Orbital speed', sub: '7.9 km/s · fast enough to circle the Earth', home: true },
@@ -1048,6 +1053,10 @@ async function boot() {
     space.travel(P, WARP);
     { const w = goWait; if (w && (++w.n > 240 || (w.n > 2 && w.f())) && goWait === w) goWait = null; } // (a test shortcut's second step; it may set a third)
     const away = !!space.world;
+    { const dry = away && !space.world.sea; if (P.dry !== dry && (space.world || null) === wasAway) P.dry = dry; }   // a lake to go down into: over it the game's y = 0 is its water's level (space.world.sea)
+    // Lake Wampo opens when every gem is found (or for a test visit); the trail of star dust leads there until the duck has been
+    space.wampo.open = !!save.allGems || wampoTest; space.guideTo = space.wampo.open && !save.wampo ? 'wampo' : undefined;
+    if (away && space.world.id === 'wampo' && !save.wampo && save.allGems) { save.wampo = 1; store(save); }
     // (which world, not only whether there is one: from a world straight to another, by a test shortcut or between
     // two near moons, the ground and the gravity must follow)
     if ((space.world || null) !== wasAway) { wasAway = space.world || null; if (wasAway) tel.ev('enter', 'world:' + wasAway.id); setGround(away ? space.world.ground : null); P.dry = away; P.grav = away ? space.world.g : 1; quest.away = away; rings.mesh.visible = !away; boat.group.visible = ramps.group.visible = false; life.group.visible = !away; spray.mesh.visible = !away; }
@@ -1143,7 +1152,7 @@ async function boot() {
     G.uCurve.value = 1 / (2 * 600000) * sstep(1500, 12000, env.alt); // the horizon starts to curve high up
     sky.update(dt, camera, P, env); if (!away) land.update(dt, camera, P, env); space.update(dt, camera, P, env);
     { const low = !away && env.alt < 6000; if (low && space.U && space.U.uSp && space.U.uSp.value.x > 0) space.U.uSp.value.set(0, 0, 0, 0);
-      const cover = space.U && space.U.uSp && !low ? space.U.uSp.value.x : 0, seen = cover < 0.999 && !away; sea.group.visible = seen; gl.fx.water = seen; land.group.visible = seen; }
+      const cover = space.U && space.U.uSp && !low ? space.U.uSp.value.x : 0, seen = cover < 0.999 && !away; sea.group.visible = seen; gl.fx.water = seen || (away && !!space.world.sea); land.group.visible = seen; }
     const qs = quest.update(dt, P, camera, (it) => give(it.id));
     ducklings.update(dt, P, env, camera, away);
     nest.update(dt, P, space.world); nestTick(dt);
@@ -1161,7 +1170,7 @@ async function boot() {
     if (!homeSet && perf.n > 3) settleHome();
     if (!away && Math.abs(time - hudSent) > 0.5) { hudSent = time; const R = hudRects(); rings.setHud(RING_HUD.map((id) => R.find((r) => r[4] === id)).filter(Boolean), innerWidth, innerHeight); }
     if (!away) { rings.update(dt, P, camera, qs.goal, space.guide); spray.update(dt, P); ramps.update(dt, camera, P, env); }
-    if (!away || P.sky) boat.update(dt, P, env, time); else boat.group.visible = false; // (the boat sails among the stars too)
+    if (!away || P.sky || space.world.sea) boat.update(dt, P, env, time); else boat.group.visible = false; // (the boat sails among the stars too)
     lab.update(dt, camera, away); // LAB (after the boat: the comet surf leans the boat the game has just placed)
     labRides.update(dt, camera, away); // FROM LAB (after the boat: the comet surf leans the boat the game has just placed)
 
@@ -1187,7 +1196,7 @@ async function boot() {
     gl.frame(scene, camera);
 
     // sound state
-    aState.medium = away ? 'space' : y < 0 ? 'water' : y > 2500 ? 'space' : 'air'; aState.speed = P.speed; aState.boost = P.boost; aState.depth = -y; aState.vy = P.vel.y; aState.mode = P.mode;
+    aState.medium = away ? 'space' : y < 0 ? 'water' : y > 2500 ? 'space' : 'air'; aState.speed = P.speed; aState.boost = P.boost; aState.depth = -y; aState.vy = P.vel.y; aState.mode = P.mode; aState.place = away ? space.world.id : '';
 
     // ---- HUD (DOM writes only when something changed)
     hudT += dt;
@@ -1207,7 +1216,7 @@ async function boot() {
         : g && g.id === 'home' && (P.mode === 'fly' || P.mode === 'jet') && qs.dist < 4000 ? (touchUI() ? ' · STOP close to the ground to land' : ' · Space close to the ground to land')
         : g && g.id === 'home' && P.size < 1.5 ? (touchUI() ? ' · as a giant: the size button' : ' · as a giant: key G')
         : g && g.id === 'home' && P.mode === 'walk' && qs.dist > 400 ? (touchUI() ? ' · tap the stick to run' : ' · hold Shift to run') : '';
-      const t = bey ? `Nothing out here · the nearest world, ${bey.name}, is behind you · <b>${kmTxt(bey.dist)}</b>` : g ? `${g.hint}${tip} · <b>${qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000).toLocaleString('en-US') + ' km'}</b>` : gems.count() < gems.total ? leftLine() : P.size > 1.5 ? 'You found everything · <b>giant</b>' : 'You found everything · <b>tiny</b>';
+      const t = bey ? `Nothing out here · the nearest world, ${bey.name}, is behind you · <b>${kmTxt(bey.dist)}</b>` : g ? `${g.hint}${tip} · <b>${qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000).toLocaleString('en-US') + ' km'}</b>` : gems.count() < gems.total ? leftLine() : save.allGems && !save.wampo && !away ? `A giant woke among the stars · Lake Wampo is open${P.pos.y < 12000 ? (touchUI() ? ' · tap the stick and climb to space' : ' · hold Shift and climb to space') : ' · follow the star dust'} · <b>${kmTxt(P.pos.distanceTo(space.spots.wampo))}</b>` : P.size > 1.5 ? 'You found everything · <b>giant</b>' : 'You found everything · <b>tiny</b>';
       if (t !== goalText) { goalText = t; goal.innerHTML = t; if (time - nestFit.t > 0.5 || time < nestFit.t || !nestFit.left) { nestFit.t = time; fitNest(); } }
       body.classList.toggle('scene', !!space.scene && !menu);
       // and the words held during it wait 5 s more, so that the gem's card comes alone (a trick met in the tunnel came out
@@ -1380,7 +1389,6 @@ async function boot() {
   const IDLE = { x: 0, y: 0, go: 0, boost: 0 };
 
   function start(st) {
-    if (st === 'lastgem') { lastGem(); return; }
     mile.i = 0;
     // 'boat' starts aboard, between the first swim and the wings; the later starts own the boat too
     const order = ['sea', 'swim', 'boat', 'sky', 'jet', 'space', 'giant'], k = order.indexOf(st); if (k < 0) return;
@@ -1396,21 +1404,6 @@ async function boot() {
     else if (st === 'space') { player.place(0, 0, 40000); player.setMode('jet'); P.pitch = 0.5; }
     else if (st === 'giant') { player.place(isl.x, isl.z); player.setMode('walk'); }
     P.cam.yaw = P.yaw; P.grounded = st === 'sea' || st === 'giant';
-  }
-  function lastGem() {
-    if (save.test !== 'lastgem' && saves.hasProgress(save)) {
-      if (!saves.requestNew()) { toast('No room for a test game', 'Remove a game under Games, then try again', 4200); return; }
-      const q = new URLSearchParams(location.search); q.delete('goto'); q.set('start', 'lastgem'); q.set('play', '');
-      remember(); saves.touch(); Q.keep('load', '');
-      location.replace(location.pathname + '?' + q.toString().replace(/=(&|$)/g, '$1') + location.hash);
-      return;
-    }
-    save.test = 'lastgem'; save.seen = 1; save.small = 1; delete save.ride; save.sky = 0;
-    save.got = {}; for (const p of PARTS) save.got[p.id] = 1;
-    save.gems = {}; for (const d of GEMS) if (d.id !== 'mass') save.gems[d.id] = 1;
-    save.allGems = 0; store(save);
-    applyParts(true); quest.load(save.got); gems.load(save.gems); gems.crown(false); gemPow(); showGems();
-    setTimeout(() => { if (go('hole')) toast('Before the last gem', `${GEMS.length - 1} of ${GEMS.length} gems · the last one, Mass, is inside the black hole ahead`, 5200); }, 600);
   }
   // an autopilot that plays the quest (tests, captures, and a demo mode): it only moves the same thumb a player has
   const v5 = new THREE.Vector3();
