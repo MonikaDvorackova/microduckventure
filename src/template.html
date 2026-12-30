@@ -62,6 +62,28 @@ body.t .pills button { min-height: 44px; padding: .6em 1.25em; font-size: .85em;
 /* Options, which game to replace, About: a sheet over the menu that scrolls when the screen is small */
 .panel { position: absolute; inset: 0; display: none; padding: max(1.2em, env(safe-area-inset-top)) 1.2em max(1.2em, env(safe-area-inset-bottom)); background: #03131cb8; text-align: center; overflow-y: auto; touch-action: pan-y; }
 .panel.on { display: grid; }
+#labNote { margin: 0 0 1em; font: 600 .9em/1.4 system-ui, sans-serif; color: #d8f6ff; text-shadow: 0 1px 6px #0009; }
+#labNote a { color: #9ff6ff; pointer-events: auto; text-decoration: underline; }
+#labNote:empty { display: none; }
+#labBtn small { display: block; margin-top: .15em; font-size: .78em; font-weight: 600; letter-spacing: .04em; opacity: .75; }
+.labWarn { padding: .6em .8em; border-radius: 10px; background: #ffb02022; box-shadow: inset 3px 0 0 #ffb020; color: #ffe9c2 !important; }
+#labList h3 { margin: 1.2em 0 .5em; }
+#raceLink { width: 100%; margin: .6em 0; padding: .6em .8em; border-radius: 10px; border: 0; background: #0f3a4c; color: #cfeef5; font: 500 .72em/1.3 ui-monospace, monospace; }
+#raceChip { position: absolute; left: 50%; transform: translateX(-50%); top: calc(max(.7em, env(safe-area-inset-top)) + 4.6em); padding: .45em 1.1em; border-radius: 999px; background: #1b0a26d9; color: #ffd8f4; box-shadow: inset 0 0 0 2px #ff7ad9; font: 800 .8em/1.2 system-ui, sans-serif; letter-spacing: .04em; pointer-events: auto; white-space: nowrap; }
+@media (max-width: 760px) { #raceChip { top: calc(max(.7em, env(safe-area-inset-top)) + 12.2em); } } /* (under the vehicle pill and the gem counter) */
+.lgo { display: block; width: 100%; margin: .45em 0; padding: .7em 1em; border-radius: 14px; background: #0f3a4c; color: #e8fbff; text-align: left; font-size: .9em; }
+.lgo b { display: block; font-weight: 800; }
+.lgo small { display: block; opacity: .75; font-weight: 500; }
+#labPill { position: absolute; top: calc(max(.7em, env(safe-area-inset-top)) + 7.8em); right: max(.8em, env(safe-area-inset-right)); padding: .35em .9em; border-radius: 999px; background: #ff7ad9cc; color: #2a0320; font: 900 .72em/1.2 system-ui, sans-serif; letter-spacing: .08em; pointer-events: auto; }
+@media (max-width: 760px) { #labPill { top: calc(max(.7em, env(safe-area-inset-top)) + 16em); } } /* (under the game's gem counter) */ /* (after the rule above: written before it, it never applied on phones) */
+body.labDisc .pl[data-pid="hole"] { display: none !important; } /* (its "0 km" read wrong while circling it) */
+#labHeat, #labLap { position: absolute; left: max(.9em, env(safe-area-inset-left)); bottom: calc(max(.8em, env(safe-area-inset-bottom)) + 2.4em); font: 800 1.05em/1 ui-monospace, monospace; letter-spacing: .04em; text-shadow: 0 0 10px rgba(255, 110, 30, .9), 0 1px 2px #000; pointer-events: none; z-index: 6; }
+body:not(.g) #labHeat, body:not(.g) #labLap { display: none !important; }
+#labLap { color: #ffd39a; }
+#labSmoke { display: none; position: absolute; right: max(1.1em, env(safe-area-inset-right)); bottom: calc(max(1.6em, env(safe-area-inset-bottom)) + clamp(84px, 24vmin, 128px) + clamp(58px, 16vmin, 86px) + 2em); padding: .55em .9em; border-radius: 1.4em; border: 2px solid rgba(255, 255, 255, .55); background: rgba(20, 30, 40, .45); color: #fff; font: 800 .8em/1 system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; touch-action: none; z-index: 6; }
+#labSmoke.on { background: rgba(255, 255, 255, .85); color: #123; }
+body.g.t #labSmoke { display: block; }
+
 #menu:has(.panel.on) > :not(.panel), #menu:has(#about.on) > :not(#about) { visibility: hidden; }
 .panel > div { margin: auto; width: min(29em, 100%); font-weight: 500; line-height: 1.5; }
 .panel h2 { margin: 0 0 .9em; font: 900 1.7em/1 system-ui, sans-serif; color: #ffe9a8; }
@@ -191,6 +213,7 @@ body:has(#gemPanel.on) :is(#toast, .pl, #arrow, #arrowD) { opacity: 0 !important
 #gemPanel p span { opacity: .75; font-size: .92em; }
 #gemCard { position: absolute; left: 50%; top: 58%; transform: translate(-50%, -50%) scale(.9); width: min(21em, 86vw); padding: 1.3em 1.2em 1.1em; border-radius: 22px; background: #03131cd9; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); text-align: center; color: #fff; opacity: 0; transition: opacity .35s, transform .35s; pointer-events: none; z-index: 6; }
 #gemCard.on { opacity: 1; transform: translate(-50%, -50%) scale(1); pointer-events: auto; }
+body.t #gemCard.on { pointer-events: none; } /* on a phone a thumb under it still steers: it closes by itself */
 #gemCard > i, #gemCard .all i { display: inline-block; width: 3.6em; height: 3.6em; margin: .9em 0 1.3em; border-radius: 8px; transform: rotate(45deg); background: linear-gradient(135deg, #fff 0%, var(--c) 42%, var(--c) 70%, #0008 130%); box-shadow: 0 0 1.6em var(--c), inset 0 0 .8em #fff6; animation: gemBeat 1.6s ease-in-out infinite; }
 #gemCard .all i { width: 1.2em; height: 1.2em; margin: .6em .42em 1em; border-radius: 3px; }
 @keyframes gemBeat { 50% { transform: rotate(45deg) scale(1.12); } }
@@ -364,21 +387,38 @@ body.t #stickRest { display: block; }
   <button id="nest" class="hb" aria-label="Customize and pet your duck"><svg viewBox="0 0 24 24"><path d="M3 13c1 4.5 4.6 7 9 7s8-2.5 9-7M5 13h14M9.5 13a2.5 3.2 0 0 1 5 0M7 16.5l2 1M17 16.5l-2 1M11 17.5h2"/></svg><span class="l">Customize &amp; pet your duck</span><span class="s">Pet &amp; customize</span></button>
   <button id="sizeBtn" class="hb" aria-label="Giant or tiny" title="Giant or tiny · G" style="display:none"><svg viewBox="0 0 24 24"><path id="sizeIco" d=""/></svg><span class="cap" id="sizeCap"></span></button>
   <button id="look" class="hb" aria-label="Look around: drag from here, tap to recentre"><svg viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.8"/></svg></button>
+  <button id="labPill">LAB</button>
+  <button id="raceChip" style="display:none"></button>
   <button id="jump" class="hb">Jump</button>
 </div>
 <div id="ui"></div>
 <div id="fade"></div>
 <div id="menu">
   <h1><small>Micro</small>Duckventure</h1>
+  <p id="labNote"></p>
   <p id="sub">Pilot a Microduck. Find its missing parts.</p>
   <div id="bar"><i id="barI"></i></div>
   <p id="status">Loading</p>
   <div id="soft" style="display:none"><p><b>Your browser is drawing without the graphics card</b>, so the game will be slow. <span class="how"></span></p><button id="softOk">Got it</button></div>
   <button id="go">Dive in</button>
-  <div id="row" class="pills"><button id="saveBtn" style="display:none">Save</button><button id="newBtn">New game</button><button id="tricksBtn">Tricks</button><button id="creaturesBtn" style="display:none">Creatures</button><button id="optBtn">Options</button></div>
+  <div id="row" class="pills"><button id="saveBtn" style="display:none">Save</button><button id="labBtn">Lab<small>Spoilers</small></button><button id="newBtn">New game</button><button id="tricksBtn">Tricks</button><button id="creaturesBtn" style="display:none">Creatures</button><button id="optBtn">Options</button></div>
   <div id="saved"><p id="slotsSay" aria-live="polite"></p><div id="slots"></div></div>
   <p id="real">Microduck really exists: <a href="https://www.youtube.com/watch?v=MEYsC6ikATo" target="_blank" rel="noopener">videos filmed in my living room</a> · <a href="https://store.pollen-robotics.com/" target="_blank" rel="noopener">the shop</a></p>
   <p id="ver"></p>
+  <div id="labPanel" class="panel"><div>
+    <h2>Lab</h2>
+    <p class="labWarn">This menu lets you try some unique moments of the game. Very handy when iterating on ideas as a developer. New players: careful, it may spoil your discovery.</p>
+    <p>Jump straight to an experiment or a step of the story. A jump sets your story to that point. While playing: the L key, or the LAB button.</p>
+    <div id="labList"></div>
+    <button id="labClose" class="close">Close</button>
+  </div></div>
+  <div id="racePanel" class="panel"><div>
+    <h2 id="raceTitle">Ghost race</h2>
+    <p id="raceText"></p>
+    <input id="raceLink" readonly aria-label="Race link">
+    <div class="pills" id="raceBtns"><button id="raceCopy">Copy the link</button><button id="raceShare" style="display:none">Share…</button><button id="raceGo">Race it</button></div>
+    <button id="raceClose" class="close">Close</button>
+  </div></div>
   <div id="games" class="panel"><div>
     <h2>Games</h2>
     <p id="gamesSay"></p>
