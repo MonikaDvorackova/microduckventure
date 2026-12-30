@@ -73,9 +73,20 @@ export function createLab(ctx) {
 
   // ---- idea 10: ride a manta
   const manta = createMantaRide({ scene, P, life: ctx.life, can(on) { if (on) { P.can.fly = false; P.can.boat = false; } else ctx.applyParts(); } });
+  // the ride's card must be read (another card, a duckling's, could take its place: then Space, pressed to get on,
+  // let go): shown again once the other card is gone, until it has stood 2 s
+  let mantaCard = null;
+  const sayManta = () => toast('A manta carries you', 'Steer it · ' + (touchUI() ? 'BOOST' : 'Shift') + ' beats faster · at the surface it leaps · ' + (touchUI() ? 'STOP' : 'Space') + ' lets go', 4200);
+  function mantaCardStep(dt) {
+    if (!mantaCard) return;
+    if (manta.st.mode !== 'ride') { mantaCard = null; return; }
+    const t = $('toast'), on = !!t && t.classList.contains('on'), first = on && t.firstChild && t.firstChild.nodeType === 3 ? t.firstChild.textContent : '';
+    if (first === 'A manta carries you') { mantaCard.seen += dt; if (mantaCard.seen > 2) mantaCard = null; }
+    else if (!on) sayManta();
+  }
   manta.on = {
     offer() { toast('A manta ray', 'Swim onto its back', 2600); },
-    mount() { audio.pickup(0); audio.splash(0.4); buzz([15, 40, 15]); flash.v = max(flash.v, 0.25); toast('A manta carries you', 'Steer it · ' + (touchUI() ? 'BOOST' : 'Shift') + ' beats faster · at the surface it leaps · ' + (touchUI() ? 'STOP' : 'Space') + ' lets go', 4200); },
+    mount() { audio.pickup(0); audio.splash(0.4); buzz([15, 40, 15]); flash.v = max(flash.v, 0.25); mantaCard = { seen: 0 }; sayManta(); },
     leap(n) { audio.splash(1); audio.quack(1.3, 1); buzz(20); if (n === 1 || n % 5 === 0) toast(n === 1 ? 'Manta leap!' : n + ' leaps', '', 1300); },
     splash() { audio.splash(0.8); },
     off() { audio.chirp(); toast('Bye, manta', 'Find another one to ride', 1800); },
@@ -208,14 +219,12 @@ export function createLab(ctx) {
   let pendingRace = null;
   { const m = /#race=([\w\-.]+)/.exec(location.hash); if (m) { pendingRace = ghost.load(m[1]); if (pendingRace) { const s = $('labNote'); if (s) s.innerHTML = '<b>A friend challenges you to a race!</b> Tap Dive in: race their see-through duck to the gold ring (' + pendingRace.dur.toFixed(1) + ' s to beat)'; } } }
 
-  // ---- loops in flight: OFF by default (on, holding climb loops over the top and never reaches space: a newcomer
-  // must be able to fly up to space by holding climb); turned on in the Lab, kept between visits; ?loops=1 in the address
-  const setLoops = (on) => { P.loops = !!on; try { localStorage.setItem('dvLabLoops', on ? '1' : '0'); } catch {} };
-  { const q = new URLSearchParams(location.search).get('loops'); let v = null; try { v = localStorage.getItem('dvLabLoops'); } catch {}
+  const setLoops = (on) => { P.loops = !!on; try { localStorage.setItem('dvLabLoops2', on ? '1' : '0'); } catch {} };
+  { const q = new URLSearchParams(location.search).get('loops'); let v = null; try { v = localStorage.getItem('dvLabLoops2'); } catch {}
     P.loops = q !== null ? q !== '0' : v === '1'; }
 
-  const setOneFly = (on) => { P.oneFly = !!on; try { localStorage.setItem('dvLabOneFly', on ? '1' : '0'); } catch {} ctx.applyParts(); };
-  { const q = new URLSearchParams(location.search).get('onefly'); let v = null; try { v = localStorage.getItem('dvLabOneFly'); } catch {}
+  const setOneFly = (on) => { P.oneFly = !!on; try { localStorage.setItem('dvLabOneFly2', on ? '1' : '0'); } catch {} ctx.applyParts(); };
+  { const q = new URLSearchParams(location.search).get('onefly'); let v = null; try { v = localStorage.getItem('dvLabOneFly2'); } catch {}
     P.oneFly = q !== null ? q !== '0' : v !== '0'; }
   // (the bar and the card both say Rocket wings: a phone pass found "Jetpack" in the bar
   // after a test shortcut, whose save has no ride number (the game then shows the last vehicle), and the game's "Wings"
@@ -234,11 +243,41 @@ export function createLab(ctx) {
     }
     downTap = false;
     const r = rideOf(sv); shownWas = P.veh ? -1 : sv.sky && r >= 3 ? 2 : r;
-    if (!merged() || r < 3) return;
-    const nm = $('rideName'); if (nm && nm.textContent !== 'Rocket wings') nm.textContent = 'Rocket wings';
-    const t = $('toast'), w = t && t.classList.contains('on') && t.firstChild && t.firstChild.nodeType === 3 ? t.firstChild.textContent : '';
-    if (w === 'Wings' || w === 'Jetpack') ctx.toast('Rocket wings', 'Flies and rockets to space · from the ground: one jump takes off' + (ctx.touchUI() ? '' : ' · keys 1 to 5 change vehicle'), 2000);
+    if (!merged() || r < 3) { zoneWas = null; return; }
+    if (!P.labForm) { // (the released way: one name, Rocket wings, and its card for the game's Wings and Jetpack cards)
+      const nm0 = $('rideName'); if (nm0 && nm0.textContent !== 'Rocket wings') nm0.textContent = 'Rocket wings';
+      const t = $('toast'), w = t && t.classList.contains('on') && t.firstChild && t.firstChild.nodeType === 3 ? t.firstChild.textContent : '';
+      if (w === 'Wings' || w === 'Jetpack') ctx.toast('Rocket wings', 'Flies and rockets to space · from the ground: one jump takes off' + (ctx.touchUI() ? '' : ' · keys 1 to 5 change vehicle'), 2000);
+      return;
+    }
+    // (a Lab switch, on by default) one flying thing that changes by itself (the game's own rule: the wings rocket on Shift and come back when slow or
+    // low; past the air, 12 km up, or by a world of space, the jetpack): the bar names the form it has now, and a short
+    // card says when it leaves the air or comes back into it (near a planet it is slower: the wings say why)
+    const form = P.mode === 'jet' ? 'Jetpack' : 'Wings';
+    const nm = $('rideName'); if (nm && nm.textContent !== form) nm.textContent = form;
+    const flying = P.mode === 'fly' || P.mode === 'jet', zone = (ctx.space && ctx.space.world) || P.pos.y > 12000 ? 'space' : 'air', now = performance.now() / 1000;
+    if (flying && zoneWas && zone !== zoneWas && now - zoneT > 4) {
+      zoneT = now;
+      zoneCard = zone === 'space' ? ['Jetpack', 'Out of the air: space speed · more gears: ' + (ctx.touchUI() ? 'press the stick' : 'Shift'), 2400]
+        : ['Back in the air', 'Slower near a planet · the wings take over as you slow · ' + (ctx.touchUI() ? 'press the stick' : 'Shift') + ' rockets', 2600];
+    }
+    if (flying) zoneWas = zone;
+    // (the game's own cards come at the same moments, Mach 1 and escape speed on the way up: this one waits for the
+    // slot to be free, up to 8 s, rather than be wiped at once)
+    if (zoneCard) { const t = $('toast'); if (now - zoneT > 8 || zone !== (zoneCard[0] === 'Jetpack' ? 'space' : 'air')) zoneCard = null; else if (!t || !t.classList.contains('on')) { ctx.toast(...zoneCard); zoneCard = null; } }
   }
+  let zoneCard = null;
+  let zoneWas = null, zoneT = -1e9;
+  const setFlipInv = (on) => { P.labFlipInv = !!on; try { localStorage.setItem('dvLabFlipInv', on ? '1' : '0'); } catch {} };
+  { let v = null; try { v = localStorage.getItem('dvLabFlipInv'); } catch {} P.labFlipInv = v !== '0'; }
+  const setHoleEnd = (on) => { if (ctx.space) (ctx.space.labs || (ctx.space.labs = {})).holeEnd = !!on; try { localStorage.setItem('dvLabHoleEnd', on ? '1' : '0'); } catch {} };
+  const holeEnd = () => !!(ctx.space && ctx.space.labs && ctx.space.labs.holeEnd);
+  { let v = null; try { v = localStorage.getItem('dvLabHoleEnd'); } catch {} if (v === '1') setHoleEnd(true); }
+  const setComets = (on) => { if (ctx.space) (ctx.space.labs || (ctx.space.labs = {})).comets = !!on; try { localStorage.setItem('dvLabComets', on ? '1' : '0'); } catch {} };
+  const comets = () => !!(ctx.space && ctx.space.labs && ctx.space.labs.comets);
+  { let v = null; try { v = localStorage.getItem('dvLabComets'); } catch {} if (v === '1') setComets(true); }
+  const setForm = (on) => { P.labForm = !!on; try { localStorage.setItem('dvLabForm', on ? '1' : '0'); } catch {} };
+  { const q = new URLSearchParams(location.search).get('form'); let v = null; try { v = localStorage.getItem('dvLabForm'); } catch {} P.labForm = q !== null ? q !== '0' : v !== '0'; }
 
   // ---- the jump menu
   // the game's start() places the duck for a stage but resets what was found to that stage: a jump of the lab only
@@ -308,7 +347,7 @@ export function createLab(ctx) {
     { id: 'holelap', group: 'More experiments', name: 'Last lap round the black hole', note: 'in the boat on the disc of fire, near its rim', go() {
       stage('space'); setTimeout(() => holeLap.place(), 300); } },
     { id: 'onefly', group: 'Switches', toggle: true, get name() { return 'One flying vehicle: ' + (P.oneFly ? 'on' : 'off'); },
-      note: 'On (the game\'s way): once the jetpack is found, the wings gain its rockets: one flying vehicle, "Rocket wings" (keys 4 and 5 both take it). Off: wings and jetpack apart.',
+      note: 'On (the game\'s way): once the jetpack is found, one flying vehicle: wings in a planet\'s air, the jetpack when it rockets or leaves the air (keys 4 and 5 both take it). Off: wings and jetpack apart.',
       go() { setOneFly(!P.oneFly); } },
     { id: 'route', group: 'Switches', toggle: true, get name() { return 'Route among the stars: ' + (ctx.space.dbg && ctx.space.dbg.route === false ? 'off' : 'on'); },
       note: 'Lines of light join the worlds in the order to visit them; the next leg pulses (a design for the space guide). Off: as in the game.',
@@ -320,6 +359,18 @@ export function createLab(ctx) {
       note: 'On: the nose goes past straight up or down, for full loops (wings, jetpack, space). Off: it stops at 89 degrees, as in the game.',
       go() { setLoops(!P.loops); } },
     { id: 'record', group: 'Ghost race', name: 'Record a race', note: 'from where you are, up to 40 s · then a link for a friend', go() { setTimeout(() => ghost.record(), 50); } },
+    { id: 'form', group: 'Switches', toggle: true, get name() { return 'The flyer names its form: ' + (P.labForm ? 'on' : 'off'); },
+      note: 'With one flying vehicle: the bar says Wings in a planet\'s air and Jetpack when it rockets or leaves the air, and a short card when it leaves the air (12 km up) or comes back.',
+      go() { setForm(!P.labForm); } },
+    { id: 'holeend', group: 'New, not tested yet', toggle: true, get name() { return 'Black hole: a longer end, and 42: ' + (holeEnd() ? 'on' : 'off'); },
+      note: 'Within 3 of its radii nothing gets out: a slow spiral, the camera turns to the hole, a 42 before the tunnel. Off by default until tested.',
+      go() { setHoleEnd(!holeEnd()); } },
+    { id: 'comets', group: 'New, not tested yet', toggle: true, get name() { return 'Comets: the view looks ahead, and a comet to the Black Hole: ' + (comets() ? 'on' : 'off'); },
+      note: 'Riding a comet, the view looks where it goes, and one comet heads for the Black Hole. Off by default until tested.',
+      go() { setComets(!comets()); } },
+    { id: 'flipinv', group: 'Switches', toggle: true, get name() { return 'Stunt flips follow reversed up and down: ' + (P.labFlipInv ? 'on' : 'off'); },
+      note: 'With up and down reversed in the options, a vehicle\'s flip in the air turns the other way, as the arrows do in flight.',
+      go() { setFlipInv(!P.labFlipInv); } },
     // (the game's own places, with its test shortcuts: "Every place", in the game's content above)
     ...(ctx.goto ? [] : [
     { id: 'sea', group: 'The story', name: 'Sea floor', note: 'The start', go() { start('sea'); } },
@@ -376,7 +427,7 @@ export function createLab(ctx) {
     update(dt, camera, away) {
       if (pendingRace && !ctx.isMenu()) { const r = pendingRace; pendingRace = null; ghost.race(r); }
       ghost.update(dt, ctx.isMenu());
-      if (ownStorm) storm.update(dt, camera, P, away); if (!rides) { spout.update(dt, camera, away); sfx.update(dt, camera, away); surf.update(dt, camera, away); } lava.update(dt, camera, away); fall.update(dt, camera, away); splash.update(dt); writer.update(dt, camera, away, ctx.isMenu()); sling.update(dt, camera, away); holeLap.update(dt); route.update(dt); if (ctx.isMenu()) lapEl.style.display = 'none'; if (ctx.isMenu()) heatEl.style.display = 'none'; manta.update(dt, away); stunts.update(dt, away, ctx.duck); sky.update(dt, camera, away);
+      if (ownStorm) storm.update(dt, camera, P, away); if (!rides) { spout.update(dt, camera, away); sfx.update(dt, camera, away); surf.update(dt, camera, away); } lava.update(dt, camera, away); fall.update(dt, camera, away); splash.update(dt); writer.update(dt, camera, away, ctx.isMenu()); sling.update(dt, camera, away); holeLap.update(dt); route.update(dt); if (ctx.isMenu()) lapEl.style.display = 'none'; if (ctx.isMenu()) heatEl.style.display = 'none'; manta.update(dt, away); mantaCardStep(dt); stunts.update(dt, away, ctx.duck); sky.update(dt, camera, away);
       if (!rides) surf.lean();
       if (!rides && surf.st.ended) { surf.st.ended = false; if (!P.skyBoat) ctx.moorBoat(); } // (the game moored the boat where the surf ended: put it away; unless the boat sails on in the sky, the game's own)
     },

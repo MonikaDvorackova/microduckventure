@@ -114,7 +114,7 @@ export function createStunts({ scene, P, space, setGround }) {
       st.vy = vy; st.airT += dt;
       const g = st.g || 9.8, h = wrapped ? max(0, P.pos.y - wrapped(P.pos.x, P.pos.z)) : 0;
       st.tLeft = (vy + Math.sqrt(max(0, vy * vy + 2 * g * h))) / g;
-      st.fp = spin(st.fp, 'p', I.y, dt); st.fr = spin(st.fr, 'r', I.x, dt);
+      st.fp = spin(st.fp, 'p', (I.inv && P.labFlipInv ? -1 : 1) * (I.y || 0), dt); st.fr = spin(st.fr, 'r', I.x, dt); // (a Lab switch, on by default: with up and down reversed in the options, the flips follow)
     } else if (st.air) {
       st.air = false;
       const np = Math.round(st.fp / (2 * PI)), nr = Math.round(st.fr / (2 * PI)), ep = st.fp - np * 2 * PI, er = st.fr - nr * 2 * PI;
