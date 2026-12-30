@@ -270,7 +270,7 @@ body.t #stickRest { display: block; }
 #guide { position: absolute; left: 50%; bottom: calc(max(1.6em, env(safe-area-inset-bottom)) + 12vh); transform: translate(-50%, 8px); width: max-content; max-width: min(86vw, 30em); box-sizing: border-box; padding: .5em 1.1em; border-radius: 1.1em; background: #03131cc9; box-shadow: inset 0 0 0 1.5px #9ff6ff88, 0 4px 18px #0006; font: 800 clamp(15px, 1.6vh + .7vw, 26 * var(--u))/1.3 system-ui, sans-serif; color: #fff; text-align: center; text-wrap: balance; opacity: 0; transition: opacity .35s, transform .35s; pointer-events: none; }
 #guide.on { opacity: 1; transform: translate(-50%, 0); }
 #guide b { color: #ffd27a; }
-@media (max-width: 760px) and (min-height: 461px) { #guide { bottom: calc(max(1.6em, env(safe-area-inset-bottom)) + clamp(150px, 23vh, 250px)); } } /* upright: over the thumbs */
+@media (max-width: 760px) and (min-height: 461px) { #guide { left: auto; right: max(.8em, env(safe-area-inset-right)); bottom: calc(max(.8em, env(safe-area-inset-bottom)) + 7.4em); max-width: calc(100vw - 172px); transform: translateY(8px); font-size: clamp(15px, 4.1vw, 19px); } #guide.on { transform: none; } } /* upright: beside the stick, over JUMP, clear of the duck and of the speed gauge */
 @media (max-height: 460px) { #guide { bottom: calc(max(.8em, env(safe-area-inset-bottom)) + 3.4em); max-width: 46vw; font-size: 14px; } }
 #guideArrow { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .3s; pointer-events: none; }
 #guideArrow.on { opacity: 1; }
