@@ -80,7 +80,7 @@ void main() {
   // the duck's soft shadow
   vec2 dd = p.xz - uDuck.xz; float hab = max(uDuck.y - p.y, 0.);
   float sh = exp(-dot(dd, dd) / (uDuck.w * uDuck.w * (1. + hab * .5 / uDuck.w))) * ss(7. * uDuck.w, 0., hab) * .6;
-  vec3 E = sunE(p.y) * (1. - sh) * (1. - .3 * kel) * (1. - .55 * kelpShade(p)); // sea pass: dappled shade of the kelp
+  vec3 E = sunE(p.y) * (1. - sh) * (1. - .45 * kel);
   float ndl = sat(dot(N, L));
   vec3 am = (amb(p, N, 1.) + sideLight(p, N, .6)) * ao * (1. - sh * .5);
   vec3 dl = p.y > 0. ? E * ndl : E * ndl * (.12 + mix(vec3(.5), ca, ss(.1, .45, dot(n0, L))) * 1.05); // sea pass: the floor's caustics a little softer now that more light comes down
@@ -314,7 +314,7 @@ void main() {
   vec3 p = iP.xyz * B + vec3(t * .22, t * .05, t * .13) + .5 * vec3(sin(t * .3 + iP.x * 60.), sin(t * .23 + iP.y * 50.), cos(t * .27 + iP.z * 70.));
   p = uCam + (fract((p - uCam) / B + .5) - .5) * B;
   float d = length(p - uCam);
-  float sz = .014 + .07 * iP.w * iP.w * iP.w; // sea pass (bigger, softer specks close by)
+  float sz = .012 + .045 * iP.w * iP.w * iP.w;
   vec3 r = normalize(uCR), up = normalize(uCU);
   float sp = length(uCamVel);
   // at speed each speck becomes a thin streak along the way the water rushes past (same light, spread out)
@@ -322,8 +322,8 @@ void main() {
   float wd = max(sz, d * .0014); // sea pass (about a pixel: a far speck grows and dims, never flickers)
   vec3 w = p + (r * q.x + up * q.y) * wd - normalize(uCamVel + vec3(1e-4)) * ((q.y * .5 + .5) * st);
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); vUv = q; vWp = p;
-  float fade = ss(B * .5, B * .32, d) * ss(.8, 2.6, d) * min(1., sz / (d * .0014)) * ss(-.3, -1.5, p.y); // sea pass
-  float bm = .7 + 3.2 * ss(.8, 1., textureLod(uWaterTex, cuv(p) / 4.1, 0.).r); // sea pass: brighter where it drifts through a caustic beam
+  float fade = ss(B * .5, B * .32, d) * ss(1.2, 4., d) * min(1., sz / (d * .0014)) * ss(-.3, -1.5, p.y); // sea pass
+  float bm = .7 + 2.4 * ss(.8, 1., textureLod(uWaterTex, cuv(p) / 4.1, 0.).r); // sea pass: brighter where it drifts through a caustic beam
   float tw = .6 + .4 * sin(t * (1. + iP.w * 2.) + iP.x * 100.);
   vPr = vec4(fade * tw * (1. + 2.5 * ss(10., 40., sp)) / (1. + st / (wd * 6.)), bm, iP.w, d); // sea pass
 }`;
@@ -333,7 +333,7 @@ in vec2 vUv; flat in vec4 vPr; in vec3 vWp;
 void main() {
   float r = length(vUv);
   float m = ss(1., .2, r);
-  vec3 c = (sunE(vWp.y) * vPr.y * .8 + amb(vWp, vec3(0., 1., 0.), 1.) * .3) * mix(vec3(1.), vec3(.7, 1., .9), vPr.z) * 2.; // sea pass
+  vec3 c = (sunE(vWp.y) * vPr.y * .8 + amb(vWp, vec3(0., 1., 0.), 1.) * .3) * mix(vec3(1.), vec3(.7, 1., .9), vPr.z) * 1.6; // sea pass
   fragColor = vec4(min(max(c * m * m * vPr.x * exp(-SIG.g * vPr.w), vec3(0.)), vec3(8.)), 0.);
 }`;
 
@@ -450,29 +450,6 @@ export function createSea(ctx) {
       colData[i * 4] = x; colData[i * 4 + 1] = y; colData[i * 4 + 2] = z; colData[i * 4 + 3] = H;
     }
   }
-  // sea pass: a top-down map of the kelp round the camera (r how much a column covers, g its top), redrawn when the
-  // camera has moved 12 m: the light shafts get dark lanes and the floor dappled shade (shaderlib.js kelpShade)
-  const KS_N = Q.tier > 1 ? 64 : 128, KS_W = 128, ksData = new Uint8Array(KS_N * KS_N * 2);
-  const ksTex = new THREE.DataTexture(ksData, KS_N, KS_N, THREE.RGFormat, THREE.UnsignedByteType);
-  ksTex.magFilter = ksTex.minFilter = THREE.LinearFilter; ksTex.needsUpdate = true; G.uKelpSh.value = ksTex;
-  let ksX = 1e9, ksZ = 1e9;
-  function updateShade(cx, cz) {
-    if (Math.abs(cx - ksX) < 12 && Math.abs(cz - ksZ) < 12) return;
-    ksX = Math.round(cx); ksZ = Math.round(cz); ksData.fill(0);
-    const tx = KS_N / KS_W, x0 = ksX - KS_W / 2, z0 = ksZ - KS_W / 2, R = 2.4 * tx;
-    for (let i = 0; i < NSLOT; i++) {
-      const H = colData[i * 4 + 3]; if (H <= 0) continue;
-      const u = (colData[i * 4] - x0) * tx, v = (colData[i * 4 + 2] - z0) * tx;
-      if (u < -R || v < -R || u > KS_N + R || v > KS_N + R) continue;
-      const tb = max(1, min(255, ((colData[i * 4 + 1] + H + 64) / 64 * 255) | 0));
-      for (let y = max(0, floor(v - R)); y <= min(KS_N - 1, floor(v + R)); y++) for (let x = max(0, floor(u - R)); x <= min(KS_N - 1, floor(u + R)); x++) {
-        const d = hypot(x + 0.5 - u, y + 0.5 - v) / R; if (d >= 1) continue;
-        const k = (y * KS_N + x) * 2, c = ((1 - d * d) * 255) | 0;
-        if (c > ksData[k]) ksData[k] = c; if (tb > ksData[k + 1]) ksData[k + 1] = tb;
-      }
-    }
-    ksTex.needsUpdate = true; G.uKelpShO.value.set(x0, z0, 1 / KS_W, 1);
-  }
   // fills the instance lists: every living column in view goes to the list of its variant and distance
   let kelpTris = 0, kelpCols = 0;
   function fillKelp(camera) {
@@ -532,7 +509,7 @@ export function createSea(ctx) {
     }
     surfBelow.visible = under; surfAbove.visible = !under;
     snow.visible = under; pitGlow.visible = under && hypot(cp.x - PIT.x, cp.z - PIT.z) < 260;
-    if (cp.y < 30) { updateSlots(cp.x, cp.z); fillKelp(camera); updateShade(cp.x, cp.z); /* sea pass */ } else for (const k of kelp) k.mesh.visible = false;
+    if (cp.y < 30) { updateSlots(cp.x, cp.z); fillKelp(camera); } else for (const k of kelp) k.mesh.visible = false;
   }
   return { group, update, camU, stats: () => ({ nLeaf, NSLOT, kelpTris, kelpCols, levels: NL, M }) };
 }
