@@ -405,7 +405,8 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       const cp = cos(P.pitch); P.fwd.set(sin(P.yaw) * cp, sin(P.pitch), -cos(P.yaw) * cp);
       P.surge = max(0, P.surge - dt / (1.7 * P.pow.surge));
       const high = P.mode === 'jet' && pos.y > 12000;
-      if (boost) { if (!P.gearOn) { P.gearOn = true; if (high && P.gearT < 0.6 && P.gear < P.gearMax) { P.gear++; events.onGear?.(P.gear); C.shake = 1; C.lag += 2.5; } } P.gearT = 0; }
+      // (the phone's stick says its gear itself, one more for each tap on it: I.sg, input.js; Shift is counted here)
+      if (boost) { if (!P.gearOn) { P.gearOn = true; const g = I.sg > 0 ? min(P.gearMax, I.sg) : P.gearT < 0.6 && P.gear < P.gearMax ? P.gear + 1 : P.gear; if (high && g !== P.gear) { const upG = g > P.gear; P.gear = g; if (upG) { events.onGear?.(P.gear); C.shake = 1; C.lag += 2.5; } } } P.gearT = 0; }
       else { P.gearOn = false; P.gearT += dt; if (P.gearT > 1.5 || brake) P.gear = 1; }
       if (!high) P.gear = 1;
       const gearK = P.gear > 1 ? max(1, min(pow(3, P.gear - 1), P.vmax / (sp[1] * gain))) : 1;

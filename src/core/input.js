@@ -4,9 +4,12 @@
 //   go       0..1   swim, fly or walk forward   boost    0/1
 // Phone: one stick, and the JUMP button. The stick is where the left thumb lands in the lower left of the screen (a
 // faint ring shows the place); a touch anywhere else steers nothing, so the thumb never hides the middle of the view.
-// The duck goes while the thumb is down. Pressing the stick again (the thumb lifted and put back within 0.6 s) goes
-// one level faster: level 1 is the cruise, levels 2, 3 and 4 are the boost's gears 1, 2 and 3 (lvl, and sg for the
-// player). The thumb lifted for more than 1.5 s, or a brake (dropGear), brings it back to level 1.
+// The duck goes while the thumb is down. A tap on the stick (down and up again within 0.3 s, without steering) goes
+// one level faster, counted when the tap ends: level 1 is the cruise, levels 2, 3 and 4 are the boost's gears 1, 2 and
+// 3 (lvl, and sg for the player; in space, up to the top space gear: setTop). A touch held longer never shifts, however
+// short the lift before it: steering in short pushes, the thumb lifted for a blink between them, climbed to full boost
+// and threw a landing duck into the sea. The thumb lifted for more than 1.5 s, or a brake (dropGear), brings the
+// level back to 1.
 // Keyboard: arrows or WASD steer and go, Shift boosts, Space is the second action: a jump on the ground, the brake in
 // water and air (hold to stop; the duck then stays put until it is told to go). Mouse: drag like a thumb, right button
 // boosts. Gamepad: left stick, A or the right trigger boosts, B, X or Y is the second action. jump is 1 for the one
@@ -15,11 +18,11 @@
 import { hypot, min, max, abs, clamp } from './math.js';
 
 export function createInput(el, opts = {}) {
-  const S = { x: 0, y: 0, go: 0, boost: 0, jump: 0, brake: 0, touch: false, any: false, lvl: 0, sg: 0, stick: { on: false, thumb: false, x0: 0, y0: 0, x: 0, y: 0, r: 60, lvl: 1 } };
+  const S = { x: 0, y: 0, go: 0, boost: 0, jump: 0, brake: 0, touch: false, any: false, lvl: 0, sg: 0, stick: { on: false, thumb: false, wait: false, x0: 0, y0: 0, x: 0, y: 0, lx: 0, ly: 0, r: 60, lvl: 1 } };
   const keys = new Set();
   let ptr = -1, padBoost = 0, jumpAt = 0, padJump = 0, btnBrake = 0, btnBoost = 0;
-  // the stick's level (1 to 4), kept while the thumb is up so that a quick second press can raise it
-  let lvl = 1, liftAt = -1e9;
+  // the stick's level (1 to top), kept while the thumb is up; when the thumb came down and how far it went (a tap)
+  let lvl = 1, top = 4, liftAt = -1e9, downAt = 0, far = 0;
   const R = () => clamp(min(innerWidth, innerHeight) * 0.16, 44, 84);
   // where a thumb may start the stick: the left half of the screen, below its top 40 %. A thumb put in the middle of
   // the screen covered what it was steering towards, and felt like "go to that point", which the stick is not.
@@ -28,10 +31,10 @@ export function createInput(el, opts = {}) {
 
   let mouseBoost = 0;
   const stickAt = (e) => {
-    ptr = e.pointerId; S.stick.on = true; S.stick.x0 = S.stick.x = e.clientX; S.stick.y0 = S.stick.y = e.clientY; S.stick.r = R();
+    ptr = e.pointerId; S.stick.on = true; S.stick.x0 = S.stick.x = S.stick.lx = e.clientX; S.stick.y0 = S.stick.y = S.stick.ly = e.clientY; S.stick.r = R();
     S.stick.thumb = e.pointerType !== 'mouse';
-    // a new press within 0.6 s of lifting: one level faster; within 1.5 s: the same level; later: the cruise
-    if (S.stick.thumb) { const gap = performance.now() - liftAt; lvl = gap < 600 ? min(4, lvl + 1) : gap < 1500 ? lvl : 1; }
+    // back within 1.5 s of lifting: the same level; later: the cruise
+    if (S.stick.thumb) { const now = performance.now(); if (now - liftAt > 1500) lvl = 1; downAt = now; far = 0; }
   };
   el.addEventListener('pointerdown', (e) => {
     onAny(); S.any = true;
@@ -52,7 +55,7 @@ export function createInput(el, opts = {}) {
       if ((e.buttons & 1) && ptr < 0) stickAt(e); else if (!(e.buttons & 1) && ptr === e.pointerId) { ptr = -1; S.stick.on = false; }
     }
     if (e.pointerId !== ptr) return;
-    S.stick.x = e.clientX; S.stick.y = e.clientY;
+    S.stick.x = e.clientX; S.stick.y = e.clientY; far = max(far, hypot(e.clientX - S.stick.lx, e.clientY - S.stick.ly));
     // the stick's origin follows a thumb that drags past its rim, so it never runs out of travel
     const dx = S.stick.x - S.stick.x0, dy = S.stick.y - S.stick.y0, d = hypot(dx, dy), r = S.stick.r * 1.25;
     if (d > r) { S.stick.x0 += dx * (1 - r / d); S.stick.y0 += dy * (1 - r / d); }
@@ -60,7 +63,11 @@ export function createInput(el, opts = {}) {
   });
   const up = (e) => {
     if (e.pointerType === 'mouse') mouseBoost = 0;
-    if (e.pointerId === ptr) { ptr = -1; S.stick.on = false; if (S.stick.thumb) liftAt = performance.now(); }
+    if (e.pointerId === ptr) {
+      ptr = -1; S.stick.on = false;
+      // a tap: up within 0.3 s, the thumb hardly moved (a quick flick to steer is not one)
+      if (S.stick.thumb) { const now = performance.now(); if (now - downAt < 300 && far < 0.5 * S.stick.r) lvl = min(top, lvl + 1); liftAt = now; }
+    }
   };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   el.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -94,6 +101,8 @@ export function createInput(el, opts = {}) {
     // the thumb up for more than 1.5 s: the next press starts at the cruise again
     if (!S.stick.on && lvl > 1 && performance.now() - liftAt > 1500) lvl = 1;
     S.lvl = S.stick.on && S.stick.thumb ? lvl : 0; S.sg = S.lvl >= 2 ? S.lvl - 1 : 0; S.stick.lvl = lvl;
+    // (up: the thumb is off but its level still waits for it, as after a tap)
+    S.stick.wait = !S.stick.on && S.stick.thumb && lvl > 1 && performance.now() - liftAt <= 1500;
     const tx = K('ArrowRight', 'KeyD') - K('ArrowLeft', 'KeyA'), ty = K('ArrowUp', 'KeyW') - K('ArrowDown', 'KeyS');
     const k = 1 - Math.exp(-dt * 9); kx += (tx - kx) * k; ky += (ty - ky) * k;
     if (abs(kx) > 0.01 || abs(ky) > 0.01) { x += kx; y += ky; }
@@ -125,5 +134,7 @@ export function createInput(el, opts = {}) {
     // (no boost button on the screen any more: kept for the test scripts, it boosts as Shift does)
     setBoostButton(v) { btnBoost = v ? 1 : 0; if (v) { onAny(); S.any = true; } },
     // a brake brings the stick back to the cruise (the boost's gears drop to 1 the same way)
-    dropGear() { lvl = 1; }, keys };
+    dropGear() { lvl = 1; },
+    // how many levels there are: 4 (the cruise and the boost's 3 gears), more in space (the space gears)
+    setTop(n) { top = n; if (lvl > n) lvl = n; }, keys };
 }

@@ -54,7 +54,7 @@ export function createGuide({ scene, camera, P, save, store, fresh, touch, keys,
     if (s === 2) return T ? 'Tap <b>JUMP</b> to hop through the ring' : 'Press <b>Space</b> to jump through the ring';
     if (s === 3) return 'Follow the gold arrow to your <b>webbed feet</b>';
     if (s === 4) return button() ? 'Hold <b>BOOST</b> to go fast · tap it again: <b>faster</b>, up to 3 times'
-      : T ? 'Lift your thumb and press again: <b>faster</b> · up to 3 times' : 'Hold <b>Shift</b> to go fast · press it again: <b>faster</b>, up to 3 times';
+      : T ? 'Tap the stick: <b>faster</b> · up to 3 times' : 'Hold <b>Shift</b> to go fast · press it again: <b>faster</b>, up to 3 times';
     if (s === 5) return 'Now rush up to the <b>surface</b> and leap out!';
     if (s === 6) return (T ? 'Tap' : 'Click') + ' up there to <b>pet and dress</b> your duck';
     return '';
