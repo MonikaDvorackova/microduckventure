@@ -901,7 +901,7 @@ async function boot() {
 
   // ---- frame
   const camVel = new THREE.Vector3(), lastCam = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
-  const auto = { on: false, x: 0, y: 0, go: 0, boost: 0 };
+  const auto = { on: false, x: 0, y: 0, go: 0, boost: 0, cruise: 1 };
   const perf = { n: 0, sum: 0, max: 0, list: new Float32Array(4096) };
   let last = 0, time = 0, hudT = 0, expo = 0.62, stepPhase = 0, igpuTold = false, hzN = 0; const hzGaps = new Float32Array(90);
   const arrow = $('arrow'), arrowD = $('arrowD'), goal = $('goal'), spd = $('spd'), stick = $('stick'), fpsEl = $('fps');
@@ -977,7 +977,7 @@ async function boot() {
     input.setTop(stickTop());
     const I = auto.on ? auto : menu ? IDLE : input.update(dt);
     if (I === input.state) { I.inv = save.invY ? 1 : 0; I.flip = I.inv && (P.mode === 'swim' || P.mode === 'fly' || P.mode === 'jet') ? 1 : 0; if (I.flip) I.y = -I.y; eyeStep(dt, I); }
-    blockT = P.mode === 'walk' && I.go && P.grounded && P.speed < 0.7 * P.size ** 0.36 && !menu && !inRoom ? blockT + dt : 0;
+    blockT = P.mode === 'walk' && I.go && P.ahead && P.grounded && P.speed < 0.7 * P.size ** 0.36 && !menu && !inRoom ? blockT + dt : 0;
     if (blockT > 2) { blockT = -12; toast('Blocked?', touchUI() ? 'JUMP over it, or turn away' : 'Space jumps over it', 3200); }
     if (!firstMove && I.go && !menu) { firstMove = true; $('toast').classList.remove('on'); }
     if (auto.on) input.update(dt);

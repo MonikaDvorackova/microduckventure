@@ -183,6 +183,7 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     const inWater = pos.y < 0 && !P.dry, deep = pos.y + 0.55 * S < 0 && !P.dry; // deep: the head is under water too
     const boostStart = I.boost && !P.boostHeld; P.boostHeld = !!I.boost;
     P.boost = damp(P.boost, I.boost ? 1 : 0, I.boost ? 9 : 4, dt);
+    const ahead = !!(I.boost || I.y > 0.2 || I.cruise); P.ahead = ahead;
     P.rev = I.boost ? min(1, (P.rev || 0) + dt * P.pow.surge / 2.2) : max(0, (P.rev || 0) - dt / 0.6); // (the Time gem: the boost builds up twice as fast)
     const revK = P.rev * P.rev * (3 - 2 * P.rev);
     // The rocket too builds up, over about 5 s, under the edge of space (0 to 4,700 km/h in 4 s near the ground felt
@@ -220,7 +221,7 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     P.dashT -= dt; if (P.pow.dash && I.boost && !P.dashOn && P.dashT <= 0 && P.mode !== 'walk') { P.surge = max(P.surge, 1); P.dashT = 2.2; events.onDash?.(); } P.dashOn = !!I.boost;
 
     if (P.mode === 'walk') {
-      const back = I.y < -0.6 && !I.boost, mag = I.go ? 1 : 0; P.hover = false;
+      const back = I.y < -0.6 && !I.boost, mag = I.go && (ahead || back) ? 1 : 0; P.hover = false;
       // (a turn eases in, and stops at once when the hands let go: within 0.2 s. On foot it went on turning for half a
       // second, and the camera for a second more: the duck was hard to point, flying was fine)
       const yawT = I.x * 2.2 / pow(S, 0.15);
@@ -272,7 +273,7 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       if (q.t >= 1) { P.path = null; setMode('boat'); pos.copy(q.c); events.onBoard?.(); }
     } else if (P.mode === 'drive' && P.veh) {
       const car = P.veh, top = car.top || 20, g = 24 * (0.35 + 0.5 * P.grav), back = I.y < -0.6 && !I.boost;
-      const wantV = !I.go ? 0 : back ? -0.3 * top : I.boost ? top * (car.rail ? 1 : 0.5 + 0.5 * gk) : 0.5 * top;
+      const wantV = !I.go || !(ahead || back) ? 0 : back ? -0.3 * top : I.boost ? top * (car.rail ? 1 : 0.5 + 0.5 * gk) : 0.5 * top;
       P.surge = max(0, P.surge - dt / (1.7 * P.pow.surge)); P.hover = false; P.top = top; P.prone = damp(P.prone, 0, 10, dt); P.moving = 0; P.climb = 0;
       prev.copy(pos);
       if (car.rail) {
@@ -299,8 +300,8 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       } else {
         const sz = car.size || {}, wb = sz.wheelbase || 2, tr = sz.track || 1.4;
         let fv = vel.x * P.fwd.x + vel.z * P.fwd.z;
-        // steering needs way on (and turns the other way when backing up); in the air it only leans a little
-        P.yawRate = damp(P.yawRate, I.x * (P.grounded ? 1.9 : 0.6) * clamp(fv / 5, -1, 1), 7, dt); P.yaw += P.yawRate * dt;
+        const stc = clamp(fv / 5, -1, 1), piv = P.grounded ? 0.75 * max(0, 1 - abs(fv) / 5) : 0, steer = abs(stc) >= piv ? stc : fv < -0.3 ? -piv : piv;
+        P.yawRate = damp(P.yawRate, I.x * (P.grounded ? 1.9 : 0.6) * steer, 7, dt); P.yaw += P.yawRate * dt;
         P.fwd.set(sin(P.yaw), 0, -cos(P.yaw));
         if (P.grounded) {
           // along its wheels it answers the throttle; sideways it grips, less in a fast hard turn (a slide)
@@ -348,7 +349,7 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
       P.surge = max(0, P.surge - dt / (1.7 * P.pow.surge));
       const pull = -I.y, back = !I.boost && pull > 0.45 && pull > abs(I.x) * 0.8, fv0 = vel.x * P.fwd.x + vel.z * P.fwd.z;
       P.bow = damp(P.bow, back && onWater ? min(1, max(0, fv0) / 14) : 0, back ? 7 : 4, dt);
-      const target = (back ? (fv0 < 2.5 ? -4.5 : 0) : I.boost ? sp[0] + (sp[1] - sp[0]) * gk * revK : I.go ? sp[0] : 0) * (1 + 0.38 * min(P.surge, 1.5)), k = back ? 2.6 : I.boost ? 2.3 : I.go ? 1.8 : 0.8;
+      const target = (back ? (fv0 < 2.5 ? -4.5 : 0) : I.boost ? sp[0] + (sp[1] - sp[0]) * gk * revK : I.go && ahead ? sp[0] : 0) * (1 + 0.38 * min(P.surge, 1.5)), k = back ? 2.6 : I.boost ? 2.3 : I.go && ahead ? 1.8 : 0.8;
       if (onWater) {
         // along its keel the boat answers the sail; sideways it slides, and slides more in a fast, hard turn
         const fv = vel.x * P.fwd.x + vel.z * P.fwd.z, lx = vel.x - P.fwd.x * fv, lz = vel.z - P.fwd.z * fv;
