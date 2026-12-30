@@ -245,7 +245,7 @@ async function boot() {
   moorBoat();
   save.gems ||= {};
   let gemLooks = []; // (the looks the last call of gemPow unlocked: the Light gem's lantern and candle colour)
-  const gemPow = () => { const g = save.gems, w = P.pow; if (lookShop.setGems) gemLooks = lookShop.setGems(g, GEMS.map((d) => d.id)); w.swim = g.pressure ? 1.5 : 1; w.hops = g.freedom ? 3 : 2; w.magnet = g.current ? 1.6 : 1; w.run = g.temperature ? 1.5 : 1; w.surge = g.time ? 2 : 1; w.dash = g.energy ? 1 : 0; w.stomp = g.mass ? 1 : 0; };
+  const gemPow = () => { const g = save.gems, w = P.pow; if (lookShop && lookShop.setGems) gemLooks = lookShop.setGems(g, GEMS.map((d) => d.id)); w.swim = g.pressure ? 1.5 : 1; w.hops = g.freedom ? 3 : 2; w.magnet = g.current ? 1.6 : 1; w.run = g.temperature ? 1.5 : 1; w.surge = g.time ? 2 : 1; w.dash = g.energy ? 1 : 0; w.stomp = g.mass ? 1 : 0; };
   const gemsEl = $('gems'), gemPanel = $('gemPanel'), gemCardEl = $('gemCard');
   function showGems() {
     const n = gems.count();
