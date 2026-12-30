@@ -368,7 +368,8 @@ async function boot() {
     return list.map((b) => b.c).filter((c, i, a) => a.indexOf(c) === i);
   }
   const postcard = createPostcard({ touch: touchUI,
-    // one more frame, sharp (the game may be running at fewer pixels) and without a flash, then the player's own again
+    // one more frame, sharp (the game may be running at fewer pixels) and without a flash; the next frame is the player's
+    // own again (drawing it here as well cost a whole second frame inside the click's one)
     getPicture() {
       const st = gl.st, pix = st.pix, flashWas = gl.fx.flash, veilWas = gl.fx.veil, c = document.createElement('canvas');
       cardAt.copy(P.pos).project(camera);
@@ -376,7 +377,7 @@ async function boot() {
         st.pix = max(pix, 1.4e6); gl.resize(); gl.fx.flash = 0; gl.fx.veil = 0; gl.frame(scene, camera);
         c.width = renderer.domElement.width; c.height = renderer.domElement.height; c.getContext('2d').drawImage(renderer.domElement, 0, 0);
         cardBeasts = album(c);
-      } finally { st.pix = pix; gl.resize(); gl.fx.flash = flashWas; gl.fx.veil = veilWas; gl.frame(scene, camera); }
+      } finally { st.pix = pix; gl.resize(); gl.fx.flash = flashWas; gl.fx.veil = veilWas; }
       return { canvas: c, x: clamp(cardAt.x * 0.5 + 0.5, 0, 1), y: clamp(0.5 - cardAt.y * 0.5, 0, 1) };
     },
     getFacts() {

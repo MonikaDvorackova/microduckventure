@@ -87,15 +87,29 @@ function compose(pic, facts, link) {
   return c;
 }
 
+const QUALITIES = [0.9, 0.82, 0.72, 0.6];
 /** As a JPEG file, in the same task: a share sheet only opens straight from the tap. */
 function fileOf(card) {
   let bytes;
-  for (const q of [0.9, 0.82, 0.72, 0.6]) {
+  for (const q of QUALITIES) {
     const s = atob(card.toDataURL('image/jpeg', q).split(',')[1]);
-    bytes = Uint8Array.from(s, (ch) => ch.charCodeAt(0));
+    bytes = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
     if (bytes.length <= MAX_BYTES) break;
   }
   return new File([bytes], FILE, { type: 'image/jpeg' });
+}
+/** The same, encoded by the browser away from the game's frames (toBlob): where no share sheet opens. The JPEG made in
+ * the frame of the click cost 20 to 30 ms there, the most of the postcard's one long frame. */
+function fileLater(card) {
+  return new Promise((done) => {
+    let i = 0;
+    const next = () => card.toBlob((b) => {
+      if (!b) { done(fileOf(card)); return; }
+      if (b.size <= MAX_BYTES || i >= QUALITIES.length - 1) done(new File([b], FILE, { type: 'image/jpeg' })); else { i++; next(); }
+    }, 'image/jpeg', QUALITIES[i]);
+    next();
+  });
 }
 
 /**
@@ -126,12 +140,16 @@ export function createPostcard({ getPicture, getFacts, touch, link = GAME_LINK }
     url = URL.createObjectURL(file); img.src = url; img.alt = `Postcard from ${facts.place}: ${facts.lines.join(', ')}`;
     panel.classList.add('on'); panel.focus({ preventScroll: true });
   }
+  let busy = false;
   async function take() {
-    if (isOpen()) return;
-    let file, facts;
-    try { const pic = getPicture(); facts = getFacts(); file = fileOf(compose(pic, facts, link)); } catch (e) { console.warn('no postcard', e); return; } // (the picture first: the facts name what is in it)
+    if (isOpen() || busy) return;
+    let file, facts, card;
+    const share = !!(touch() && navigator.canShare);
+    try { const pic = getPicture(); facts = getFacts(); card = compose(pic, facts, link); } catch (e) { console.warn('no postcard', e); return; } // (the picture first: the facts name what is in it)
+    busy = true;
+    try { file = share ? fileOf(card) : await fileLater(card); } catch (e) { console.warn('no postcard', e); return; } finally { busy = false; }
     try {
-      if (touch() && navigator.canShare && navigator.canShare({ files: [file] })) {
+      if (share && navigator.canShare({ files: [file] })) {
         const text = `Greetings from ${facts.place}! Come and play MicroDuckventure:`, all = { files: [file], text, url: link };
         await navigator.share(navigator.canShare(all) ? all : { files: [file], text: `${text} ${link}` });
         return;

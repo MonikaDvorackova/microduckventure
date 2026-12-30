@@ -15,7 +15,8 @@ const open = async (opts, query, init) => {
   await page.waitForTimeout(2500);
   return page;
 };
-const cardOf = (page) => page.evaluate(async () => { const i = document.querySelector('#postcard.on img'); if (!i) return null; await i.decode(); const b = new Uint8Array(await (await fetch(i.src)).arrayBuffer()); let s = ''; for (const x of b) s += String.fromCharCode(x); return { w: i.naturalWidth, h: i.naturalHeight, alt: i.alt, bytes: b.length, hud: document.getElementById('spd').textContent, b64: btoa(s) }; });
+// (the card comes a frame or two after the click: it is encoded away from the game's frames)
+const cardOf = async (page) => { await page.waitForSelector('#postcard.on img[src]', { timeout: 3000 }).catch(() => {}); return page.evaluate(async () => { const i = document.querySelector('#postcard.on img'); if (!i) return null; await i.decode(); const b = new Uint8Array(await (await fetch(i.src)).arrayBuffer()); let s = ''; for (const x of b) s += String.fromCharCode(x); return { w: i.naturalWidth, h: i.naturalHeight, alt: i.alt, bytes: b.length, hud: document.getElementById('spd').textContent, b64: btoa(s) }; }); };
 const keep = (name, c) => { if (!c) { R[name] = 'NO CARD'; return; } writeFileSync(p(name + '.jpg'), Buffer.from(c.b64, 'base64')); delete c.b64; R[name] = c; };
 const overlaps = (page) => page.evaluate(() => { const el = (i) => document.getElementById(i), box = (e) => e.getBoundingClientRect(), a = box(el('shot')); return ['snd', 'menuBtn', 'nest', 'goal', 'gems', 'ride', 'sizeBtn', 'savedTick', 'spd', 'boost', 'jump'].filter((i) => { const b = box(el(i)); return b.width && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }); });
 const wide = { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 }, phone = { viewport: { width: 390, height: 664 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };
