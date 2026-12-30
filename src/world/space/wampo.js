@@ -313,7 +313,7 @@ export function createWampo({ Q }, U, L, F, big, wd) {
   const wide = createFlyers(air, wideU); group.add(wide); wide.name = 'wampo trees and wide flyers';   // blossom trees, bushes and floating animals all over the world   // whales, rays, jellyfish, turtles, paper birds, puffers in the air (flyers.js)
   const dragon = createDragon(air); group.add(dragon.mesh);   // the sky dragon: rare (dragon.js)
   const giants = createGiants(U, F, wd, m, f0); group.add(giants.group);   // the other sleepers, round the world (sleepers.js)
-  const deep = createUnder(air, { floorAt, S, V }); group.add(deep.group);   // what lives in the water (under.js)
+  const deep = createUnder(air, { floorAt, S, V, tier: Q.tier, pond: () => big.uniformsOf('wampo').uPondT.value }); group.add(deep.group);   // what lives in the water (under.js)
   const secret = createSecretMesh(U, { dogO, dx, dz, m, S, lake: V.lake, uSkyL: air.uSkyL }); group.add(secret.group);   // its secret, by the dog's ear (wampo_secret.js)
   // the bar of sand it lies on, for the lake's picture (bodies.js): half sizes along and across the dog, how it is turned
   { const uu = big.uniformsOf('wampo'), e = uu.uVolE.value, e2 = new V3().crossVectors(m, e), c = dogO.clone().addScaledVector(dx, mid[0] * S).addScaledVector(dz, mid[1] * S).sub(dogO);
