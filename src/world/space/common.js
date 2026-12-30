@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { G } from '../../core/shaderlib.js';
 import { makeNoiseTextures, WORLD } from '../terrain.js';
 import { lattice, volcano, radiusAt, lakeRadius } from './surface.js';
-import { rivers } from './rivers.js';
+import { rivers, riverPoint, WATER } from './rivers.js';
+import { pondFrame, pondSD } from './ponds.js';
 import { GIANTS } from '../../game/giants.js';
 
 export const OUT = /* glsl */`layout(location = 0) out highp vec4 fragColor;`;
@@ -99,6 +100,15 @@ export function layout() {
     // the ball: all of its water is above the ball's own ground. Its water is two ponds, a big one and a small one,
     // with land at the water's level round them (ponds.js)
     lat.volc = volcano(r, m, { h: 520, foot: 15000, bowl: 1e6, bottom: 4, lake: 340, sink: 0.35, round: true, deep: true });
+    // its rivers (rivers.js): from springs all over the world, 100 to 130 km out, they wind to the lake, run down the
+    // bowl's bank in cascades and cross the land to the ponds; the first one passes beside the beach. Each ends where it
+    // is 15 m into a pond (ends: metres from the axis; ponds.js: the dog's axes, 560 m to its unit, as wampo.js has them)
+    { const V = lat.volc, lr = lakeRadius(V), f0 = sunAz.clone().addScaledVector(m, -sunAz.dot(m)).normalize(), pf = pondFrame(THREE.Vector3, null, V, m, f0, 560);
+      const R = lat.riv = rivers(V, r, lr, pf.beach, WATER), q = {}, v = new THREE.Vector3();
+      for (let i = 0; i < WATER.n; i++) for (let a = lr; a > 0; a -= 10) {
+        riverPoint(R, i, a, q); v.set(q.x - m.x, q.y - m.y, q.z - m.z).multiplyScalar(V.lake);
+        if (pondSD(v.dot(pf.dz) - pf.mid[1], v.dot(pf.dx) - pf.mid[0]) < -15) { R.ends[i] = a; break; }
+      } }
     // look.sky: the light of its own sky (rgb, strength); pond: its water (rgb; w = 1: white sand round it, and a bar
     // of sand in its middle); far: not drawn from farther than this (m); locked: closed until the game opens it
     worlds.push({ id: 'wampo', name: 'Lake Wampo', c, r, g: 0.3, lat, locked: true,
