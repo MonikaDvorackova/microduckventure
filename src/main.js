@@ -1066,8 +1066,8 @@ async function boot() {
     lakeD = space.wampo.open ? P.pos.distanceTo(space.spots.wampoDog) : 1e12; lakeNear = lakeD < 300e3;
     if (space.wampo.open) {
       if (away && space.world.id === 'wampo' && !save.wampo && save.allGems) { save.wampo = 1; store(save); }
-      if (!save.lake && lakeD < 3100) { save.lake = 1; store(save); toastLater('The lake', 'A big dog sleeps in its middle', 5200); }
-      if (!save.dog && lakeD < 900) { save.dog = 1; store(save); toastLater('The big dog', 'Fast asleep on its bar of sand · its back can be walked on', 5200); }
+      if (!save.lake && lakeD < 3100) { save.lake = 1; store(save); toastLater('The lake', 'A big dog sleeps in the middle', 5200); }
+      if (!save.dog && lakeD < 900) { save.dog = 1; store(save); toastLater('The big dog', 'Fast asleep on a sandbank · you can walk on its back', 5200); }
     }
     // (from afar the way leads to a point 22 km over the lake, where the lake, the dog and the giant are all in view,
     // then down to the shore: straight at the shore it ran along the ground for 100 km, slowly)
@@ -1232,7 +1232,7 @@ async function boot() {
         : g && g.id === 'home' && (P.mode === 'fly' || P.mode === 'jet') && qs.dist < 4000 ? (touchUI() ? ' · STOP close to the ground to land' : ' · Space close to the ground to land')
         : g && g.id === 'home' && P.size < 1.5 ? (touchUI() ? ' · as a giant: the size button' : ' · as a giant: key G')
         : g && g.id === 'home' && P.mode === 'walk' && qs.dist > 400 ? (touchUI() ? ' · tap the stick to run' : ' · hold Shift to run') : '';
-      const t = bey ? `Nothing out here · the nearest world, ${bey.name}, is behind you · <b>${kmTxt(bey.dist)}</b>` : g ? `${g.hint}${tip} · <b>${qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000).toLocaleString('en-US') + ' km'}</b>` : gems.count() < gems.total ? leftLine() : save.allGems && !save.lake ? (lakeNear ? `Lake Wampo · fly to its lake: the arrow shows the way · <b>${kmTxt(P.pos.distanceTo(space.spots.wampo))}</b>` : `Lake Wampo is open${away || P.pos.y < 9000 ? ' · fly up to space: its arrow shows the way' : ' · follow the star dust'} · <b>${kmTxt(P.pos.distanceTo(space.spots.wampo))}</b>`) : save.allGems && !save.dog ? `A big dog sleeps on the lake · <b>${kmTxt(lakeD)}</b>` : !save.allGems ? `All ${gems.total} gems` : P.size > 1.5 ? 'You found everything · <b>giant</b>' : 'You found everything · <b>tiny</b>';
+      const t = bey ? `Nothing out here · the nearest world, ${bey.name}, is behind you · <b>${kmTxt(bey.dist)}</b>` : g ? `${g.hint}${tip} · <b>${qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000).toLocaleString('en-US') + ' km'}</b>` : gems.count() < gems.total ? leftLine() : save.allGems && !save.lake ? (lakeNear ? `Lake Wampo · fly to the lake: follow the arrow · <b>${kmTxt(P.pos.distanceTo(space.spots.wampo))}</b>` : `Lake Wampo is open${away || P.pos.y < 9000 ? ' · fly up to space: its arrow shows the way' : ' · follow the star dust'} · <b>${kmTxt(P.pos.distanceTo(space.spots.wampo))}</b>`) : save.allGems && !save.dog ? `A big dog sleeps on the lake · <b>${kmTxt(lakeD)}</b>` : !save.allGems ? `All ${gems.total} gems` : P.size > 1.5 ? 'You found everything · <b>giant</b>' : 'You found everything · <b>tiny</b>';
       if (t !== goalText) { goalText = t; goal.innerHTML = t; if (time - nestFit.t > 0.5 || time < nestFit.t || !nestFit.left) { nestFit.t = time; fitNest(); } }
       body.classList.toggle('scene', !!space.scene && !menu);
       // and the words held during it wait 5 s more, so that the gem's card comes alone (a trick met in the tunnel came out
