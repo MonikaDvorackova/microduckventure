@@ -128,11 +128,21 @@ async function newcomer(type, name, rm) {
     await ready(page);
     S.readyS = +((Date.now() - t) / 1000).toFixed(1);
     await soft(page, S);
-    await page.click('#go');
+    try { await page.click('#go', { timeout: SOFTWARE ? 60000 : 30000 }); } catch (e) {
+      const at = await page.evaluate(() => { const g = document.getElementById('go'), r = g.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return { body: document.body.className, top: e ? (e.id ? '#' + e.id : e.tagName.toLowerCase() + (e.className ? '.' + e.className : '')) : 'nothing', rect: [r.x, r.y, r.width, r.height].map(Math.round), opacity: getComputedStyle(g).opacity }; }).catch(() => ({}));
+      await page.screenshot({ path: path.join(OUT, `${name}_go.jpg`), type: 'jpeg', quality: 60 }).catch(() => {});
+      throw new Error(`Dive in could not be pressed: ${e.message.split('\n')[0].slice(0, 80)}; ${JSON.stringify(at)}`);
+    }
     await page.waitForFunction(() => /\bg\b/.test(document.body.className), null, { timeout: 20000 });
     const a = await where(page);
-    await page.keyboard.down('ArrowUp'); await page.waitForTimeout(6000);
+    // drawn in software the game crawls (a few frames a second, each one capped), so how far the duck got in 6 s of
+    // real time was luck: 0.4 to 1.7 m on GitHub's machines, against a 0.5 m mark. There it is stepped by hand, like the
+    // walking test: one second of play in 30 frames of 1/30 s, with Up held.
+    if (SOFTWARE) { await page.evaluate(() => DV.pause(true)); await page.keyboard.down('ArrowUp'); await page.waitForTimeout(100); await page.evaluate(() => { for (let k = 0; k < 30; k++) DV.step(1 / 30); }); }
+    else { await page.keyboard.down('ArrowUp'); await page.waitForTimeout(6000); }
     const b = await where(page); await page.keyboard.up('ArrowUp');
+    if (SOFTWARE) await page.evaluate(() => DV.pause(false));
     S.moved = +dist(a, b).toFixed(1); S.kmh = b.kmh;
     const shot = await page.screenshot({ type: 'jpeg', quality: 60, path: path.join(OUT, `${name}_play.jpg`) });
     S.pictureKB = Math.round(shot.length / 1000);
@@ -146,11 +156,12 @@ async function newcomer(type, name, rm) {
   if (!S.silent) bad.push('not silent');
   if (S.errs.length) bad.push(`${S.errs.length} error(s): ${S.errs[0]}`);
   if (S.outside.length) bad.push(`asked outside: ${S.outside[0]}`);
-  if (!(S.moved > (S.soft || SOFTWARE ? 0.5 : 2))) bad.push(`the duck barely moved (${S.moved} m in 6 s)`);
+  const span = SOFTWARE ? '1 s of play' : '6 s';
+  if (!(S.moved > (S.soft && !SOFTWARE ? 0.5 : 2))) bad.push(`the duck barely moved (${S.moved} m in ${span})`);
   if (!(S.pictureKB > 15)) bad.push(`the picture looks blank (${S.pictureKB} kB)`);
   if (!(S.pausedDrift < 0.05)) bad.push(`Escape did not stop the duck (${S.pausedDrift} m in 1.5 s)`);
   if (SOFTWARE && S.errs.some((e) => NO_WEBGL.test(e))) { warn(`newcomer, ${label}`, 'not tested: this machine has no WebGL in this browser (no graphics card, no software fallback)'); R[label] = S; return; }
-  (bad.length ? fail : pass)(`newcomer, ${label}`, bad.length ? bad.join('; ') : `ready in ${S.readyS} s, ${S.moved} m in 6 s, Escape stops it${S.soft || SOFTWARE ? ' (drawn without a graphics card: slow, speed means little)' : ''}`);
+  (bad.length ? fail : pass)(`newcomer, ${label}`, bad.length ? bad.join('; ') : `ready in ${S.readyS} s, ${S.moved} m in ${span}, Escape stops it${S.soft || SOFTWARE ? ' (drawn without a graphics card: slow, speed means little)' : ''}`);
   R[label] = S;
 }
 
