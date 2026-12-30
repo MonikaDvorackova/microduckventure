@@ -265,6 +265,8 @@ async function boot() {
   let gemSeen = null, wampoTest = false;   // (wampoTest: a test visit opens the lake without the gems)
   function allGems() {
     save.allGems = 1; store(save); applyParts(); gems.crown(true, true); tel.ev('allgems');
+    // the card stands alone: words on the screen step back into the line and wait, with any new ones, until it has gone
+    { const e = $('toast'); if (e.classList.contains('on')) { e.classList.remove('on'); if (laterNow) { laterQ.unshift(laterNow.q); laterNow = null; } } sceneQuiet = Math.max(sceneQuiet, performance.now() + 9300); }
     gemCardEl.innerHTML = `<div class="all">${GEMS.map((d) => `<i style="--c:${d.css}"></i>`).join('')}</div><h3>All ${GEMS.length} gems</h3><p class="u">everything that can be measured, and freedom</p><p class="p">One more gear in space: 3 times faster again</p><p class="p">Far among the stars a giant wakes: Lake Wampo is open</p><p class="n">${(save.rings | 0).toLocaleString('en-US')} rings · ${featherN} feathers · ${((m) => m + (m > 1 ? ' minutes' : ' minute'))(Math.max(1, Math.round((save.secs || 0) / 60)))} of play</p>`;
     gemCardEl.classList.add('on'); clearTimeout(gemCard.t); gemCard.t = setTimeout(() => gemCardEl.classList.remove('on'), 9000);
     audio.pickup(0); setTimeout(() => audio.pickup(4), 350); setTimeout(() => audio.pickup(7), 700); flash.v = 1.2; buzz([30, 60, 30, 60, 90]);

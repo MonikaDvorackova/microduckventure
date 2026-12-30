@@ -704,7 +704,7 @@ export function createBodies({ Q }, U, L) {
   const over = { depthTest: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation };
   const hull = new THREE.IcosahedronGeometry(1, 0); hull.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
   const box = new THREE.BoxGeometry(2, 2, 2); box.boundingSphere = hull.boundingSphere;
-  const meshes = [], items = [], byId = {};
+  const meshes = [], items = [], byId = {}, itemOf = {};
   const add = (geo, mat, order) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = order; meshes.push(m); return m; };
   // each body keeps its centre in the universe; uBody is that centre as seen from the camera, set every frame
   const seen = (c, r, more) => { const u = { value: new THREE.Vector4(0, 0, 0, r) }; items.push({ c, u, r, mesh: null, ...more }); return u; };
@@ -730,7 +730,7 @@ export function createBodies({ Q }, U, L) {
       uAir: { value: v4(k.air, 0) }, uLook: { value: v4(k.bands || [0, 0, 0, 1], 1) }, uFloor: { value: v4(k.floor || [0.75, 0.75, 0.75], 0) },
       uMeadow: { value: new THREE.Vector4(k.meadow ? k.meadow[0] : 0, k.meadow ? k.meadow[1] : 0, Lt.volc ? lakeRadius(Lt.volc) : 1, 0) },
       uCrA: { value: new THREE.Vector4(...Lt.A) }, uCrB: { value: new THREE.Vector4(...Lt.B) }, uCrQ: { value: new THREE.Vector4(...Lt.Q) }, uSeed: { value: Lt.seed }, ...volcU(Lt.volc, wd.r, Lt.riv) } }), -21);
-    items[items.length - 1].mesh = m; byId[wd.id] = m.material.uniforms;
+    items[items.length - 1].mesh = m; byId[wd.id] = m.material.uniforms; itemOf[wd.id] = items[items.length - 1];
   };
   // the giant's hull: a box around its rings, flat along its axis (its axes are set in update: they turn with the frame)
   const Gt = L.giant, gAxes = new THREE.Matrix3(), gPole = new THREE.Vector3();
@@ -775,5 +775,5 @@ export function createBodies({ Q }, U, L) {
   }
   // something made later that sorts with the worlds: { c (its middle, the universe), r, mesh, u (its uBody), bias }
   const reg = (it) => { items.push(it); balls.push(it); };
-  return { meshes, ringU, update, reg, uniformsOf: (id) => byId[id], calls: 2 + L.worlds.length, tris: 24 + 20 * L.worlds.length };
+  return { meshes, ringU, update, reg, uniformsOf: (id) => byId[id], setFar: (id, far) => { const it = itemOf[id]; if (it) it.far = far; }, calls: 2 + L.worlds.length, tris: 24 + 20 * L.worlds.length };
 }
