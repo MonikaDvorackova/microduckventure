@@ -83,7 +83,7 @@ void main() {
   vec3 E = sunE(p.y) * (1. - sh) * (1. - .45 * kel);
   float ndl = sat(dot(N, L));
   vec3 am = (amb(p, N, 1.) + sideLight(p, N, .6)) * ao * (1. - sh * .5);
-  vec3 dl = p.y > 0. ? E * ndl : E * ndl * (.12 + mix(vec3(.5), ca, ss(.1, .45, dot(n0, L))) * 1.25);
+  vec3 dl = p.y > 0. ? E * ndl : E * ndl * (.12 + mix(vec3(.5), ca, ss(.1, .45, dot(n0, L))) * 1.05); // sea pass: the floor's caustics a little softer now that more light comes down
   vec3 c = alb * (dl + am) + alb * flu * dot(dl + am, vec3(.1, .5, .5));
   float gloss = .1;
   c += E * (.25 + ca) * pow(sat(dot(N, normalize(V + L))), 10.) * gloss * ndl * 1.8 * ss(.3, -.3, p.y); // wet shine: under water only
