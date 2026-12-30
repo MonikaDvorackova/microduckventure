@@ -354,11 +354,8 @@ void main() {
         // pink, lilac and butter, that read as soft patches of colour from far
         float gr = uPondB.w > 0. ? ss(25., 95., sdP + (dt.a - .5) * 60.) : ss(uMeadow.z + 70., uMeadow.z + 190., ra + (dt.a - .5) * 90.);
         vec4 f1 = tri(uMap, n * 7.3 + .4, w), f2 = tri(uMap, n * 31. + 1.7, w);
-        // (a paradise: bright spring grass, warm where the sun is, and fields of luminous pastel flowers: rose, lilac,
-        // butter, and white)
-        vec3 grass = mix(vec3(.17, .42, .12), vec3(.46, .64, .17), dt.b) * (.78 + .42 * fine);
-        vec3 bloom = mix(mix(vec3(.86, .42, .62), vec3(.60, .50, .92), ss(.40, .52, f2.g)), vec3(.97, .80, .34), ss(.56, .68, f2.g));
-        bloom = mix(bloom, vec3(.95, .93, .86), ss(.70, .78, f2.g));
+        vec3 grass = mix(vec3(.15, .33, .10), vec3(.29, .45, .15), dt.b) * (.7 + .5 * fine);
+        vec3 bloom = mix(mix(vec3(.42, .15, .25), vec3(.25, .19, .45), ss(.40, .52, f2.g)), vec3(.47, .36, .10), ss(.56, .68, f2.g));
         // (from close a field is flowers in the grass, not a sheet of colour)
         float dots = mix(1., ss(.42, .58, tri(uMap, n * 5200., w).a), 1. - ss(500., 3500., t));
         grass = mix(grass, bloom * (.75 + .4 * fine), .66 * ss(.54, .68, f1.r) * (.3 + .7 * ss(.3, .6, f2.b)) * (.25 + .75 * dots));

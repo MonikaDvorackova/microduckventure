@@ -137,20 +137,6 @@ function puffer() {
   return B;
 }
 
-// 6: a blossom tree (a unit high). Parts: 0 trunk, 1 crown
-function tree() {
-  const B = builder();
-  B.surf(3, 6, (u, w) => { const r = 0.055 * (1 - 0.35 * u); return [r * cos(2 * PI * w), 0.5 * u - 0.02, r * sin(2 * PI * w)]; }, 0, (p) => [p[0], 0, p[2]]);
-  B.blob([0, 0.62, 0], [0.30, 0.22, 0.30], 5, 7, 1); B.blob([0.16, 0.74, 0.06], [0.2, 0.17, 0.2], 4, 6, 1); B.blob([-0.12, 0.76, -0.1], [0.19, 0.16, 0.19], 4, 6, 1);
-  return B;
-}
-// 7: a round flowering bush (a unit high). Part 1
-function bush() {
-  const B = builder();
-  B.blob([0, 0.42, 0], [0.62, 0.48, 0.55], 4, 7, 1); B.blob([0.42, 0.3, 0.2], [0.4, 0.32, 0.38], 3, 6, 1);
-  return B;
-}
-
 // ---------------------------------------------------------------- who flies where
 // Each creature: its kind; a way: the middle of its round (X, Z), its radius (m; under 0: a figure of eight), where
 // on it it starts; how fast it goes round (radians a second, signed), its height over the water (m), how far it rises
@@ -194,22 +180,8 @@ function cast() {
   return L;
 }
 
-// All over the world, not only round the lake: big floating animals in tiles of 12 km, and blossom trees and bushes
-// in tiles of 1.2 km, each tile repeated round the camera (the vertex shader puts them on the round world, and on its
-// ground; out where a tile ends they have faded away)
-function castWide() {
-  let seed = 977; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  const L = [], between = (a, b) => a + (b - a) * rnd(), sq = (T) => [between(-T / 2, T / 2), between(-T / 2, T / 2)];
-  const add = (kind, c, R, v, h, bob, size) => L.push({ kind, c, R, th: rnd() * 2 * PI, w: (rnd() < 0.4 ? -1 : 1) * v / Math.abs(R), h, bob, yaw: rnd() * PI, size, hue: rnd(), ph: rnd(), side: 0 });
-  const KINDS = [[0, 4, 200, 300], [1, 9, 90, 200], [2, 10, 60, 120], [3, 7, 70, 140], [5, 8, 45, 85]];
-  for (const [k, n, s0, s1] of KINDS) for (let i = 0; i < n; i++) { const size = between(s0, s1); add(k, sq(12000), (rnd() < 0.3 ? -1 : 1) * between(400, 1500), between(6, 13), between(120, 700) + size, between(20, 80), size); }
-  for (let i = 0; i < 170; i++) add(6, sq(1200), 1, 0, 0, 0, between(16, 36));
-  for (let i = 0; i < 140; i++) add(7, sq(1200), 1, 0, 0, 0, between(3, 8));
-  return L;
-}
-
-export function flyersGeometry(wide) {
-  const kinds = [whale(), manta(), jelly(), turtle(), paper(), puffer(), tree(), bush()], L = wide ? castWide() : cast();
+export function flyersGeometry() {
+  const kinds = [whale(), manta(), jelly(), turtle(), paper(), puffer()], L = cast();
   let nv = 0, ni = 0; for (const o of L) { nv += kinds[o.kind].P.length / 3; ni += kinds[o.kind].I.length; }
   const pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), pt = new Float32Array(nv), A = new Float32Array(nv * 4), Bw = new Float32Array(nv * 4), C = new Float32Array(nv * 4);
   const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
@@ -237,17 +209,6 @@ ${GLSL_COMMON}${SPACE_GLSL}
 in float aP; in vec4 aA; in vec4 aB; in vec4 aC;
 uniform vec3 uAt; uniform vec3 uX, uY, uZ; uniform vec4 uSea;
 out vec3 vL; out vec3 vWp; out vec3 vN; out vec3 vK;
-#ifdef WIDE
-uniform vec3 uCamL; uniform vec4 uMound; uniform vec2 uBowl, uMid; uniform sampler2D uPondT; uniform vec4 uPondB;
-// the ground's distance from the world's middle at th radians from the lake's axis: the mound's ball, the bowl's
-// ball inside it, land at the water's level in the bowl (uMound: the world's radius, the mound ball's centre and
-// radius, its lake's level; uBowl: the bowl ball's centre and radius)
-float groundAt(float th) {
-  float sn = sin(th), cs = cos(th), hm = uMound.z * uMound.z - uMound.y * uMound.y * sn * sn, hb = uBowl.y * uBowl.y - uBowl.x * uBowl.x * sn * sn;
-  float mound = hm > 0. ? uMound.y * cs + sqrt(hm) : 0., bowl = hb > 0. ? uBowl.x * cs - sqrt(hb) : 1e9;
-  return max(uMound.x, min(mound, max(bowl, uMound.w + 1.)));
-}
-#endif
 vec2 rot2(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(c * v.x - s * v.y, s * v.x + c * v.y); }
 void main() {
   float kind = floor(aP / 8. + .01), part = aP - kind * 8., t = uTime, S = aC.x, ph = aC.z, R = abs(aA.z), th = aA.w + t * aB.x, w2 = aB.x * aB.x;
@@ -256,27 +217,12 @@ void main() {
   if (aA.z > 0.) { q = R * vec2(cos(th), sin(th)); dq = R * aB.x * vec2(-sin(th), cos(th)); aq = -w2 * q; }
   else { q = rot2(R * vec2(sin(th), sin(th) * cos(th)), aB.w); dq = rot2(R * aB.x * vec2(cos(th), cos(2. * th)), aB.w); aq = rot2(-R * w2 * vec2(sin(th), 2. * sin(2. * th)), aB.w); }
   vec2 sd = normalize(vec2(dq.y, -dq.x) + 1e-6);
-  vec2 c0 = aA.xy; float fade = 1.;
-#ifdef WIDE
-  // the tile round the camera: the camera's place on the map round the lake's axis (metres along the ground)
-  vec3 cv = vec3(uCamL.x, uCamL.y + uSea.z, uCamL.z); float rc = length(cv.xz), thc = atan(rc, cv.y);
-  vec2 camQ = cv.xz / max(rc, 1e-3) * thc * uMound.x;
-  float T = kind > 5.5 ? 1200. : 12000.;
-  c0 -= T * floor((c0 - camQ) / T + .5);
-  fade = 1. - ss(.34 * T, .46 * T, length(c0 - camQ));
-  if (kind > 5.5) { fade *= ss(2600., 1200., length(cv) - groundAt(thc)); q = vec2(0.); dq = vec2(0., 1.); aq = vec2(0.); }   // (trees: still, and only from low)
-  else fade *= ss(6500., 8500., length(c0));   // (round the lake its own flyers are about)
-#endif
-  q += c0 + sd * aC.w;
+  q += aA.xy + sd * aC.w;
   float bf = .05 + .05 * fract(ph * 7.31), y = aB.y + aB.z * sin(t * bf + ph * 31.), vy = aB.z * bf * cos(t * bf + ph * 31.);
   if (kind > 1.5 && kind < 2.5) { float pl = pow(.5 + .5 * sin(t * 1.3 + ph * 20.), 4.); y += 6. * pl; }
   float rho = length(q);
-#ifndef WIDE
   y += ss(1750., 1450., rho) * max(0., 480. + .4 * S - y);       // never down on the dog
   y -= rho * rho / (2. * uSea.z);                                 // the water is round
-#else
-  if (kind > 5.5) { y = 0.; if (rho < 5700.) { vec2 up2 = vec2(q.y - uMid.y, q.x - uMid.x); fade *= step(30., (textureLod(uPondT, up2 * uPondB.x + .5, 0.).r - .5) * 1530.); } }   // (no tree in a pond)
-#endif
   // its frame: forward along its way, nosing up or down as it rises or falls, banking into its turns
   float bank = kind < .5 ? 1.5 : kind < 1.5 ? 4. : kind < 2.5 ? 0. : kind < 3.5 ? 2. : kind < 4.5 ? 5. : .5;
   float tilt = kind > 1.5 && kind < 2.5 || kind > 4.5 ? 0. : 1.;
@@ -309,9 +255,6 @@ void main() {
   } else if (kind < 4.5) {     // paper bird: the wings turn on its back; it beats, then glides a while
     if (part > .5) { float gl = ss(-.4, .2, sin(t * .21 + ph * 21.)), a = mix(.18, .1 + .55 * sin(t * 3.3 + ph * 30.), gl) * sign(p.x);
       p.xy = rot2(p.xy, a); n.xy = rot2(n.xy, a); }
-  } else if (kind > 5.5) {     // trees and bushes: upright, turned any way, the crown sways a little
-    float yw = aB.w * 2.; fw = vec3(sin(yw), 0., cos(yw)); rt = vec3(cos(yw), 0., -sin(yw)); up = vec3(0., 1., 0.);
-    p.x += sin(t * .8 + ph * 20.) * .012 * p.y * p.y;
   } else {                      // puffer: it breathes, its little fins whirr, its tail wags
     float s = 1. + .04 * sin(t * .7 + ph * 8.);
     if (part < 1.5) p *= s;
@@ -319,21 +262,9 @@ void main() {
     if (part > 2.5) p.x += sin(t * 3. + ph * 12.) * (-p.z - .29) * .6;
     float wb = .12 * sin(t * .6 + ph * 3.); rt = rt * cos(wb) + up * sin(wb); up = cross(fw, rt);
   }
-  vec3 Ln = rt * n.x + up * n.y + fw * n.z;
-#ifndef WIDE
-  vec3 Lp = vec3(q.x, y, q.y) + (rt * p.x + up * p.y + fw * p.z) * S;
+  vec3 Lp = vec3(q.x, y, q.y) + (rt * p.x + up * p.y + fw * p.z) * S, Ln = rt * n.x + up * n.y + fw * n.z;
   vec3 w = uAt + uX * Lp.x + uY * Lp.y + uZ * Lp.z;
-  vN = uX * Ln.x + uY * Ln.y + uZ * Ln.z;
-#else
-  // on the round world: the map's place q (metres along the ground from the lake's axis) becomes a direction from
-  // the world's middle; the creature's own axes are turned to stand on the ground there
-  vec3 o = (rt * p.x + up * p.y + fw * p.z) * S * fade;
-  vec2 d2 = q / max(rho, 1e-3); float tq = rho / uMound.x;
-  vec3 dW = uX * d2.x + uZ * d2.y, rad = uY * cos(tq) + dW * sin(tq), eR = dW * cos(tq) - uY * sin(tq), eP = uZ * d2.x - uX * d2.y;
-  vec3 w = (uAt - uY * uSea.z) + rad * (groundAt(tq) + y) + eR * dot(o.xz, d2) + eP * dot(o.xz, vec2(-d2.y, d2.x)) + rad * o.y;
-  vN = eR * dot(Ln.xz, d2) + eP * dot(Ln.xz, vec2(-d2.y, d2.x)) + rad * Ln.y;
-#endif
-  vL = position; vWp = w; vK = vec3(aC.y, kind, part);
+  vL = position; vWp = w; vN = uX * Ln.x + uY * Ln.y + uZ * Ln.z; vK = vec3(aC.y, kind, part);
   gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * w, 1.);
 }`;
 
@@ -378,13 +309,6 @@ void main() {
   } else if (kind < 4.5) {     // paper bird: folded paper, its creases a little darker
     alb = mix(pal * 1.15, CREAM, .3) * (.94 + .06 * sin(p.x * 90. + p.z * 60.));
     spec = .05;
-  } else if (kind > 6.5) {     // bush: deep green, starred with small flowers
-    vec2 f = fract(p.xz * 9. + p.y * 5.) - .5; float fl = ss(.2, .12, length(f)) * step(.3, fract(h * 7. + floor(p.x * 9.) * .37));
-    alb = mix(vec3(.16, .40, .12) * (.8 + .4 * texture(uMap, p.xz * 3.).g), h < .5 ? vec3(.96, .55, .72) : vec3(.98, .86, .40), fl); spec = .1;
-  } else if (kind > 5.5) {     // blossom tree: a brown trunk; a crown of blossom, rose, white or lilac, with a little green
-    if (part < .5) { alb = vec3(.30, .21, .15); spec = .05; }
-    else { vec3 bl = h < .45 ? vec3(.98, .64, .78) : h < .75 ? vec3(.97, .93, .92) : vec3(.80, .68, .96);
-      alb = mix(bl, vec3(.30, .55, .20), .35 * ss(.55, .75, texture(uMap, p.xz * 2.3 + p.y).g)); spec = .15; }
   } else {                      // puffer: bright as a balloon, darker spots on its back, a white belly, big eyes, a round mouth
     vec2 dc = p.xz * 13. + vec2(.5 * floor(p.z * 13.), h * 5.);
     alb = mix(pal * 1.2, pal * .55, ss(.26, .18, length(fract(dc) - .5)) * ss(.02, .14, p.y));
@@ -407,10 +331,9 @@ void main() {
   fragColor = fin(throughAir(c, rd));
 }`;
 
-// air: wampo.js's uniforms for the things in its air (the koi's); wide: { uMound, uBowl, uMid, uPondT, uPondB } for the
-// set that covers the whole world (trees, bushes, floating animals round the camera)
-export function createFlyers(air, wide) {
-  const mesh = new THREE.Mesh(flyersGeometry(!!wide), worldMaterial({ vert: VERT, frag: FRAG, side: THREE.DoubleSide, uniforms: wide ? { ...air, ...wide } : air, defines: wide ? { WIDE: 1 } : {} }));
+// air: wampo.js's uniforms for the things in its air (the koi's)
+export function createFlyers(air) {
+  const mesh = new THREE.Mesh(flyersGeometry(), worldMaterial({ vert: VERT, frag: FRAG, side: THREE.DoubleSide, uniforms: air }));
   mesh.frustumCulled = false; mesh.visible = false;
   return mesh;
 }
