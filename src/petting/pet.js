@@ -85,15 +85,26 @@ export class Petting {
 
   /**
    * True when a press at (x, y) lands close beside the duck: a thumb that starts a stroke just off the fur must not
-   * turn the cushion. A finger gets a wide margin (about a sixth of the screen's short side), a mouse a small one.
+   * turn the cushion. A finger gets a wide margin (about a sixth of the screen's short side), a mouse a small one,
+   * and so does the glove a thumb drives ('glove': it is seen, as a mouse's is).
    */
   near(x, y, type) {
     const r = this.canvas.getBoundingClientRect();
     // the margin is never less than the coat's reach on screen
     const coat = this.coatPx();
-    const m = Math.max(coat > 0 ? coat + 6 : 0, type === 'mouse' ? 22 : Math.max(46, Math.min(84, 0.16 * Math.min(r.width, r.height))));
+    const m = Math.max(coat > 0 ? coat + 6 : 0, type === 'mouse' ? 22 : type === 'glove' ? 30 : Math.max(46, Math.min(84, 0.16 * Math.min(r.width, r.height))));
     for (const [k, n, a0] of [[1, 12, 0], [0.62, 8, 0.39], [0.3, 6, 0.2]]) for (let i = 0; i < n; i++) { const a = a0 + i * 2 * Math.PI / n; if (this.picker.cast(this.rayAt(x + Math.cos(a) * m * k, y + Math.sin(a) * m * k))) return true; }
     return false;
+  }
+
+  /**
+   * 'duck' or 'room': what a press is for. Where the press itself landed decides. A thumb that drives the glove above
+   * it (track.lift0 pixels) strokes when the duck is under the thumb or under the glove, or the glove close beside it.
+   */
+  startOf(p, tr, hit) {
+    const has = tr.x0 !== undefined, x = has ? tr.x0 : p.x, y = has ? tr.y0 : p.y, up = has ? tr.lift0 || 0 : 0;
+    if ((has ? this.picker.cast(this.rayAt(x, y)) : hit) || this.near(x, y, up ? 'glove' : p.type)) return 'duck';
+    return up && (this.picker.cast(this.rayAt(x, y - up)) || this.near(x, y - up, 'glove')) ? 'duck' : 'room';
   }
 
   update(dt, pointers) {
@@ -106,7 +117,7 @@ export class Petting {
       this.hitOf.set(p.id, hit);
       const tr = p.track;
       // where the press itself landed decides (not the smoothed position, which still trails a fast mouse)
-      if (p.down && tr.startedOn === null) tr.startedOn = (tr.x0 !== undefined ? this.picker.cast(this.rayAt(tr.x0, tr.y0)) : hit) || this.near(tr.x0 !== undefined ? tr.x0 : p.x, tr.x0 !== undefined ? tr.y0 : p.y, p.type) ? 'duck' : 'room';
+      if (p.down && tr.startedOn === null) tr.startedOn = this.startOf(p, tr, hit);
       // a drag that starts beside the duck turns the cushion
       if (p.down && tr.startedOn === 'room') {
         if (this.spin.id === p.id) { const dx = p.x - this.spin.x; stage.yaw += dx * 0.0085; stage.yawV = follow(stage.yawV, dx * 0.0085 / dt, dt, 0.05); }
@@ -118,7 +129,7 @@ export class Petting {
       const on = hit || (this.mode === 'pet' ? this.tipHit(p, tr, dt) : null);     // the shell, or the coat's tips beyond it
       if (!on) {
         if (c) c.touching = false;
-        if (p.type === 'mouse' && this.brain) hover = this.hoverOf(this.rayAt(p.x, p.y));
+        if ((p.type === 'mouse' || p.lift) && this.brain) hover = this.hoverOf(this.rayAt(p.x, p.y));      // a glove in the air: the duck looks at it
         continue;
       }
       if (!c) { c = new Contact(p.id, p.type); this.contacts.set(p.id, c); }

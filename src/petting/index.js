@@ -42,6 +42,9 @@ export function createPettingRoom(ctx) {
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   const perf = { acc: 0, n: 0, slow: 0, start: [coarse ? 2 : 0, 2, 4][tier0] ?? 2, level: 0, calm: 0, upWait: 6, since: 0, means: [], locked: false, skip: 0 };
   perf.level = perf.start;
+  // On a touch screen the thumb drives the glove from below: the glove's pads are LIFT CSS pixels above the finger, so
+  // that the stroke shows (a thumb hides what is under it). Paint stays under the finger.
+  const LIFT = 88, strokeHint = coarse ? 'Slide your thumb to stroke the duck' : 'Stroke the duck';
   const room = {
     active: false,
     get built() { return R; },
@@ -54,7 +57,7 @@ export function createPettingRoom(ctx) {
       if (opts.mood) R.stage.mood = opts.mood === 'warm' ? 'warm' : 'plain';
       R.stage.setWorld(opts.world || 'sea');
       R.dress.setLook(lookStore.get()); R.ui.sync();
-      R.ui.hint('Stroke the duck', R.pet.stats.strokeMetres < 0.05); R.hintT = 0; R.hintAge = 0;
+      R.ui.hint(strokeHint, R.pet.stats.strokeMetres < 0.05); R.hintT = 0; R.hintAge = 0;
       const got = lookStore.fresh(); if (got.length) { R.ui.hint(null, false); R.ui.say('Unlocked: ' + got.map((u) => u.label).join(', '), 4200); R.later.push({ t: 0.35, fn: () => { R.sound.pop(); R.fur.ruffle(0.5); } }); }
       // sound follows the game: on when the game's sound is already open
       const live = !!(ctx.audio && ctx.audio.context && ctx.audio.context()); if (live) { R.sound.enable(true); R.ui.setSound(true); }
@@ -91,6 +94,7 @@ export function createPettingRoom(ctx) {
       dt = Math.min(0.075, Math.max(0.001, dt));
       R.time += dt;
       const now = R.clock ? R.clock() : performance.now();
+      R.input.lift = R.ui.mode === 'paint' ? 0 : LIFT;
       const pointers = R.input.sample(now);
       R.pet.update(dt, pointers);
       R.cursor(dt, pointers);
@@ -189,14 +193,26 @@ export function createPettingRoom(ctx) {
     const brush = { color: '#e8283c', size: 0.35, tool: 'brush', shape: 'heart' };
     const buzz = (pattern) => { try { if (navigator.vibrate) navigator.vibrate(pattern); } catch {} };      // a tick in the hand, where phones allow it (Android)
     const brushRadius = () => 0.0013 + 0.0090 * Math.pow(brush.size, 1.5), stampRadius = () => 0.0070 + 0.0150 * brush.size;
-    // ---- what a mouse shows: a glove that pets, or the brush's ring
+    // ---- what strokes: a glove under the mouse, or above each thumb (two at most); in paint mode, the brush's ring
     const hand = new Hand({ scene, camera }), ring = new BrushRing({ scene }), headPos = new THREE.Vector3(), mRay = new THREE.Ray();
+    const hands = [hand, null], owner = [null, null], rays = [mRay, new THREE.Ray()];
     function cursor(dt, pointers) {
       const m = pointers.find((p) => p.type === 'mouse'), painting = ui.mode === 'paint';
       const len = fur.on ? fur.shared.uLength.value : 0;
-      if (m) mRay.copy(pet.rayAt(m.x, m.y));
-      hand.update(dt, { show: !!m && !painting, ray: m ? mRay : null, contact: m ? pet.contacts.get(m.id) : null, pressed: !!m && m.down,
-        reach: camera.position.distanceTo(duck.attach.hat.getWorldPosition(headPos)) - 0.025, lift: 0.0004 + 0.12 * len });
+      const thumbs = m || painting ? [] : pointers.filter((p) => p.lift && p.down && p.track.startedOn === 'duck');
+      for (let i = 0; i < 2; i++) if (owner[i] !== null && !thumbs.some((p) => p.id === owner[i])) owner[i] = null;
+      for (const p of thumbs) if (!owner.includes(p.id)) { const i = owner.indexOf(null); if (i >= 0) owner[i] = p.id; }
+      if (owner[1] !== null && !hands[1]) hands[1] = new Hand({ scene, camera, mirror: true });
+      // a thumb's glove is sized for the screen: about 100 CSS pixels long, its cuff at the thumb's tip
+      const ppm = size.h * camera.projectionMatrix.elements[5] / (2 * Math.max(0.05, camera.position.distanceTo(stage.target)));
+      const big = Math.max(1, Math.min(1.7, 100 / (0.0504 * ppm)));
+      const reach = camera.position.distanceTo(duck.attach.hat.getWorldPosition(headPos)) - 0.025, lift = 0.0004 + 0.12 * len;
+      for (let i = 0; i < 2; i++) {
+        const h = hands[i]; if (!h) continue;
+        const p = i === 0 && m ? m : thumbs.find((q) => q.id === owner[i]) || null, thumb = !!p && p !== m;
+        if (p) rays[i].copy(pet.rayAt(p.x, p.y));
+        h.update(dt, { show: !!p && !painting, ray: p ? rays[i] : null, contact: p ? pet.contacts.get(p.id) : null, pressed: !!p && p.down, reach, lift, upright: thumb, scale: thumb ? big : 1 });
+      }
       fur.shared.uHand.value.copy(hand.shadow); fur.shared.uHandK.value = hand.shade;
       const hit = m && painting ? pet.hitOf.get(m.id) : null;
       ring.update(hit, brush.tool === 'stamp' ? stampRadius() : brush.tool === 'fill' ? 0.0035 : brushRadius(), brush.tool === 'erase' ? '#ffffff' : brush.color, len + 0.0008);
@@ -232,10 +248,11 @@ export function createPettingRoom(ctx) {
       paint.stroke(g, from, loc, r, brush.tool === 'erase' ? null : col.set(brush.color), 1, 0.55);
       s.group = g; s.last = loc; saveIn = 0.7;
     };
-    input.onTap = (x, y) => {
-      if (ui.mode !== 'paint') {                              // a tap on the beak: a nod and one quack
-        const h0 = picker.cast(pet.rayAt(x, y));
-        if (h0 && h0.zone === 'beak') { brain.boop(); sound.quack(1.25, 1); buzz(12); ui.heart(x, y - 24); brain.joy = Math.min(1, brain.joy + 0.04); }
+    input.onTap = (x, y, t) => {
+      if (ui.mode !== 'paint') {                              // a tap on the beak (under the finger, or under its glove): a nod and one quack
+        const beak = (yy) => { const h0 = picker.cast(pet.rayAt(x, yy)); return !!h0 && h0.zone === 'beak'; }, up = (t && t.lift0) || 0;
+        const at = beak(y) ? y : up && beak(y - up) ? y - up : null;
+        if (at !== null) { brain.boop(); sound.quack(1.25, 1); buzz(12); ui.heart(x, at - 24); brain.joy = Math.min(1, brain.joy + 0.04); }
         return;
       }
       if (brush.tool !== 'fill' && brush.tool !== 'stamp') return;
@@ -260,7 +277,7 @@ export function createPettingRoom(ctx) {
       look: () => JSON.parse(JSON.stringify(lookStore.get())),
       locked: (kind, id) => lookStore.locked(kind, id), rewards: () => lookStore.rewards(), fresh: () => lookStore.fresh(), nope() { buzz(6); },
       setLook, brush,
-      setMode(m) { pet.mode = m === 'coat' ? 'pet' : m; stage.setShot(closeShot(m)); ui.hint(m === 'paint' ? 'Paint with your finger' : 'Stroke the duck', false); },
+      setMode(m) { pet.mode = m === 'coat' ? 'pet' : m; stage.setShot(closeShot(m)); ui.hint(m === 'paint' ? 'Paint with your finger' : strokeHint, false); },
       undo() { if (paint.undo()) { saveIn = 0.3; sound.pop(); } },
       clear() { paint.snapshot(); paint.clear(); const l = lookStore.get(); for (const z in l.colors) l.colors[z] = null; l.coat.color = '#f2c230'; l.coat.pattern = 'none'; setLook(l); saveIn = 0.3; fur.ruffle(1); },
       exit() { const now = performance.now(); if (now - exitAt < 600) return; exitAt = now; flushSave(); (ctx.requestExit || (() => {}))(); },
@@ -304,7 +321,8 @@ export function createPettingRoom(ctx) {
       renderer.setPixelRatio(1); renderer.setSize(W, H, false); rt.setSize(W, H); fur.setShells(fur.shells);
       camera.aspect = W / H; stage.frame(W, H, H, false); stage.target.y = stage.shots.full.y; stage.distance = stage.shots.full.d; stage.elevation = 0.30; stage.place(); camera.updateProjectionMatrix();
       fur.setPixelScale(stage.pxPerMetre);
-      hand.group.visible = false; ring.group.visible = false; fur.shared.uHandK.value = 0;      // a clean portrait
+      for (const h of hands) if (h) h.group.visible = false;
+      ring.group.visible = false; fur.shared.uHandK.value = 0;      // a clean portrait
       draw();
       const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
       g.drawImage(renderer.domElement, 0, 0, W, H);
@@ -318,7 +336,7 @@ export function createPettingRoom(ctx) {
       draw();
       return url;
     }
-    return { scene, camera, stage, duck, dress, fur, paint, picker, input, pad, pet, body, brain, events, ui, sound, brush, tick, cursor, hand, ring, flushSave, unlisten, makeCard, setLook, rt, draw, blitScene, blitCam, later: [], time: 0, hintAge: 0, hintT: 0, calm: 0, clock: ctx.clock || null };
+    return { scene, camera, stage, duck, dress, fur, paint, picker, input, pad, pet, body, brain, events, ui, sound, brush, tick, cursor, hand, hands, ring, flushSave, unlisten, makeCard, setLook, rt, draw, blitScene, blitCam, later: [], time: 0, hintAge: 0, hintT: 0, calm: 0, clock: ctx.clock || null };
   }
   return room;
 }

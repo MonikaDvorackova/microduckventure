@@ -44,19 +44,18 @@ const CSS = `
 .pr .chip.on{background:rgba(255,255,255,.92);color:#16202b}
 .pr .lk,.pr .nw{position:relative}
 .pr .chip.lk{color:rgba(255,255,255,.62)}
-.pr .lkb{display:none;align-items:center;gap:2px;margin-left:7px;vertical-align:middle;font-size:11px;font-weight:700;pointer-events:none;color:#fff}
+.pr .lkb{display:none;align-items:center;margin-left:6px;vertical-align:middle;pointer-events:none;color:#ffd86b}
 .pr .lk .lkb{display:inline-flex}
-.pr .lkb svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.pr .sw.lk{opacity:.55}
-.pr .sw.lk .lkb{position:absolute;left:50%;top:50%;margin:0;transform:translate(-50%,-50%);filter:drop-shadow(0 1px 2px rgba(0,0,0,.7))}
-.pr .sw.lk .lkb b{display:none}
+.pr .lkb svg,.pr .goal svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pr .sw.lk{opacity:.6}
+.pr .sw.lk .lkb{position:absolute;left:50%;top:50%;margin:0;transform:translate(-50%,-50%);color:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.8))}
 .pr .nw::after{content:'';position:absolute;right:2px;top:2px;width:9px;height:9px;border-radius:50%;background:#ffd23f;box-shadow:0 0 0 2px rgba(0,0,0,.2)}
 .pr .shake{animation:prshake .24s 2}
 @keyframes prshake{0%,100%{translate:0}25%{translate:-4px}75%{translate:4px}}
-.pr .goal{display:none;justify-content:center;align-items:center;gap:6px;font-size:12px;font-weight:600;opacity:.85;min-height:20px;text-align:center}
-.pr .goal.on{display:flex}
-.pr .goal svg{width:13px;height:13px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.pr .say{position:absolute;left:50%;top:calc(max(10px,env(safe-area-inset-top)) + 58px);transform:translate(-50%,-6px);max-width:min(86%,420px);padding:9px 16px;border-radius:18px;font-size:15px;font-weight:600;text-align:center;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
+.pr .goal{display:none;font-size:12px;font-weight:600;line-height:1.35;opacity:.9;text-align:center;padding:1px 4px}
+.pr .goal.on{display:block}
+.pr .goal svg{display:inline-block;vertical-align:-2.5px;margin-right:5px;color:#ffd86b}
+.pr .say{position:absolute;left:50%;top:calc(max(10px,env(safe-area-inset-top)) + 58px);transform:translate(-50%,-6px);width:max-content;max-width:min(88%,430px);line-height:1.3;padding:9px 16px;border-radius:18px;font-size:15px;font-weight:600;text-align:center;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
 .pr .say.on{opacity:1;transform:translate(-50%,0)}
 .pr .lab{flex:0 0 44px;opacity:.7;font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding:0 2px 0 6px}
 .pr .sl{flex:1 1 60px;min-width:60px;display:flex;align-items:center;gap:8px}
@@ -100,7 +99,7 @@ const I = {
   fill: 'M12 3.2s6.2 6.6 6.2 11.2a6.2 6.2 0 01-12.4 0C5.8 9.8 12 3.2 12 3.2z',
   erase: 'M4.5 15.5l8.3-9.2 6.4 5.3-6.9 7.9H8.2zM3 20.5h18',
   undo: 'M8.5 6.5L4 11l4.5 4.5M4 11h10.5a4.75 4.75 0 010 9.5H12',
-  lock: 'M7.5 11V8.2a4.5 4.5 0 019 0V11M6.2 11h11.6v8.6H6.2z',
+  feather: 'M19.6 4.4C12.2 3.9 6.6 8 6.6 15v2.4H9c7 0 11.1-5.6 10.6-13zM4 20l9.6-9.6M9.4 14.6h4.4',      // a bonus look: opened by what the adventure's finds are called
   trash: 'M5 7h14M9.5 7V4.2h5V7M7 7l.9 13h8.2L17 7',
   // the two ends of each coat slider: short and long strands; strands lying flat and a puffed-up tuft
   len0: 'M4 18.5h16M7.5 18.5v-3M12 18.5v-4M16.5 18.5v-3',
@@ -137,18 +136,23 @@ export function buildUI(root, api) {
   // shown while a duck of the player's own is kept aside (a random one took its place): brings it back
   const keptB = press(h('button', 'kept glass', svg('undo') + '<span>My duck</span>', { 'aria-label': 'Bring back my own duck' }), () => api.restoreKept && api.restoreKept());
 
-  // rewards: an item the player has not unlocked yet shows a lock and how many finds are missing; a tap says so
+  // rewards, a small bonus: a look the adventure has not opened yet is dimmed and carries a feather (no padlock, no
+  // number: nothing here is bought); a tap says in plain words how it is won, and each row names the next one
   const lockable = [], sayEl = h('div', 'say glass'); let sayT = 0;
   const say = (text, ms = 2600) => { hint.classList.remove('on'); sayEl.textContent = text; sayEl.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => sayEl.classList.remove('on'), ms); };
   const lockOf = (kind, id) => (api.locked ? api.locked(kind, id) : null);
   const worn = (kind, id) => { const l = api.look(); return kind === 'accessory' ? l.accessories.includes(id) : kind === 'pattern' ? l.coat.pattern === id : false; };
   const things = (n) => { const r = api.rewards && api.rewards(), w = r ? r.noun : ['treasure', 'treasures']; return n + ' more ' + (n === 1 ? w[0] : w[1]); };
-  /** el reacts to a tap with fn, unless (kind, id) is still locked: then it shakes and says what is missing. */
+  const how = () => { const r = api.rewards && api.rewards(); return r && r.how ? ` (${r.how})` : ''; };
+  /** el reacts to a tap with fn, unless (kind, id) is still locked: then it shakes and says how it is won. */
   const reward = (el, kind, id, fn) => {
-    el.insertAdjacentHTML('beforeend', `<span class="lkb">${svg('lock')}<b></b></span>`); lockable.push([el, kind, id]);
-    return press(el, (ev) => { const lk = lockOf(kind, id); if (lk && !worn(kind, id)) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); say(`${lk.label}: ${things(lk.left)} to find`); if (api.nope) api.nope(); return; } el.classList.remove('nw'); fn(ev); });
+    el.insertAdjacentHTML('beforeend', `<span class="lkb">${svg('feather')}</span>`); lockable.push([el, kind, id]);
+    return press(el, (ev) => { const lk = lockOf(kind, id); if (lk && !worn(kind, id)) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); say(`${lk.label} is a bonus: find ${things(lk.left)} in the adventure${how()}`, 4200); if (api.nope) api.nope(); return; } el.classList.remove('nw'); fn(ev); });
   };
   const freeColours = () => PALETTE.filter((c) => !lockOf('colour', c));
+  // what is free comes first, then the bonus looks in the order they are won
+  const cost = (kind, id) => { const u = UNLOCKS.find((x) => x.kind === kind && String(x.id).toLowerCase() === String(id).toLowerCase()); return u ? u.at : 0; };
+  const freeFirst = (kind, ids) => [...ids].sort((a, b) => cost(kind, a) - cost(kind, b));
   const dock = h('div', 'dock');
   // pet: nothing over the duck but the tabs. The coat settings have their own tab.
   const rows = { coat: h('div', 'row glass'), paint: h('div', 'row glass'), dress: h('div', 'row glass') };
@@ -170,7 +174,8 @@ export function buildUI(root, api) {
   petB.append(lenS, fluffS);
   // pattern: plain, spots, stripes or patches, in a second colour (tap the dot to change it)
   const petC = h('div', 'line c'), patChips = {}; rows.coat.append(petC);
-  for (const [id, label] of [['none', 'Plain'], ['spots', 'Spots'], ['stripes', 'Stripes'], ['tiger', 'Tiger'], ['patches', 'Patches'], ['zigzag', 'Zigzag']]) { patChips[id] = reward(h('button', 'chip sm', label, { 'aria-label': label }), 'pattern', id, () => { const l = api.look(); l.coat.pattern = id; api.setLook(l); sync(); }); petC.append(patChips[id]); }
+  const patName = { none: 'Plain', spots: 'Spots', stripes: 'Stripes', tiger: 'Tiger', patches: 'Patches', zigzag: 'Zigzag' };
+  for (const id of freeFirst('pattern', Object.keys(patName))) { const label = patName[id]; patChips[id] = reward(h('button', 'chip sm', label, { 'aria-label': label }), 'pattern', id, () => { const l = api.look(); l.coat.pattern = id; api.setLook(l); sync(); }); petC.append(patChips[id]); }
   const pat2 = press(h('button', 'sw sm', '', { 'aria-label': 'Pattern colour' }), () => { const l = api.look(), cols = freeColours(), i = cols.indexOf(l.coat.color2); l.coat.color2 = cols[(i + 1) % cols.length]; if (l.coat.pattern === 'none') l.coat.pattern = 'spots'; api.setLook(l); sync(); });
   petC.append(pat2);
 
@@ -181,7 +186,7 @@ export function buildUI(root, api) {
   for (const id of ['heart', 'star', 'flower', 'dot', 'ring']) { tools['s:' + id] = press(h('button', 'tool st', svg('s_' + id), { 'aria-label': 'Sticker: ' + id }), () => { api.brush.tool = 'stamp'; api.brush.shape = id; sync(); }); ptA.append(tools['s:' + id]); }
   const sizeS = slider('size', 'Size', () => api.brush.size, (v) => { api.brush.size = v; });
   const sw = {};
-  for (const c of PALETTE) { sw[c] = reward(h('button', 'sw', '', { 'aria-label': 'Colour ' + c, style: `background:${c}` }), 'colour', c, () => { api.brush.color = c; if (api.brush.tool === 'erase') api.brush.tool = 'brush'; sync(); }); ptB.append(sw[c]); }
+  for (const c of freeFirst('colour', PALETTE)) { sw[c] = reward(h('button', 'sw', '', { 'aria-label': 'Colour ' + c, style: `background:${c}` }), 'colour', c, () => { api.brush.color = c; if (api.brush.tool === 'erase') api.brush.tool = 'brush'; sync(); }); ptB.append(sw[c]); }
   let armed = 0;
   const trash = press(h('button', 'tool', svg('trash'), { 'aria-label': 'Wash all the paint off' }), () => { const now = Date.now(); if (now - armed < 2500) { api.clear(); armed = 0; trash.classList.remove('on'); } else { armed = now; trash.classList.add('on'); setTimeout(() => { if (Date.now() - armed >= 2400) trash.classList.remove('on'); }, 2500); } });
   ptC.append(sizeS, h('div', 'sep'), press(h('button', 'tool', svg('undo'), { 'aria-label': 'Undo' }), () => api.undo()), trash);
@@ -192,14 +197,12 @@ export function buildUI(root, api) {
   for (const slot of SLOTS) {
     const line = h('div', 'line acc'); rows.dress.append(line);
     line.append(h('span', 'lab', names[slot]));
-    // what is free comes first, then the rewards in the order they are won
-    const cost = (k) => { const u = UNLOCKS.find((x) => x.kind === 'accessory' && x.id === k); return u ? u.at : 0; };
-    for (const id of Object.keys(ACCESSORIES).filter((k) => ACCESSORIES[k].slot === slot).sort((a, b) => cost(a) - cost(b))) {
+    for (const id of freeFirst('accessory', Object.keys(ACCESSORIES).filter((k) => ACCESSORIES[k].slot === slot))) {
       acc[id] = reward(h('button', 'chip', ACCESSORIES[id].label, { 'aria-label': ACCESSORIES[id].label }), 'accessory', id, () => { const l = api.look(), has = l.accessories.includes(id); l.accessories = l.accessories.filter((x) => ACCESSORIES[x].slot !== slot); if (!has) l.accessories.push(id); api.setLook(l); sync(); });
       line.append(acc[id]);
     }
   }
-  const goals = [h('div', 'goal'), h('div', 'goal')]; rows.coat.prepend(goals[0]); rows.dress.prepend(goals[1]);
+  const goals = [h('div', 'goal'), h('div', 'goal'), h('div', 'goal')]; rows.coat.prepend(goals[0]); rows.dress.prepend(goals[1]); rows.paint.prepend(goals[2]);
   const hint = h('div', 'hint', 'Stroke the duck');
   const cardv = h('div', 'cardv'); const cbox = h('div', 'box'); const cimg = h('img', '', '', { alt: 'Your duck' }); const acts = h('div', 'acts');
   const save = h('a', 'btn', 'Save image', { download: 'my-duck.png' }); save.style.cssText = 'display:grid;place-items:center;text-decoration:none';
@@ -229,11 +232,11 @@ export function buildUI(root, api) {
     for (const id in tools) tools[id].classList.toggle('on', api.brush.tool === 'stamp' ? id === 's:' + api.brush.shape : api.brush.tool === id);
     for (const c in sw) sw[c].classList.toggle('on', api.brush.tool !== 'erase' && api.brush.color === c);
     for (const id in acc) acc[id].classList.toggle('on', l.accessories.includes(id));
-    // rewards: locks, the number still to find, a dot on what was just unlocked, and the next reward
+    // rewards: what is still to win, a dot on what was just unlocked, and the next bonus look in words
     const fresh = new Set((api.fresh ? api.fresh() : []).map((u) => u.kind + ':' + u.id));
-    for (const [e, kind, id] of lockable) { const lk = lockOf(kind, id), on = !!lk && !worn(kind, id); e.classList.toggle('lk', on); if (on) e.querySelector('.lkb b').textContent = lk.left; e.classList.toggle('nw', !on && fresh.has(kind + ':' + id)); }
+    for (const [e, kind, id] of lockable) { const lk = lockOf(kind, id), on = !!lk && !worn(kind, id); e.classList.toggle('lk', on); e.classList.toggle('nw', !on && fresh.has(kind + ':' + id)); }
     const r = api.rewards ? api.rewards() : null, next = r && r.next;
-    for (const g of goals) { g.classList.toggle('on', !!next); if (next) g.innerHTML = `${svg('lock')}<span>Next: ${next.label}, ${things(next.left)} to find</span>`; }
+    for (const g of goals) { g.classList.toggle('on', !!next); if (next) g.innerHTML = `${svg('feather')}<span>Next bonus: ${next.label} · ${things(next.left)} to find in the adventure</span>`; }
   }
   sync();
   const hearts = [];

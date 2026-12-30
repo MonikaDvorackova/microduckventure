@@ -32,6 +32,15 @@ export class PointerField {
     this.el = el; this.clock = clock; this.tracks = new Map(); this.listeners = [];
     this.onTap = null;         // (x, y, track) a short press without movement
     this.attached = false;
+    // CSS pixels: a finger on a touch screen is read this far above itself (0: under it). The room's glove is driven
+    // from below, so that the thumb does not hide what it strokes.
+    this.lift = 0;
+  }
+  /** The lift of a finger at height y. In the lowest band of the view it shrinks, so that the bottom stays in reach. */
+  liftAt(y) {
+    const L = this.lift; if (!(L > 0)) return 0;
+    const h = this.frame.getBoundingClientRect().height || 0;
+    return L * (0.25 + 0.75 * Math.max(0, Math.min(1, (h - y) / (1.6 * L))));
   }
   _on(target, type, fn, opts) { target.addEventListener(type, fn, opts); this.listeners.push([target, type, fn, opts]); }
   attach() {
@@ -52,7 +61,7 @@ export class PointerField {
     this._on(el, 'pointerdown', (e) => {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
       const t = get(e, true); t.down = true; t.downAt = this.clock ? this.clock() : e.timeStamp; t.moved = 0; t.samples.length = 0; feed(e, t);
-      t.x0 = t.x; t.y0 = t.y; t.startedOn = null;
+      t.x0 = t.x; t.y0 = t.y; t.startedOn = null; t.lift0 = t.type === 'touch' ? this.liftAt(t.y) : 0;
       if (e.pointerType !== 'mouse') { try { el.setPointerCapture(e.pointerId); } catch {} }
       e.preventDefault();
     });
@@ -84,7 +93,7 @@ export class PointerField {
   /** Pointers as the frame at time ms should see them. */
   sample(ms) {
     const out = [];
-    for (const t of this.tracks.values()) { const p = t.at(ms); out.push({ id: t.id, type: t.type, x: p.x, y: p.y, down: t.down, force: t.force, track: t }); }
+    for (const t of this.tracks.values()) { const p = t.at(ms), up = t.type === 'touch' ? this.liftAt(p.y) : 0; out.push({ id: t.id, type: t.type, x: p.x, y: p.y - up, lift: up, down: t.down, force: t.force, track: t }); }
     return out;
   }
 }

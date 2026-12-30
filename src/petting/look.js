@@ -18,9 +18,9 @@ import { FACE_PLATE } from './data/face_plate.js';
 
 export const LOOK_KEY = 'duckventure.look.v1', PAINT_KEY = 'duckventure.paint.v1';
 const KEPT_LOOK = 'duckventure.kept.look.v1', KEPT_PAINT = 'duckventure.kept.paint.v1';     // the player's own last duck, kept when a random one replaces it
-/** The room's twelve colours (paint, coats, parts). */
+/** The room's sixteen colours (paint, coats, parts). */
 export const PALETTE = ['#f2c230', '#ffffff', '#1d1f26', '#e8283c', '#ff7a1a', '#ff8fb1', '#b36bff', '#2b6cff', '#22c1dc', '#2fbf6b', '#8a5a3c', '#9aa3ad',
-  '#ff2fa3', '#b6ee2e', '#8fd3ff', '#22308f'];        // the last four are won in the adventure: magenta, lime, sky blue, navy
+  '#ff2fa3', '#b6ee2e', '#8fd3ff', '#22308f'];        // magenta, lime, sky blue, navy (magenta and lime are bonus colours, won in the adventure)
 export const ZONES = ['shell', 'beak', 'feet', 'eyes', 'parts'];
 const NODES = ['trunk_base', 'yaw2roll', 'hip_l', 'upper_leg_left', 'leg', 'ankle_left', 'neck', 'neck_pitch', 'yaw_roll_motion', 'jaw_soft',
   'bearing_roll', 'hip_l_2', 'upper_leg_right', 'leg_2', 'ankle_right'];
@@ -78,23 +78,13 @@ export function randomLook(before = null, rnd = Math.random, ok = () => true) {
   return l;
 }
 
-// ---- rewards: what the player finds in the adventure unlocks new colours, objects and patterns in the room.
-// The game counts the finds and tells the store (lookStore.setFound); until it does, nothing is locked.
-// kind: 'accessory' (an id of accessories.js) | 'pattern' | 'colour' (a PALETTE value). at: finds needed, out of 40.
 export const UNLOCKS = [
-  { kind: 'accessory', id: 'shades', at: 1 }, { kind: 'pattern', id: 'stripes', at: 2, label: 'Stripes' },
-  { kind: 'colour', id: '#ff8fb1', at: 4, label: 'Pink' }, { kind: 'accessory', id: 'mask', at: 6 },
-  { kind: 'accessory', id: 'bowtie', at: 8 }, { kind: 'pattern', id: 'tiger', at: 10, label: 'Tiger' },
-  { kind: 'colour', id: '#b36bff', at: 12, label: 'Purple' }, { kind: 'accessory', id: 'halo', at: 14 },
-  { kind: 'pattern', id: 'patches', at: 16, label: 'Patches' }, { kind: 'colour', id: '#ff2fa3', at: 18, label: 'Magenta' },
-  { kind: 'accessory', id: 'tophat', at: 20 }, { kind: 'colour', id: '#22c1dc', at: 22, label: 'Turquoise' },
-  { kind: 'accessory', id: 'cowboy', at: 24 }, { kind: 'colour', id: '#b6ee2e', at: 26, label: 'Lime' },
-  { kind: 'pattern', id: 'zigzag', at: 28, label: 'Zigzag' }, { kind: 'accessory', id: 'propeller', at: 30 },
-  { kind: 'colour', id: '#8fd3ff', at: 32, label: 'Sky blue' }, { kind: 'accessory', id: 'antennae', at: 34 },
-  { kind: 'colour', id: '#2fbf6b', at: 36, label: 'Green' }, { kind: 'colour', id: '#22308f', at: 38, label: 'Navy' },
-  { kind: 'accessory', id: 'crown', at: 40 },
+  { kind: 'accessory', id: 'halo', at: 1 }, { kind: 'colour', id: '#ff2fa3', at: 3, label: 'Magenta' },
+  { kind: 'pattern', id: 'tiger', at: 5, label: 'Tiger' }, { kind: 'accessory', id: 'propeller', at: 8 },
+  { kind: 'colour', id: '#b6ee2e', at: 11, label: 'Lime' }, { kind: 'pattern', id: 'zigzag', at: 14, label: 'Zigzag' },
+  { kind: 'accessory', id: 'antennae', at: 17 }, { kind: 'accessory', id: 'crown', at: 20 },
 ];
-const rewards = { found: null, total: 40, noun: ['treasure', 'treasures'], fresh: new Set() };
+const rewards = { found: null, total: 40, noun: ['treasure', 'treasures'], how: '', fresh: new Set() };
 const rewardKey = (kind, id) => kind + ':' + String(id).toLowerCase();
 const need = (u) => Math.max(1, Math.min(rewards.total, Math.round(u.at * rewards.total / 40)));
 const describe = (u) => ({ id: u.id, kind: u.kind, label: u.label || (ACCESSORIES[u.id] && ACCESSORIES[u.id].label) || u.id, at: need(u), left: Math.max(0, need(u) - (rewards.found || 0)) });
@@ -142,6 +132,7 @@ export const lookStore = {
    * The game says how many things the player has found in this game: call it at load and at each change.
    * opts.total: how many there are in all (the steps of UNLOCKS are written for 40 and scale to it);
    * opts.noun: [one, several], what a find is called in the room ("3 more feathers").
+   * opts.how: where finds come from, a few words the room adds in brackets when a locked look is tapped.
    * Returns the items this call unlocked, for a toast: [{ id, kind, label, at }]. The first call only sets the
    * starting point and returns [].
    */
@@ -149,6 +140,8 @@ export const lookStore = {
     const was = rewards.found; n = Math.max(0, Math.floor(+n || 0));
     if (opts.total > 0) rewards.total = Math.floor(opts.total);
     if (Array.isArray(opts.noun) && opts.noun.length > 1) rewards.noun = [String(opts.noun[0]), String(opts.noun[1])];
+    if (typeof opts.how === 'string') rewards.how = opts.how;
+    else if (rewards.noun[0] === 'feather' && !rewards.how) rewards.how = 'ring trails, new worlds, first drives';      // the adventure's feathers
     rewards.found = n;
     if (was === null) return [];
     if (n < was) { rewards.fresh.clear(); return []; }                 // another game: nothing to announce
@@ -156,8 +149,8 @@ export const lookStore = {
     for (const u of news) rewards.fresh.add(rewardKey(u.kind, u.id));
     return news.map(describe);
   },
-  /** null while nothing is locked (the game does not count), else { n, total, noun, next } (next: nextUnlock()). */
-  rewards() { return rewards.found === null ? null : { n: rewards.found, total: rewards.total, noun: rewards.noun, next: lookStore.nextUnlock() }; },
+  /** null while nothing is locked (the game does not count), else { n, total, noun, how, next } (next: nextUnlock()). */
+  rewards() { return rewards.found === null ? null : { n: rewards.found, total: rewards.total, noun: rewards.noun, how: rewards.how, next: lookStore.nextUnlock() }; },
   /** null when the item can be used, else { label, at, left }: `left` more finds are needed. */
   locked(kind, id) {
     if (rewards.found === null) return null;

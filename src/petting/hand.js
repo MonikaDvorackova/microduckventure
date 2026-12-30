@@ -1,3 +1,7 @@
+// What strokes the duck: a small cartoon glove. A mouse drives it under the pointer; on a touch screen the thumb drives
+// it from below (the glove is drawn above the thumb, which would hide the stroke otherwise).
+//   Hand: the glove, whose finger pads sit in the coat (the cat page's hand, as a toy).
+//   BrushRing: in paint mode, a ring of the brush's size and colour lying on the coat.
 import * as THREE from 'three';
 import { follow, clamp } from './pet.js';
 
@@ -5,8 +9,9 @@ const UP = new THREE.Vector3(0, 1, 0);
 const SIZE = 0.84;            // the glove's scale: three fingers span about 2.7 cm on a head 9 cm wide
 
 export class Hand {
-  constructor({ scene, camera }) {
-    this.camera = camera;
+  /** mirror: a right hand, leaning the other way (a second thumb's glove). */
+  constructor({ scene, camera, mirror = false }) {
+    this.camera = camera; this.side = mirror ? -1 : 1;
     const g = this.group = new THREE.Group(); g.visible = false; g.matrixAutoUpdate = false; scene.add(g);
     const glove = new THREE.MeshStandardMaterial({ color: '#fff4e6', roughness: 0.8, metalness: 0 });
     const cuffMat = new THREE.MeshStandardMaterial({ color: '#ff7a59', roughness: 0.72, metalness: 0 });
@@ -27,7 +32,7 @@ export class Hand {
       this.fingers.push({ knuckle, mid, splay: x * 9 });
     }
     const thumb = new THREE.Group(); thumb.position.set(-0.0135, 0.0082, -0.0345); thumb.rotation.y = -0.95; body.add(thumb);
-    body.scale.x = -1;          // a left hand: it comes in from the right of the screen, thumb towards the viewer
+    body.scale.x = -this.side;  // a left hand: it comes in from the right of the screen, thumb towards the viewer
     thumb.add(seg(0.0057, 0.0125));
     const tmid = new THREE.Group(); tmid.position.set(0, 0, 0.0125); tmid.rotation.y = 0.45; thumb.add(tmid); tmid.add(seg(0.0054, 0.0080));
     this.thumb = thumb;
@@ -41,9 +46,10 @@ export class Hand {
   /**
    * show: a mouse is over the room and the glove is wanted. ray: the pointer's ray. contact: the pointer's Contact or
    * null. reach: distance from the camera at which the hand waits when it touches nothing. lift: how far above the
-   * skin the pads rest (part of the coat's length). pressed: the button is down.
+   * skin the pads rest (part of the coat's length). pressed: the button is down. upright: the glove stands up the
+   * screen, its cuff towards the thumb that drives it from below. scale: its size (1: a mouse's).
    */
-  update(dt, { show, ray, contact, reach, lift = 0.002, pressed = false }) {
+  update(dt, { show, ray, contact, reach, lift = 0.002, pressed = false, upright = false, scale = 1 }) {
     this.t += dt;
     this.alpha = follow(this.alpha, show ? 1 : 0, dt, show ? 0.07 : 0.11);
     const g = this.group; g.visible = this.alpha > 0.06;
@@ -77,20 +83,19 @@ export class Hand {
       f.mid.rotation.x = 0.16 + 1.25 * this.curl + w;
     });
     this.thumb.rotation.x = 0.10 + 0.5 * this.curl;
-    // frame: y = the surface normal, z = up the screen laid on the surface, turned by the wrist
     // frame: y = the surface normal, z = towards the upper left of the screen laid on the surface (the hand comes
-    // in from the lower right), turned by the wrist
-    const y = this._y.copy(this.n), up = this._z.set(-0.80, 0.60, 0).applyQuaternion(cam.quaternion);
+    // in from the lower right; a thumb's glove stands nearly upright), turned by the wrist
+    const y = this._y.copy(this.n), up = (upright ? this._z.set(-0.20 * this.side, 0.98, 0) : this._z.set(-0.80, 0.60, 0)).applyQuaternion(cam.quaternion);
     const z = up.addScaledVector(y, -up.dot(y)); if (z.lengthSq() < 1e-6) z.set(0, 0, -1).applyQuaternion(cam.quaternion); z.normalize();
     z.applyAxisAngle(y, this.wrist);
     const x = this._x.crossVectors(y, z).normalize();
-    const k = SIZE * (0.2 + 0.8 * this.alpha * this.alpha * (3 - 2 * this.alpha));      // it pops in and out
+    const k = SIZE * scale * (0.2 + 0.8 * this.alpha * this.alpha * (3 - 2 * this.alpha));      // it pops in and out
     this._m.makeBasis(x, y, z).scale(a.set(k, k, k)).setPosition(this.pos);
     g.matrix.copy(this._m); g.matrixWorldNeedsUpdate = true;
     this.body.rotation.x = -this.pitch;                                           // in the air the fingers point up a little
     this.body.position.y = 0.010 * (1 - this.on);
     // the soft shadow the hand lays on the coat
-    this.shadow.set(this.pos.x, this.pos.y, this.pos.z, 0.030); this.shade = 0.30 * this.alpha * this.on;
+    this.shadow.set(this.pos.x, this.pos.y, this.pos.z, 0.030 * scale); this.shade = 0.30 * this.alpha * this.on;
   }
   dispose() { this.group.parent?.remove(this.group); this.group.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); }
 }
