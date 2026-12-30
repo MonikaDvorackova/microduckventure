@@ -47,7 +47,7 @@ vec3 part(vec3 p, float v, float len) {
 vec3 floraCol(int k, float s) {
   if (k == 0) return mix(vec3(.14, .42, .08), vec3(.30, .58, .12), s);
   if (k == 1) return mix(vec3(.32, .33, .08), vec3(.46, .40, .11), s);
-  if (k == 2) return mix(vec3(.80, .05, .42), vec3(.95, .22, .60), s);
+  if (k == 2) return mix(vec3(.95, .06, .45), vec3(1., .25, .62), s);
   if (k == 3) return mix(vec3(.40, .10, .70), vec3(.58, .22, .85), s);
   if (k == 4) return mix(vec3(.90, .32, .06), vec3(1., .55, .15), s);
   if (k == 5) return mix(vec3(.55, .08, .78), vec3(.78, .18, .85), s);
@@ -135,7 +135,7 @@ void main() {
   vec3 c = E * (.1 + ca * 1.15) * vCol * (max(ndl, 0.) + tr) * ao + vCol * am;
   // a faint glow, brightest at the tips (the carpets, the feathers)
   c += vCol * vK.y * (.012 + 1.6 * dot(am + E * .25, vec3(.1, .5, .5))) * (.25 + .75 * vUv.y * vUv.y);
-  c += vCol * vK.y * ss(.78, 1., vUv.y) * .09; // luminous tips
+  c += vCol * vK.y * (.02 + ss(.78, 1., vUv.y) * .1); // a faint glow of their own, brightest at the tips
   fragColor = fin(applyMedium(c, vWp));
 }`;
 
@@ -194,9 +194,9 @@ export function createFlora(ctx) {
     const R = (k, s) => ihash(i * 131 + k, kx * 7919 + kz * 104729 + s, 17);
     // patches: 0 a meadow of grass, 1 a carpet (magenta or purple), 2 a garden (fans, feathers, anemones, grass);
     // a slow noise sets which is common where, so neighbours look alike
-    const zone = vnoise(x0 * 0.022 + 31.7, z0 * 0.022 - 5.3, 7), u = R(99, 1);
-    const pk = u < 0.15 + 0.6 * sstep(0.5, 0.75, zone) ? 1 : u > 0.8 - 0.25 * sstep(0.5, 0.2, zone) ? 2 : 0;
-    const on = R(98, 2) < 0.72, pr = pk === 1 ? 1 + 1.4 * R(97, 3) : 1.2 + 1.9 * R(97, 3);
+    const zone = vnoise(x0 * 0.022 + 31.7, z0 * 0.022 - 5.3, 7), u = R(99, 1), home = 1 - sstep(14, 34, hypot(x0, z0));
+    const pk = u < 0.15 + 0.6 * sstep(0.5, 0.75, zone) + 0.15 * home ? 1 : u > 0.8 - 0.25 * sstep(0.5, 0.2, zone) - 0.15 * home ? 2 : 0;
+    const on = R(98, 2) < 0.72 + 0.23 * home, pr = pk === 1 ? 1 + 1.4 * R(97, 3) : 1.2 + 1.9 * R(97, 3);
     const purple = R(96, 4) < 0.4, olive = R(95, 5) < 0.3;
     const pd = pitDist(x0, z0), dens = 0.2 + 0.8 * sstep(PIT.r2 - 6, PIT.r2 + 14, pd);
     // the ground under a plant, or 1 where none grows (dry land, steep rock, thinned out in the pit)

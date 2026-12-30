@@ -127,7 +127,7 @@ void main() {
     if (i >= uN) break;
     float t = (float(i) + j) * dt; vec3 p = uCam + rd * t;
     vec2 q = p.xz - uSun.xz * (p.y / uSun.y);
-    float pat = ss(.85, 1.45, textureLod(uWaterTex, q / 27., 2.5).r) * ss(.72, 1.3, textureLod(uWaterTex, q.yx / 11. + .3, 2.).r); // wider shafts // sea pass
+    float pat = ss(.95, 1.5, textureLod(uWaterTex, q / 27., 2.5).r) * ss(.8, 1.35, textureLod(uWaterTex, q.yx / 11. + .3, 2.).r);
     acc += exp(-SIG * t + KD * (p.y / uSun.y)) * (.02 + pat * 9.);
   }
   float mu = max(dot(rd, uSun), 0.); float ph = .2 + 2. * mu * mu * mu;
@@ -349,7 +349,7 @@ export function createGL(canvas, Q) {
       gpuMs: tq.ext ? tq.ms : -1, clock: gov.clockTrusted, place: gov.key, moves: gov.moves, pinned: gov.pinned, cpuBound: gov.cpuBound, step: st.step, frames: (ms) => log.stats(playT, ms, st.step) };
   }
 
-  const fx = { veil: 0, water: true, exposure: 0.62, rays: 1, raysAmt: 0.7, /* sea pass: brighter shafts */ blur: 0, blurX: 0.5, blurY: 0.5, rush: 0, flash: 0, bloom: 1, vignette: 0.55, tint: mPost.uniforms.uTint.value, lift: mPost.uniforms.uLift, sat: mPost.uniforms.uSat };
+  const fx = { veil: 0, water: true, exposure: 0.62, rays: 1, raysAmt: 0.54, blur: 0, blurX: 0.5, blurY: 0.5, rush: 0, flash: 0, bloom: 1, vignette: 0.55, tint: mPost.uniforms.uTint.value, lift: mPost.uniforms.uLift, sat: mPost.uniforms.uSat };
   const v3 = new THREE.Vector3();
 
   // one frame: water texture, the scene into the HDR target, then the post chain to the canvas

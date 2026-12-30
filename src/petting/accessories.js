@@ -59,19 +59,6 @@ export const ACCESSORIES = {
     g.userData.update = (dt, t, sway) => { ring.position.y = 0.030 + 0.0022 * Math.sin(t * 2.3); ring.position.x = -sway.x * 0.006; ring.position.z = -sway.z * 0.006; ring.rotation.z = 0.06 + 0.05 * Math.sin(t * 1.3); };
     return g;
   } },
-  // a little lantern, the Light gem's bonus: a bail, a cap and a glass that glows with a candle's flicker
-  lantern: { slot: 'hat', anchor: 'crown', label: 'Lantern', build() {
-    const metal = mat('#3a3f4a', { roughness: 0.35, metalness: 0.8 }), glow = mat('#fff1c2', { roughness: 0.2, emissive: '#ffc04d', emissiveIntensity: 1.6 });
-    const lamp = group(
-      mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.0028, 20), metal, [0, 0.0014, 0]),
-      mesh(new THREE.CylinderGeometry(0.0072, 0.0072, 0.0140, 20), glow, [0, 0.0098, 0]),
-      mesh(new THREE.ConeGeometry(0.0098, 0.0062, 20), metal, [0, 0.0199, 0]),
-      mesh(new THREE.TorusGeometry(0.0046, 0.0011, 8, 20, Math.PI), metal, [0, 0.0230, 0]));
-    for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + Math.PI / 4; lamp.add(mesh(new THREE.CylinderGeometry(0.0010, 0.0010, 0.0140, 6), metal, [Math.cos(a) * 0.0076, 0.0098, Math.sin(a) * 0.0076])); }
-    const g = group(lamp);
-    g.userData.update = (dt, t, sway) => { lamp.rotation.x = sway.z * 0.5; lamp.rotation.z = -sway.x * 0.5; glow.emissiveIntensity = 1.5 + 0.25 * Math.sin(t * 9.1) * Math.sin(t * 3.7 + 1); };
-    return g;
-  } },
   // a cowboy hat from the land: a pinched crown and a brim rolled up at the sides
   cowboy: { slot: 'hat', anchor: 'crown', label: 'Cowboy hat', build() {
     const felt = mat('#b9824c', { roughness: 0.92, side: THREE.DoubleSide }), g = group();

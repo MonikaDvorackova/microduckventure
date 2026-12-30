@@ -185,14 +185,14 @@ export function kelpDensity(x, z) {
   x = wrapW(x); z = wrapW(z);
   const X = x + OFF.x, Z = z + OFF.z;
   tileAt(KD_.c * X - KD_.s * Z + KD_.ou, KD_.s * X + KD_.c * Z + KD_.ov);
-  const clear = ss(14, 36, hypot(x, z)); // the start is a clearing, with kelp standing round it // sea pass
+  const clear = ss(26, 60, hypot(x, z)); // the start is a clearing
   return ss(0.47, 0.6, T4[3]) * clear * ss(PIT.r2, PIT.r2 + 18, pitDist(x, z)); // none in the pit, few around it
 }
 export const KELP_GLSL = /* glsl */`
 float kelpDens(vec2 pw0) {
   vec2 pw = pw0 - ${WORLD}. * floor((pw0 + ${HALFW}.) / ${WORLD}.), p = pw + uTerrOff;
   float a = texture(uNoiseH, vec2(${KD_.c} * p.x - ${KD_.s} * p.y, ${KD_.s} * p.x + ${KD_.c} * p.y) + vec2(${KD_.ou}, ${KD_.ov})).a;
-  return ss_(.47, .6, a) * ss_(14., 36., length(pw)) /* sea pass */ * ss_(float(${PIT.r2}), float(${PIT.r2 + 18}), length(pw - vec2(${PIT.x}, ${PIT.z})));
+  return ss_(.47, .6, a) * ss_(26., 60., length(pw)) * ss_(float(${PIT.r2}), float(${PIT.r2 + 18}), length(pw - vec2(${PIT.x}, ${PIT.z})));
 }
 `;
 

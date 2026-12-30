@@ -212,15 +212,14 @@ vec4 bubbleColor(vec2 uv, vec4 pr, vec3 wp) {
   float big = ss(.04, .22, pr.y);
   float r = length(uv) / (.9 + big * .05 * sin(an * 3. + t * 5. + pr.x * 40.) + big * .02 * sin(an * 5. - t * 7.));
   float aa = fwidth(r) * 1.5;
-  float sm = ss(.12, .5, aa); // sea pass: a bubble only a few pixels wide reads as a bright silver speck
   float disc = 1. - ss(1. - aa, 1., r);
   float rim = ss(.55, .98, r);
   float hl = ss(.34, .0, length(uv - vec2(-.36, .42))) + .5 * ss(.2, .0, length(uv - vec2(.4, -.42)));
   vec3 E = sunE(wp.y);
   vec3 hi = fogIn(wp, vec3(0., 1., 0.), 80.) * 1.5;
   vec3 lo = fogIn(wp, vec3(0., -1., 0.), 80.);
-  vec3 c = mix(lo, hi, ss(-.5, .8, uv.y + rim * .4)) * (.5 + 1.2 * rim) + (E + vec3(.1, .26, .34)) * (hl * 1.6 + sm * .9) + E * rim * rim * .25; // sea pass: a silver glint even in the deep
-  float al = disc * sat(.03 + rim * rim * rim * .9 + hl + sm * .45) * pr.z; // sea pass
+  vec3 c = mix(lo, hi, ss(-.5, .8, uv.y + rim * .4)) * (.5 + 1.2 * rim) + E * hl * 1.6;
+  float al = disc * sat(.03 + rim * rim * rim * .9 + hl) * pr.z;
   vec3 v = wp - uCam; float d = length(v);
   float T = exp(-SIG.g * d) * ss(.8, 2.2, d);
   c = c * T + fogIn(uCam, v / d, d) * (1. - T);
@@ -389,11 +388,10 @@ export function createSeaLife({ Q, scene, camU }) {
   }
 
   // ---- point slots (schools, mantas, vents): a tiny float texture of "where is slot i now"
-  function pointSlots(n, tile, seed, place, fix) { // sea pass
+  function pointSlots(n, tile, seed, place) {
     const xz = new Float32Array(n * 2), c = new Int32Array(n * 2).fill(1 << 30), data = new Float32Array(n * 4);
     const tex = new THREE.DataTexture(data, n, 1, THREE.RGBAFormat, THREE.FloatType); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.needsUpdate = true;
     rseed(seed); for (let i = 0; i < n * 2; i++) xz[i] = rnd() * tile;
-    if (fix) fix.forEach((v, i) => { xz[i] = ((v % tile) + tile) % tile; }); // sea pass (slots set by hand, as x0, z0, x1, z1...)
     return { tex, data, n, update(cx, cz) {
       let d = false;
       for (let i = 0; i < n; i++) {
@@ -437,16 +435,14 @@ export function createSeaLife({ Q, scene, camU }) {
   // bubble vents
   const quad = () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3)); g.setIndex([0, 1, 2, 1, 3, 2]); return g; };
   const PRE = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation };
-  const NVENT = tier > 1 ? 18 : tier ? 36 : 48, PERV = tier > 1 ? 50 : tier ? 100 : 130; // sea pass
+  const NVENT = tier > 1 ? 14 : 30, PERV = tier > 1 ? 50 : 90;
   const vents = pointSlots(NVENT, 240, 51, (i, x, z, d, o, u) => {
     const y = terrain(x, z), ok = TO[4] < 0.02 && y < -10 && pitDist(x, z) > PIT.r2;
-    d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = ok && (u < 0.9 || i < 4) ? -y - 0.2 : 0; // sea pass
-  }, [10, -13, -8, -10, 24, 14, -25, 9]); // sea pass (4 vents around the start: two in its first view, either side of the guide ring)
+    d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = ok && u < 0.8 ? -y - 0.2 : 0;
+  });
   {
     const n = NVENT * PERV, a = new Float32Array(n * 4), b = new Float32Array(n * 4), s = new Float32Array(n); rseed(52);
-    for (let j = 0; j < n; j++) { const sz = rnd() < 0.3 ? rr(0.1, 0.3) : rr(0.035, 0.09); /* sea pass */ a[j * 4] = rr(-0.3, 0.3); a[j * 4 + 2] = rr(-0.3, 0.3); a[j * 4 + 3] = sz; b[j * 4] = rnd(); b[j * 4 + 1] = rr(1.1, 2.4) * (0.6 + sz * 3); b[j * 4 + 3] = rr(0.05, 0.16); s[j] = floor(j / PERV); }
-    // one vent in five (one of them by the start) breathes out clusters of 5 big wobbly bubbles that rise together // sea pass
-    for (let j = 0; j < n; j++) { const v = floor(j / PERV), c = floor((j % PERV) / 5); if (v % 5 !== 1) continue; const an = rnd() * TAU, r = rr(0.1, 0.6); a[j * 4] = cos(an) * r; a[j * 4 + 2] = sin(an) * r; a[j * 4 + 3] = rr(0.08, 0.24); b[j * 4] = ihash(v, c, 7) + rnd() * 0.01; b[j * 4 + 1] = (1.1 + 0.6 * ihash(v, c, 8)) * rr(0.96, 1.04); b[j * 4 + 3] = rr(0.14, 0.26); } // sea pass
+    for (let j = 0; j < n; j++) { const sz = rnd() < 0.24 ? rr(0.1, 0.3) : rr(0.025, 0.08); a[j * 4] = rr(-0.3, 0.3); a[j * 4 + 2] = rr(-0.3, 0.3); a[j * 4 + 3] = sz; b[j * 4] = rnd(); b[j * 4 + 1] = rr(1.1, 2.4) * (0.6 + sz * 3); b[j * 4 + 3] = rr(0.05, 0.16); s[j] = floor(j / PERV); }
     const m = new THREE.Mesh(instGeo(quad(), { iA: { a, n: 4 }, iB: { a: b, n: 4 }, iSlot: { a: s, n: 1 } }, n), worldMaterial({ vert: V_BUB, frag: F_BUB, uniforms: { uSlots: { value: vents.tex }, ...camU }, ...PRE }));
     m.frustumCulled = false; m.renderOrder = 15; group.add(m);
   }

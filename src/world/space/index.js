@@ -13,8 +13,6 @@ import { createHole } from './hole.js';
 import { createSights } from './sights.js';
 import { createWake } from './wake.js';
 import { createPlume } from './plume.js';
-import { createBramble } from './bramble.js';
-import { GIANTS } from '../../game/giants.js';
 import { createGuide } from './guide.js';
 import { createFauna } from './fauna.js';
 
@@ -76,7 +74,7 @@ export function createSpace(ctx) {
   places[0].found = true;
   // a few words on what waits there, for the game's HUD (the guide's target: a reason to go). What there is to drive
   // on a world is a surprise: its words say it only once the duck has been there (two hints: before, after).
-  { const H = { moon: GIANTS ? ['grey plains, a ring of rocks', 'a rover to drive'] : ['a star waits', 'a rover, a star'], bramble: 'everything is too big', moon2: ['red dust, wide plains', 'a car to drive'], pebble: ['a tiny world', 'a tiny world, a scooter'],
+  { const H = { moon: ['a star waits', 'a rover, a star'], moon2: ['red dust, wide plains', 'a car to drive'], pebble: ['a tiny world', 'a tiny world, a scooter'],
       cheese: ['a moon full of holes', 'a train to ride'], snow: 'ice, and something hums',
       ember: 'a volcano', bonbon: 'a sweet as big as a planet', nest: 'your ducklings', giant: 'rings of rocks', hole: 'no way back?' };
     for (const p of places) { const h = H[p.id] || ''; if (typeof h === 'string') p.hint = h; else Object.defineProperty(p, 'hint', { get: () => (p.found ? h[1] : h[0]), enumerable: true, configurable: true }); } }
@@ -181,16 +179,12 @@ export function createSpace(ctx) {
     }
     cheeseHoleU.multiplyScalar(radiusAt(cheeseHoleU.x, cheeseHoleU.y, cheeseHoleU.z, wd.r, wd.lat) + 1.5).add(wd.c); }
   group.add(...veh.groups, ...veh.beams);
-  // Bramble's giant things (bramble.js): they share the vehicles' material
-  const brambleW = worlds.find((w) => w.id === 'bramble'), brambleSrc = veh.list.length && veh.list[0].group.children.find((o) => o.isMesh);
-  const bramble = brambleW && brambleSrc ? createBramble({ wd: brambleW, F, src: brambleSrc, bodies, lite: ctx.Q.tier > 1 }) : null;
-  if (bramble) { group.add(bramble.group); spots.bramble = new THREE.Vector3(); }
   // the creatures of the worlds, and the star whales (fauna.js): they keep clear of the toys, the rail and the reactor
   const fauna = createFauna(U, F, worlds, L, { vehicles: veh.list, keep: [{ u: reactorU, r: 30 }] });
   group.add(fauna.group);
 
   const api = {
-    group, update, goal, goalWorld: bramble ? 'bramble' : 'moon', bramble, bodies, warped, travel, world: null, earthAlt: 0, clearance: 1e9, places, spots, worlds,
+    group, update, goal, goalWorld: 'moon', bodies, warped, travel, world: null, earthAlt: 0, clearance: 1e9, places, spots, worlds,
     vehicles: veh.list, park: veh.park, drive: veh.drive, reactorWorld: 'snow', volcanoWorld: 'ember',
     comets: glow.comets,   // the comets' live places, for the game to read (glow.js)
     // The creatures of the other worlds (fauna.js), shaped like the game's own creatures so that its list and its
@@ -248,8 +242,7 @@ export function createSpace(ctx) {
     for (let i = 0; i < balls.length; i++) { const b = bodies[i]; F.toGame(hv.copy(balls[i].c)); b.x = hv.x; b.y = hv.y; b.z = hv.z; b.r = balls[i].r; }
     for (const wd of worlds) wd.cg.set(wd.body.x, wd.body.y, wd.body.z);
     if (cur) { cur.body.r = 0; cur.body.y = -1e9; }   // the world the duck is at is the ground, not a sphere to bounce off
-    F.toGame(goal.copy(bramble ? bramble.gemU : starU));
-    if (bramble) F.toGame(spots.bramble.copy(bramble.gemU));
+    F.toGame(goal.copy(starU));
     F.toGame(spots.reactor.copy(reactorU));
     F.toGame(spots.blackhole.copy(L.hole.c));
     F.toGame(spots.volcano.copy(volcanoU));
@@ -405,7 +398,6 @@ export function createSpace(ctx) {
     guide.update(dt, camU, pU, P, camera, sp, cur ? sstep(150, 600, api.clearance) : 1);
     veh.update(dt, camera, cur, vehE, api.driven);
     fauna.update(dt, camera, camU, pU, P, nw, nd, time);
-    if (bramble) bramble.update(dt, camera, cur, P);
     if (dbg.frame) dbg.frame(dt);
     if (warming) { rocks.warm(); dust.mesh.visible = true; fauna.warm(); }
   }

@@ -83,7 +83,7 @@ void main() {
   vec3 E = sunE(p.y) * (1. - sh) * (1. - .45 * kel);
   float ndl = sat(dot(N, L));
   vec3 am = (amb(p, N, 1.) + sideLight(p, N, .6)) * ao * (1. - sh * .5);
-  vec3 dl = p.y > 0. ? E * ndl : E * ndl * (.12 + mix(vec3(.5), ca, ss(.1, .45, dot(n0, L))) * 1.05); // sea pass: the floor's caustics a little softer now that more light comes down
+  vec3 dl = p.y > 0. ? E * ndl : E * ndl * (.12 + mix(vec3(.5), ca, ss(.1, .45, dot(n0, L))) * 1.25);
   vec3 c = alb * (dl + am) + alb * flu * dot(dl + am, vec3(.1, .5, .5));
   float gloss = .1;
   c += E * (.25 + ca) * pow(sat(dot(N, normalize(V + L))), 10.) * gloss * ndl * 1.8 * ss(.3, -.3, p.y); // wet shine: under water only
@@ -236,7 +236,6 @@ void main() {
   else if (ty == 5) { col = mix(vec3(.85, .05, .40), vec3(.60, .10, .80), step(.7, s1)); col = mix(col, vec3(.95, .25, .55), step(.75, s2)); pr = vec4(.22, .8, 0., .30); spc = vec3(1., .35, .8); shp = vec2(.6, .6); fls = 2.; }
   else if (ty == 6) { col = mix(vec3(.80, .16, .16), vec3(.92, .36, .42), s1); pr = vec4(.06, 1., 0., .10); spc = vec3(1., .5, .5); shp = vec2(.4, .3); wav = 2.; }
   else { col = mix(vec3(.05, .40, .36), vec3(.10, .52, .58), s1); pr = vec4(.1, .9, .2, .04); spc = vec3(.3, 1., .9); shp = vec2(.6, .5); }
-  if (ty == 0 || ty == 4) col *= vec3(1.55, 1.7, 1.25); // brighter, greener-gold kelp leaves, as in Abyssal Garden's forests // sea pass
   pr.x = step(hs(s1 * 91.7 + s2 * 37.1 + iB.x), pr.x);
   float k = (iC.w - .3) * 2.0 + sin(t * (.8 + s1) * fls + s2 * 40. + hA * .25) * .10 * fls;
   float wph = v * (3. + 5. * s2) + s1 * 30. + t * 1.1;
@@ -319,13 +318,12 @@ void main() {
   float sp = length(uCamVel);
   // at speed each speck becomes a thin streak along the way the water rushes past (same light, spread out)
   float st = .02 * ss(6., 30., sp) * sp;
-  float wd = max(sz, d * .0014); // sea pass (about a pixel: a far speck grows and dims, never flickers)
+  float wd = max(sz, d * .0011);
   vec3 w = p + (r * q.x + up * q.y) * wd - normalize(uCamVel + vec3(1e-4)) * ((q.y * .5 + .5) * st);
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); vUv = q; vWp = p;
-  float fade = ss(B * .5, B * .32, d) * ss(1.2, 4., d) * min(1., sz / (d * .0014)) * ss(-.3, -1.5, p.y); // sea pass
-  float bm = .7 + 2.4 * ss(.8, 1., textureLod(uWaterTex, cuv(p) / 4.1, 0.).r); // sea pass: brighter where it drifts through a caustic beam
+  float fade = ss(B * .5, B * .32, d) * ss(1.2, 4., d) * min(1., sz / (d * .0011)) * ss(-.3, -1.5, p.y);
   float tw = .6 + .4 * sin(t * (1. + iP.w * 2.) + iP.x * 100.);
-  vPr = vec4(fade * tw * (1. + 2.5 * ss(10., 40., sp)) / (1. + st / (wd * 6.)), bm, iP.w, d); // sea pass
+  vPr = vec4(fade * tw * (1. + 2.5 * ss(10., 40., sp)) / (1. + st / (wd * 6.)), 1., iP.w, d);
 }`;
 const F_SNOW = /* glsl */`
 ${GLSL_COMMON}${OUT}
@@ -333,7 +331,7 @@ in vec2 vUv; flat in vec4 vPr; in vec3 vWp;
 void main() {
   float r = length(vUv);
   float m = ss(1., .2, r);
-  vec3 c = (sunE(vWp.y) * vPr.y * .8 + amb(vWp, vec3(0., 1., 0.), 1.) * .3) * mix(vec3(1.), vec3(.7, 1., .9), vPr.z) * 1.6; // sea pass
+  vec3 c = (sunE(vWp.y) * vPr.y * .8 + amb(vWp, vec3(0., 1., 0.), 1.) * .3) * mix(vec3(1.), vec3(.7, 1., .9), vPr.z);
   fragColor = vec4(min(max(c * m * m * vPr.x * exp(-SIG.g * vPr.w), vec3(0.)), vec3(8.)), 0.);
 }`;
 
@@ -477,7 +475,7 @@ export function createSea(ctx) {
   }
 
   // ---- drifting particles
-  const NSNOW = Q.tier > 1 ? 1800 : Q.tier ? 4500 : 9000; // sea pass (Abyssal Garden's own count on High)
+  const NSNOW = Q.tier > 1 ? 1500 : Q.tier ? 3000 : 6000;
   const sp = new Float32Array(NSNOW * 4); rseed(9); for (let i = 0; i < sp.length; i++) sp[i] = rnd();
   const snowGeo = new THREE.InstancedBufferGeometry();
   snowGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));

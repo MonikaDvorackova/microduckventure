@@ -9,7 +9,6 @@ import { createInput } from './core/input.js';
 import { createAudio } from './core/audio.js';
 import { makeNoiseTextures, chooseOrigin, terrain, O as TO, HALFW, wrapW, deltaW, setGround, pitDark, PIT } from './world/terrain.js';
 import { createGems, GEMS } from './game/gems.js';
-import { createLight } from './game/light.js';
 import { createPostcard } from './game/postcard.js';
 import { createTricks } from './game/tricks.js';
 import { createCreatures } from './game/creatures.js';
@@ -20,7 +19,6 @@ import { createNest } from './game/nest.js';
 import { createSea } from './world/sea.js';
 import { createSeaLife } from './world/sealife.js';
 import { createFlora } from './sea/flora.js'; // sea pass
-import { createMotes } from './sea/motes.js'; // sea pass
 import { createSky } from './world/sky/index.js';
 import { createLand } from './world/land/index.js';
 import * as realWalk from './world/land/gait.js';
@@ -80,7 +78,6 @@ async function boot() {
   const wctx = { Q, scene, gl, camU: sea.camU, G, lightUniforms };
   const sky = createSky(wctx), land = createLand(wctx), space = createSpace(wctx);
   const flora = createFlora(wctx); // sea pass
-  const motes = createMotes({ ...wctx, sea }); // sea pass
   const env = { alt: 0, under: true, space: 0, size: 1, mode: 'walk', dt: 0, home: new THREE.Vector3() };
   const solidList = []; let nFixed = 0; // the first nFixed are the landmarks; the big rocks near the duck follow
   await say('Growing kelp', 0.6);
@@ -248,8 +245,7 @@ async function boot() {
   const moorBoat = () => { boat.ride(false); if (save.got.boat) boat.moor(null); else boat.moor(quest.spots.boat.x, quest.spots.boat.z); }; // not found yet: it waits at its spot
   moorBoat();
   save.gems ||= {};
-  let gemLooks = []; // (the looks the last call of gemPow unlocked: the Light gem's lantern and candle colour)
-  const gemPow = () => { const g = save.gems, w = P.pow; if (lookShop && lookShop.setGems) gemLooks = lookShop.setGems(g, GEMS.map((d) => d.id)); w.swim = g.pressure ? 1.5 : 1; w.hops = g.freedom ? 3 : 2; w.magnet = g.current ? 1.6 : 1; w.run = g.temperature ? 1.5 : 1; w.surge = g.time ? 2 : 1; w.dash = g.energy ? 1 : 0; w.stomp = g.mass ? 1 : 0; };
+  const gemPow = () => { const g = save.gems, w = P.pow; w.swim = g.pressure ? 1.5 : 1; w.hops = g.freedom ? 3 : 2; w.magnet = g.current ? 1.6 : 1; w.run = g.temperature ? 1.5 : 1; w.surge = g.time ? 2 : 1; w.dash = g.energy ? 1 : 0; w.stomp = g.mass ? 1 : 0; };
   const gemsEl = $('gems'), gemPanel = $('gemPanel'), gemCardEl = $('gemCard');
   function showGems() {
     const n = gems.count();
@@ -266,18 +262,15 @@ async function boot() {
   let gemSeen = null;
   function allGems() {
     save.allGems = 1; store(save); applyParts(); gems.crown(true, true);
-    gemCardEl.innerHTML = `<div class="all">${GEMS.map((d) => `<i style="--c:${d.css}"></i>`).join('')}</div><h3>All ${GEMS.length} gems</h3><p class="u">everything that can be measured, and freedom</p><p class="p">One more gear in space: 3 times faster again</p><p class="n">${(save.rings | 0).toLocaleString('en-US')} rings · ${featherN} feathers · ${((m) => m + (m > 1 ? ' minutes' : ' minute'))(Math.max(1, Math.round((save.secs || 0) / 60)))} of play</p>`;
+    gemCardEl.innerHTML = `<div class="all">${GEMS.map((d) => `<i style="--c:${d.css}"></i>`).join('')}</div><h3>All 8 gems</h3><p class="u">everything that can be measured, and freedom</p><p class="p">One more gear in space: 3 times faster again</p><p class="n">${(save.rings | 0).toLocaleString('en-US')} rings · ${featherN} feathers · ${((m) => m + (m > 1 ? ' minutes' : ' minute'))(Math.max(1, Math.round((save.secs || 0) / 60)))} of play</p>`;
     gemCardEl.classList.add('on'); clearTimeout(gemCard.t); gemCard.t = setTimeout(() => gemCardEl.classList.remove('on'), 9000);
     audio.pickup(0); setTimeout(() => audio.pickup(4), 350); setTimeout(() => audio.pickup(7), 700); flash.v = 1.2; buzz([30, 60, 30, 60, 90]);
   }
   const gems = createGems({ scene, on: {
     got(d, n) {
       save.gems[d.id] = 1; store(save); gemPow(); showGems(); gemCard(d, n);
-      if (gemLooks.length) { const u = gemLooks.map((x) => x.label).join(' and '); setTimeout(() => toastLater('Unlocked: ' + u, 'Wear it in Customize', 4200), 5200); }
       audio.pickup(aState.medium === 'water' ? 0 : -2); setTimeout(() => audio.pickup(aState.medium === 'water' ? 5 : 3), 320); flash.v = max(flash.v, 0.9); buzz([20, 40, 20, 40, 60]);
       if (n >= GEMS.length && !save.allGems) setTimeout(allGems, 7000);
-      // the Amount gem makes the duck a giant (the step of the story after the jetpack)
-      if (d.id === 'amount' && !save.got.giant) setTimeout(() => give('giant'), 1400);
     },
     seen(d) { if (time > 25) gemSeen = { name: d.name, until: time + 6 }; },
     refused(d, need) { toast(`The ${d.name} gem`, need === 'slow' ? (touchUI() ? 'Faster! Full speed (tap the stick 3 times) from far, and take the ramp flat out' : 'Faster! Boost in gear 3 (Shift, then tap it twice more) from far, and take the ramp flat out') : need === 'boat' ? 'Only a boat is free enough: take the ramp flat out' : 'Not this way', 2800); },
@@ -356,8 +349,6 @@ async function boot() {
   setTimeout(findSummit, 2500);
   if (space.spots) {
     const volcW = (space.worlds || []).find((w) => w.id === (space.volcanoWorld || 'ember')), vc = new THREE.Vector3(), vu = new THREE.Vector3();
-    if (space.spots.bramble) gems.track('amount', () => space.spots.bramble, { lift: 0.6, zone: 1400, beamH: 260, mag: 12, r: 4,
-      upv: space.bramble && space.toLocal ? (() => { const bc = new THREE.Vector3(), bu = new THREE.Vector3(), bw = space.worlds.find((w) => w.id === 'bramble'); return () => { space.toLocal(bc.copy(bw.c)); return bu.copy(space.spots.bramble).sub(bc).normalize(); }; })() : null });
     gems.track('energy', () => space.spots.volcano || null, { lift: 2.4, zone: 4200, beamH: 1600, mag: 20, r: 4,
       upv: volcW && space.toLocal ? () => { space.toLocal(vc.copy(volcW.c)); return vu.copy(space.spots.volcano).sub(vc).normalize(); } : null });
     // for the compass: the train on the Cheese Moon (Time), the black hole (Mass)
@@ -365,8 +356,6 @@ async function boot() {
     if (train && trainW && space.toLocal) gems.by('time').aim = () => (space.world && space.world.id === train.world ? train.pos : space.toLocal(tc.copy(trainW.c)));
     if (space.spots.blackhole) gems.by('mass').aim = () => space.spots.blackhole;
   }
-  // Light: at the bottom of a deep hole on the Cheese Moon
-  const light = createLight({ space, gems, on: GEMS.some((d) => d.id === 'light') });
   space.onSwallowed = () => { $('toast').classList.remove('on'); }; // (words still on the screen go: the scene has none)
   space.onSceneEnd = (id) => { if (id === 'hole') gems.give('mass'); };
   space.recentre = (dx, dz) => { space.shift(dx, dz); rings.shift(dx, dz); }; // (after the tunnel: space, and the rings laid in it, come back over this home)
@@ -510,9 +499,8 @@ async function boot() {
     space() { const h = quest.spots.home; unlock(4); tp(tw.set(h.x, 60000, h.z)); P.pitch = 0.5; return 'Space'; },
     volcano() { return overWorld(space.volcanoWorld || 'ember', () => overSpot(space.spots.volcano, space.volcanoWorld || 'ember', 160)) ? 'The volcano' : ''; },
     reactor() { return overWorld(space.reactorWorld || 'snow', () => overSpot(space.spots.reactor, space.reactorWorld || 'snow', 110)) ? 'The reactor' : ''; },
-    star() { return overWorld(space.goalWorld || 'moon', () => overSpot(space.goal, space.goalWorld || 'moon', space.bramble ? 14 : 110)) ? (space.bramble ? 'The Amount gem' : 'The star') : ''; },
+    star() { return overWorld(space.goalWorld || 'moon', () => overSpot(space.goal, space.goalWorld || 'moon', 110)) ? 'The star' : ''; },
     nest() { return goNest(); },
-    light() { return light.spot() && overWorld('cheese', () => overSpot(light.spot(), 'cheese', 70)) ? 'The deep hole' : ''; },
     hole() { // 6,000 km from it, on the home side, looking at it (first gear still holds its own there)
       const b = space.spots && space.spots.blackhole, h = (space.places || []).find((p) => p.id === 'home'); if (!b || !h) return '';
       unlock(4); tv.copy(h.pos).sub(b).normalize().multiplyScalar(6000 * KM).add(b); player.place(tv.x, tv.z, tv.y); hold('jet');
@@ -537,17 +525,16 @@ async function boot() {
     const b1 = tb('tUnlock', 'All vehicles', () => { unlock(4); done(b1, 'Unlocked'); });
     const b2 = tb('tUnlock', 'Giant', () => { unlock(4); save.got.giant = 1; save.small = 0; store(save); applyParts(true); quest.load(save.got); done(b2, 'Giant'); });
     const b3 = tb('tUnlock', 'Reactor: gears 4 and 5', () => { unlock(4); save.got.reactor = 1; store(save); applyParts(); quest.load(save.got); done(b3, 'Unlocked'); });
-    const b4 = tb('tUnlock', `${GEMS.length - 1} gems (all but Pressure)`, () => { for (const d of GEMS) if (d.id !== 'pressure') save.gems[d.id] = 1; store(save); gems.load(save.gems); gemPow(); showGems(); done(b4, `${GEMS.length - 1} of ${GEMS.length}`); });
-    const b5 = tb('tUnlock', 'No gems', () => { save.gems = {}; save.allGems = 0; store(save); gems.load(save.gems); gems.crown(false); gemPow(); showGems(); applyParts(); done(b5, `0 of ${GEMS.length}`); });
+    const b4 = tb('tUnlock', '7 gems (all but Pressure)', () => { for (const d of GEMS) if (d.id !== 'pressure') save.gems[d.id] = 1; store(save); gems.load(save.gems); gemPow(); showGems(); done(b4, '7 of 8'); });
+    const b5 = tb('tUnlock', 'No gems', () => { save.gems = {}; save.allGems = 0; store(save); gems.load(save.gems); gems.crown(false); gemPow(); showGems(); applyParts(); done(b5, '0 of 8'); });
     for (const [id, label] of [['start', 'The start'], ['pit', 'The pit · Pressure'], ['ramp', 'Boat ramp · Freedom'], ['storm', 'Storm cloud · Current'], ['spout', 'The waterspout'], ['summit', 'Snowy summit · Temperature'], ['far', 'Far side · Distance'], ['home', 'Home island']]) tb('tEarth', label, () => go(id));
     tb('tSpace', 'Above the Earth', () => go('space'));
     tb('tSpace', 'Comet surfing', () => go('comet')); // FROM LAB
     for (const p of space.places || []) if (p.id !== 'home' && p.id !== 'hole' && (space.worlds || []).some((w) => w.id === p.id)) tb('tSpace', p.name, () => go(p.id));
     for (const v of space.vehicles || []) tb('tSpace', v.name + (v.rail ? ' · Time' : ''), () => go(v.id));
-    tb('tSpace', space.bramble ? 'Bramble · Amount' : 'The star', () => go('star')); tb('tSpace', 'The reactor', () => go('reactor'));
+    tb('tSpace', 'The star', () => go('star')); tb('tSpace', 'The reactor', () => go('reactor'));
     tb('tSpace', 'Volcano · Energy', () => go('volcano')); tb('tSpace', 'Black hole · Mass', () => go('hole'));
     tb('tSpace', 'The Nest · ducklings', () => go('nest'));
-    if (light.ok) tb('tSpace', 'The deep hole · Light gem', () => go('light'));
     $('testBtn').onclick = () => { panel('opts', false); panel('tests', true); }; $('testClose').onclick = () => panel('tests', false);
   }
   const MILES = [{ v: 343, name: 'Mach 1', sub: 'The speed of sound · 343 m/s', air: true }, { v: 7900, name: 'Orbital speed', sub: '7.9 km/s · fast enough to circle the Earth' },
@@ -1082,12 +1069,7 @@ async function boot() {
     if (starItem && !starItem.got && !starItem.pulled && space.goal) starItem.pos.copy(space.goal); // the star lives in space: it moves when space is shifted
     if (reactorItem && !reactorItem.named && space.places) { const w = space.places.find((p) => p.id === (space.reactorWorld || 'moon')); if (w) { reactorItem.hint = 'A reactor hums on ' + onName(w.name); reactorItem.named = true; } }
     if (reactorItem && !reactorItem.got && !reactorItem.pulled && space.spots && space.spots.reactor) { reactorItem.pos.copy(space.spots.reactor); if (away) reactorItem.pos.y += 5; }
-    if (starItem && space.goalWorld && !starItem.onWorld) {
-      starItem.onWorld = true; const w = (space.places || []).find((p) => p.id === space.goalWorld);
-      // (the Lab's giants' world: the Amount gem on Bramble gives it, gems.got; the goal only points the way)
-      if (space.bramble) { starItem.r = 0.001; starItem.mag = 0; starItem.hint = 'Something glows on ' + (w ? onName(w.name) : 'another world') + ', where everything is too big'; }
-      else { starItem.r = 25; starItem.mag = 90; starItem.hint = 'A star waits on ' + (w ? onName(w.name) : 'another world'); }
-    }
+    if (starItem && space.goalWorld && !starItem.onWorld) { starItem.onWorld = true; starItem.r = 25; starItem.mag = 90; const w = (space.places || []).find((p) => p.id === space.goalWorld); starItem.hint = 'A star waits on ' + (w ? onName(w.name) : 'another world'); }
     const sail = P.mode === 'boat' || P.sky;
     // the first landing on foot with wings: how to take off again (a run no longer does it, so a newcomer is told once)
     if (P.mode === 'walk' && (modeWas === 'fly' || modeWas === 'jet') && P.can.fly && !save.toldTakeOff && !menu && !DV.pilot) {
@@ -1125,7 +1107,6 @@ async function boot() {
     if (dress && dress.update) dress.update(dt, G.uTime.value, 0);
     if (boingN && time >= boingAt) { audio.boing(boingN); boingN = 0; }
     env.alt = away ? space.earthAlt : camera.position.y + (space.earthAlt - P.pos.y); env.under = under; env.size = P.size; env.mode = P.mode; env.dt = dt;
-    motes.update(dt, camera, P, env); // sea pass
     env.space = sstep(9000, 30000, env.alt); G.uSpace.value = env.space;
     G.uCurve.value = 1 / (2 * 600000) * sstep(1500, 12000, env.alt); // the horizon starts to curve high up
     sky.update(dt, camera, P, env); if (!away) land.update(dt, camera, P, env); space.update(dt, camera, P, env);
@@ -1447,8 +1428,7 @@ async function boot() {
     perfGet() { const n = min(perf.n, 4096), a = Array.from(perf.list.subarray(0, n)).sort((x, y) => x - y); return { n, avg: perf.sum / max(perf.n, 1), p50: a[n >> 1], p99: a[min(n - 1, Math.floor(n * 0.99))], max: perf.max }; } };
 
   const DV = window.DV;
-  DV.guide = guide; DV.light = light; DV.lookShop = lookShop;
-  DV.motes = motes; // sea pass
+  DV.guide = guide;
   if (soundOn) audio.prepare(); // (the sound's graph is built here, behind the loading screen; the first tap only resumes it)
   await say('Letting the light in', 0.95);
   // draw the first frames behind the menu so shaders are compiled before the reveal

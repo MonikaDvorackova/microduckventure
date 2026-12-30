@@ -147,11 +147,11 @@ export function buildUI(root, api) {
   /** el reacts to a tap with fn, unless (kind, id) is still locked: then it shakes and says how it is won. */
   const reward = (el, kind, id, fn) => {
     el.insertAdjacentHTML('beforeend', `<span class="lkb">${svg('feather')}</span>`); lockable.push([el, kind, id]);
-    return press(el, (ev) => { const lk = lockOf(kind, id); if (lk && !worn(kind, id)) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); say(lk.gem ? `${lk.label} is a bonus: find the ${lk.gem} gem in the adventure` : `${lk.label} is a bonus: find ${things(lk.left)} in the adventure${how()}`, 4200); if (api.nope) api.nope(); return; } el.classList.remove('nw'); fn(ev); });
+    return press(el, (ev) => { const lk = lockOf(kind, id); if (lk && !worn(kind, id)) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); say(`${lk.label} is a bonus: find ${things(lk.left)} in the adventure${how()}`, 4200); if (api.nope) api.nope(); return; } el.classList.remove('nw'); fn(ev); });
   };
   const freeColours = () => PALETTE.filter((c) => !lockOf('colour', c));
   // what is free comes first, then the bonus looks in the order they are won
-  const cost = (kind, id) => { const u = UNLOCKS.find((x) => x.kind === kind && String(x.id).toLowerCase() === String(id).toLowerCase()); return u ? (u.gem ? 99 : u.at) : 0; };
+  const cost = (kind, id) => { const u = UNLOCKS.find((x) => x.kind === kind && String(x.id).toLowerCase() === String(id).toLowerCase()); return u ? u.at : 0; };
   const freeFirst = (kind, ids) => [...ids].sort((a, b) => cost(kind, a) - cost(kind, b));
   const dock = h('div', 'dock');
   // pet: nothing over the duck but the tabs. The coat settings have their own tab.
@@ -234,7 +234,7 @@ export function buildUI(root, api) {
     for (const id in acc) acc[id].classList.toggle('on', l.accessories.includes(id));
     // rewards: what is still to win, a dot on what was just unlocked, and the next bonus look in words
     const fresh = new Set((api.fresh ? api.fresh() : []).map((u) => u.kind + ':' + u.id));
-    for (const [e, kind, id] of lockable) { const lk = lockOf(kind, id), on = !!lk && !worn(kind, id); e.classList.toggle('lk', on); e.style.display = lk && lk.hidden ? 'none' : ''; e.classList.toggle('nw', !on && fresh.has(kind + ':' + id)); }
+    for (const [e, kind, id] of lockable) { const lk = lockOf(kind, id), on = !!lk && !worn(kind, id); e.classList.toggle('lk', on); e.classList.toggle('nw', !on && fresh.has(kind + ':' + id)); }
     const r = api.rewards ? api.rewards() : null, next = r && r.next;
     for (const g of goals) { g.classList.toggle('on', !!next); if (next) g.innerHTML = `${svg('feather')}<span>Next bonus: ${next.label} · ${things(next.left)} to find in the adventure</span>`; }
   }
