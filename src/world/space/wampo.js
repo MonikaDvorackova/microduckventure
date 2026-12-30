@@ -303,7 +303,9 @@ export function createWampo({ Q }, U, L, F, big, wd) {
   const feathers = new THREE.Mesh(featherGeometry(56), worldMaterial({ vert: FEATHER_VERT, frag: FEATHER_FRAG, side: THREE.DoubleSide, uniforms: air }));
   for (const o of [fish, feathers]) { o.frustumCulled = false; o.visible = false; group.add(o); }
   fish.name = 'wampo fish'; feathers.name = 'wampo feathers';
-  const flyers = createFlyers(air); group.add(flyers); flyers.name = 'wampo flyers';   // whales, rays, jellyfish, turtles, paper birds, puffers in the air (flyers.js)
+  const flyers = createFlyers(air); group.add(flyers); flyers.name = 'wampo flyers';
+  const wideU = { uMound: { value: new THREE.Vector4(wd.r, V.Dm, V.Rm, V.lake) }, uBowl: { value: new THREE.Vector2(V.Dc, V.Rc) }, uMid: { value: new THREE.Vector2(mid[0] * S, mid[1] * S) }, uPondT: { value: null }, uPondB: { value: new THREE.Vector4() } };
+  const wide = createFlyers(air, wideU); group.add(wide); wide.name = 'wampo trees and wide flyers';   // blossom trees, bushes and floating animals all over the world   // whales, rays, jellyfish, turtles, paper birds, puffers in the air (flyers.js)
   const dragon = createDragon(air); group.add(dragon.mesh);   // the sky dragon: rare (dragon.js)
   const giants = createGiants(U, F, wd, m, f0); group.add(giants.group);   // the other sleepers, round the world (sleepers.js)
   const deep = createUnder(air, { floorAt, S, V }); group.add(deep.group);   // what lives in the water (under.js)
@@ -312,7 +314,7 @@ export function createWampo({ Q }, U, L, F, big, wd) {
   { const uu = big.uniformsOf('wampo'), e = uu.uVolE.value, e2 = new V3().crossVectors(m, e), c = dogO.clone().addScaledVector(dx, mid[0] * S).addScaledVector(dz, mid[1] * S).sub(dogO);
     uu.uIsle.value.set((DOG.hi[2] - DOG.lo[2]) / 2 * S + 120, (DOG.hi[0] - DOG.lo[0]) / 2 * S + 100, dz.dot(e), dz.dot(e2));
     uu.uIsleC.value.set(c.dot(e), c.dot(e2), 1);
-    uu.uPondT.value = pondTexture(THREE); uu.uPondB.value.set(1 / (2 * POND_HALF), 1530, 0, 1); }   // its two ponds (ponds.js)
+    uu.uPondT.value = pondTexture(THREE); uu.uPondB.value.set(1 / (2 * POND_HALF), 1530, 0, 1); wideU.uPondT.value = uu.uPondT.value; wideU.uPondB.value.copy(uu.uPondB.value); }   // its two ponds (ponds.js)
   const uIsleC = big.uniformsOf('wampo').uIsleC;
   const ud = { ...U, uAt: { value: new V3() }, uX: { value: new V3() }, uY: { value: new V3() }, uZ: { value: new V3() }, uDog: { value: new THREE.Vector4(S, 0, 0, 0) },
     uSkyL: { value: new THREE.Vector4(...(wd.look.sky || [0.5, 0.6, 0.8, 0.4])) }, ...petUniforms() };
@@ -412,7 +414,7 @@ export function createWampo({ Q }, U, L, F, big, wd) {
     pet.update(dt, camera, time, pU || camU, !!dog && dog.visible);
     uIsleC.value.z = dog && alt < 60e3 ? sstep(25e3, 55e3, alt) : 1;   // from far the dog is painted on its bar of sand
     giants.update(dt, camU, time, alt);
-    fish.visible = alt < 30e3; flyers.visible = fish.visible; feathers.visible = alt < SHELL && uSea.value.w > 0;   // (no feathers in the water)
+    fish.visible = alt < 30e3; flyers.visible = wide.visible = fish.visible; feathers.visible = alt < SHELL && uSea.value.w > 0;   // (no feathers in the water)
     dragon.update(dt, time, alt);
     if (fish.visible || dragon.mesh.visible) {
       F.dirToGame(v.copy(dogO).sub(camU)); air.uAt.value.copy(v);
