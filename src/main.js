@@ -11,6 +11,7 @@ import { createAudio } from './core/audio.js';
 import { makeNoiseTextures, chooseOrigin, terrain, O as TO, HALFW, wrapW, deltaW, setGround, pitDark, PIT } from './world/terrain.js';
 import { createGems, GEMS } from './game/gems.js';
 import { createLight } from './game/light.js';
+import { createSecret } from './game/secret.js';
 import { createPostcard } from './game/postcard.js';
 import { createTricks } from './game/tricks.js';
 import { createCreatures } from './game/creatures.js';
@@ -251,7 +252,7 @@ async function boot() {
   moorBoat();
   save.gems ||= {};
   let gemLooks = []; // (the looks the last call of gemPow unlocked: the Light gem's lantern and candle colour)
-  const gemPow = () => { const g = save.gems, w = P.pow; if (lookShop && lookShop.setGems) gemLooks = lookShop.setGems(g, GEMS.map((d) => d.id)); w.swim = g.pressure ? 1.5 : 1; w.hops = g.freedom ? 3 : 2; w.magnet = g.current ? 1.6 : 1; w.run = g.temperature ? 1.5 : 1; w.surge = g.time ? 2 : 1; w.dash = g.energy ? 1 : 0; w.stomp = g.mass ? 1 : 0; };
+  const gemPow = () => { const g = save.gems, w = P.pow; if (lookShop && lookShop.setGems) gemLooks = lookShop.setGems({ ...g, wampoEars: save.wampoEars | 0 }, [...GEMS.map((d) => d.id), ...(save.wampoEars ? ['wampoEars'] : [])]); w.swim = g.pressure ? 1.5 : 1; w.hops = g.freedom ? 3 : 2; w.magnet = g.current ? 1.6 : 1; w.run = g.temperature ? 1.5 : 1; w.surge = g.time ? 2 : 1; w.dash = g.energy ? 1 : 0; w.stomp = g.mass ? 1 : 0; };
   const gemsEl = $('gems'), gemPanel = $('gemPanel'), gemCardEl = $('gemCard');
   function showGems() {
     const n = gems.count();
@@ -384,7 +385,8 @@ async function boot() {
     if (space.spots.blackhole) gems.by('mass').aim = () => space.spots.blackhole;
   }
   // Light: at the bottom of a deep hole on the Cheese Moon
-  const light = createLight({ space, gems, on: GEMS.some((d) => d.id === 'light') });
+  const light = createLight({ space, gems, on: GEMS.some((d) => d.id === 'light') }); // (only with the Lab's giants' world)
+  const secret = createSecret({ P, space, save, store, toast, toastLater, audio, buzz, flash, lookShop, gemPow });
   space.onSwallowed = () => { $('toast').classList.remove('on'); }; // (words still on the screen go: the scene has none)
   space.onSceneEnd = (id) => { if (id === 'hole') gems.give('mass'); };
   space.recentre = (dx, dz) => { space.shift(dx, dz); rings.shift(dx, dz); }; // (after the tunnel: space, and the rings laid in it, come back over this home)
@@ -537,6 +539,10 @@ async function boot() {
     // beside the sleeper, on its back: to try the hand that strokes it
     wampoDog() { wampoTest = true; space.wampo.open = true; const put = () => overSpot(space.spots.wampoDog, 'wampo', 500);
       return overWorld('wampo', () => { put(); goWait = { n: 0, f: () => { put(); goWait = { n: 0, f: () => (put(), true) }; return true; } }; }) ? 'The sleeping dog' : ''; },
+    // Lake Wampo's secret: on the big dog's head, a few steps from the golden bone by its right ear (placed again as the lake settles)
+    wampoEar() { wampoTest = true; space.wampo.open = true; const put = () => { const s = space.spots.wampoSecret; if (s.x > 1e11) return overSpot(space.spots.wampo, 'wampo', 40);
+        player.place(s.x + 5, s.z + 5, s.y + 2); hold('walk'); P.yaw = P.cam.yaw = face(s.x, s.z); return true; };
+      return overWorld('wampo', () => { put(); goWait = { n: 0, f: () => { put(); goWait = { n: 0, f: () => (put(), true) }; return true; } }; }) ? "Lake Wampo's secret" : ''; },
     light() { return light.spot() && overWorld('cheese', () => overSpot(light.spot(), 'cheese', 70)) ? 'The deep hole' : ''; },
     hole() { // 6,000 km from it, on the home side, looking at it (first gear still holds its own there)
       const b = space.spots && space.spots.blackhole, h = (space.places || []).find((p) => p.id === 'home'); if (!b || !h) return '';
@@ -575,6 +581,7 @@ async function boot() {
     if (light.ok) tb('tSpace', 'The deep hole · Light gem', () => go('light'));
     tb('tSpace', 'Lake Wampo · all gems', () => go('wampo'));
     tb('tSpace', 'Lake Wampo · on the sleeping dog, to pet it', () => go('wampoDog'));
+    tb('tSpace', "Lake Wampo · the dog's secret", () => go('wampoEar'));
     $('testBtn').onclick = () => { panel('opts', false); panel('tests', true); }; $('testClose').onclick = () => panel('tests', false);
   }
   const MILES = [{ v: 343, name: 'Mach 1', sub: 'The speed of sound · 343 m/s', air: true }, { v: 7900, name: 'Orbital speed', sub: '7.9 km/s · fast enough to circle the Earth', home: true },
@@ -1204,7 +1211,7 @@ async function boot() {
     tricks.update(dt, { dry: away, terrain });
     creatures.update(dt, camera, { away, quiet: menu });
     if (space.fauna) { if (!faunaIn && space.fauna.list) { faunaIn = true; creatures.extend(space.fauna.list); } if (!menu && space.fauna.near) for (const id of space.fauna.near) creatures.hit(id); }
-    gems.update(dt, camera, P, away); storm.update(dt, camera, P, away); miles(dt); if (!menu) save.secs = (save.secs || 0) + dt;
+    gems.update(dt, camera, P, away); storm.update(dt, camera, P, away); secret.frame(); miles(dt); if (!menu) save.secs = (save.secs || 0) + dt;
     // the Time gem: one full lap on the Cheese Moon's train (it goes faster and faster while the boost is held)
     if (P.mode === 'drive' && P.veh && P.veh.rail) {
       if (lap.car !== P.veh) { lap.car = P.veh; lap.d = 0; lap.said = 0; }
@@ -1485,7 +1492,7 @@ async function boot() {
     save.gems = {}; for (const d of GEMS) if (d.id !== 'mass') save.gems[d.id] = 1;
     // (the first-time tips of a newcomer are told already: in this test they only queued up over the hole's end and the card)
     for (const k of ['toldGear', 'toldInv', 'toldStars', 'toldTakeOff', 'toldClimb', 'nestTold', 'toldSling', 'toldJetCard', 'toldAirCard']) save[k] = 1; gearTold = true;
-    save.allGems = 0; delete save.wampo; delete save.lake; delete save.dog; store(save);
+    save.allGems = 0; delete save.wampo; delete save.lake; delete save.dog; delete save.wampoEars; secret.reset(); store(save);
     applyParts(true); quest.load(save.got); gems.load(save.gems); gems.crown(false); gemPow(); showGems();
     setTimeout(() => { if (go('hole')) toast('Before the last gem', `${GEMS.length - 1} of ${GEMS.length} gems · the last one, Mass, is inside the black hole ahead`, 5200); }, 600);
   }
