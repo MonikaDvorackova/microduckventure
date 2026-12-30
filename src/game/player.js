@@ -514,9 +514,8 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
 
     // ---- the camera
     const portrait = camera.aspect < 1, walk = P.mode === 'walk';
-    const still = 1 - (P.calm || 0);
-    const drv = P.mode === 'drive', ek = (!drv ? 1 : P.veh && P.veh.rail ? min(1, max(0, Math.log(max(P.speed, 60) / 60) / Math.log(40))) : sstep(8, 45, P.speed)) * still;
-    const sf = drv ? ek : sstep(0, 1, P.speed / (P.top || 1)) * still;
+    const drv = P.mode === 'drive', ek = !drv ? 1 : P.veh && P.veh.rail ? min(1, max(0, Math.log(max(P.speed, 60) / 60) / Math.log(40))) : sstep(8, 45, P.speed);
+    const sf = drv ? ek : sstep(0, 1, P.speed / (P.top || 1));
     if (walk) {
       // stays behind the duck as it turns: it turns with the duck, a few degrees behind, and stops with it (it used to
       // trail 30 degrees behind a full turn and catch up for a second after the duck had stopped)
@@ -533,10 +532,10 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     const baseDist = (walk ? 4.6 : drive ? 4.4 + long : P.sky ? 9 : boat ? 5.6 : P.mode === 'swim' ? 3.9 : P.mode === 'fly' ? 4.5 : 5.0) * (portrait ? 1.12 : 1) * S;
     // as the view opens with speed the camera moves in, so the duck keeps its size while the world stretches past
     C.dist = damp(C.dist, baseDist * (walk ? 1 : 1 - 0.3 * sf), 3, dt);
-    C.lag = damp(min(C.lag, 2.4), 0, 2.4, dt) * still;
+    C.lag = damp(min(C.lag, 2.4), 0, 2.4, dt);
     const baseFov = portrait ? 68 : 56;
     // (the boost's own widening and shake grow with the gear: gear 3 gives all of it, as before the gears)
-    C.fov = damp(C.fov, baseFov + 13 * sf * sf + 7 * P.boost * P.gfx * ek + 6 * min(P.surge, 1) * still, 3.5, dt);
+    C.fov = damp(C.fov, baseFov + 13 * sf * sf + 7 * P.boost * P.gfx * ek + 6 * min(P.surge, 1), 3.5, dt);
     C.shake = damp(C.shake, P.boost * 0.35 * P.gfx * ek, 5, dt);
     const X = C.fx, cyw = C.yaw + X.yaw, cpt = P.loops ? wrapPi(C.pitch + X.pitch) : clamp(C.pitch + X.pitch, -1.5, 1.5), ccp = cos(cpt); // (LAB loops: no clamp)
     v.set(sin(cyw) * ccp, sin(cpt), -cos(cyw) * ccp); // where the camera looks
@@ -556,7 +555,7 @@ export function createPlayer({ duck, camera, events = {}, solids = () => null })
     const gh = ground(C.pos.x, C.pos.z) + 0.5 * pow(S, 0.5); if (C.pos.y < gh) C.pos.y = gh;
     if (P.under) { if (C.pos.y > -1.1) C.pos.y = -1.1; } else if (C.pos.y < 0.5 && !P.dry) C.pos.y = 0.5;
     camera.position.copy(C.pos);
-    if (C.shake > 0.01 && still > 0.01) { const t = performance.now() * 0.001, a = 0.02 * C.shake * S * still; camera.position.x += sin(t * 71) * a; camera.position.y += sin(t * 83 + 1) * a; }
+    if (C.shake > 0.01) { const t = performance.now() * 0.001, a = 0.02 * C.shake * S; camera.position.x += sin(t * 71) * a; camera.position.y += sin(t * 83 + 1) * a; }
     camera.up.copy(cu); camera.lookAt(C.look); // (LAB loops: camera.up)
     // the camera leans into a turn with the duck (a little: the horizon tilts, the turn is felt)
     C.roll = damp(C.roll || 0, walk ? 0 : clamp(-P.yawRate * 0.11, -0.24, 0.24), 4, dt);
