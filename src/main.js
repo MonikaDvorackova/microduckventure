@@ -260,7 +260,7 @@ async function boot() {
   let gemSeen = null;
   function allGems() {
     save.allGems = 1; store(save); applyParts(); gems.crown(true, true);
-    gemCardEl.innerHTML = `<div class="all">${GEMS.map((d) => `<i style="--c:${d.css}"></i>`).join('')}</div><h3>All 8 gems</h3><p class="u">everything that can be measured, and freedom</p><p class="p">One more gear in space: 3 times faster again</p><p class="n">${(save.rings | 0).toLocaleString('en-US')} rings · ${featherN} feathers · ${((m) => m + (m > 1 ? ' minutes' : ' minute'))(Math.max(1, Math.round((save.secs || 0) / 60)))} of play</p>`;
+    gemCardEl.innerHTML = `<div class="all">${GEMS.map((d) => `<i style="--c:${d.css}"></i>`).join('')}</div><h3>All ${GEMS.length} gems</h3><p class="u">everything that can be measured, and freedom</p><p class="p">One more gear in space: 3 times faster again</p><p class="n">${(save.rings | 0).toLocaleString('en-US')} rings · ${featherN} feathers · ${((m) => m + (m > 1 ? ' minutes' : ' minute'))(Math.max(1, Math.round((save.secs || 0) / 60)))} of play</p>`;
     gemCardEl.classList.add('on'); clearTimeout(gemCard.t); gemCard.t = setTimeout(() => gemCardEl.classList.remove('on'), 9000);
     audio.pickup(0); setTimeout(() => audio.pickup(4), 350); setTimeout(() => audio.pickup(7), 700); flash.v = 1.2; buzz([30, 60, 30, 60, 90]);
   }
@@ -269,6 +269,8 @@ async function boot() {
       save.gems[d.id] = 1; store(save); gemPow(); showGems(); gemCard(d, n);
       audio.pickup(aState.medium === 'water' ? 0 : -2); setTimeout(() => audio.pickup(aState.medium === 'water' ? 5 : 3), 320); flash.v = max(flash.v, 0.9); buzz([20, 40, 20, 40, 60]);
       if (n >= GEMS.length && !save.allGems) setTimeout(allGems, 7000);
+      // the Amount gem makes the duck a giant (the step of the story after the jetpack)
+      if (d.id === 'amount' && !save.got.giant) setTimeout(() => give('giant'), 1400);
     },
     seen(d) { if (time > 25) gemSeen = { name: d.name, until: time + 6 }; },
     refused(d, need) { toast(`The ${d.name} gem`, need === 'slow' ? (touchUI() ? 'Faster! Full speed (tap the stick 3 times) from far, and take the ramp flat out' : 'Faster! Boost in gear 3 (Shift, then tap it twice more) from far, and take the ramp flat out') : need === 'boat' ? 'Only a boat is free enough: take the ramp flat out' : 'Not this way', 2800); },
@@ -347,6 +349,8 @@ async function boot() {
   setTimeout(findSummit, 2500);
   if (space.spots) {
     const volcW = (space.worlds || []).find((w) => w.id === (space.volcanoWorld || 'ember')), vc = new THREE.Vector3(), vu = new THREE.Vector3();
+    if (space.spots.bramble) gems.track('amount', () => space.spots.bramble, { lift: 0.6, zone: 1400, beamH: 260, mag: 12, r: 4,
+      upv: space.bramble && space.toLocal ? (() => { const bc = new THREE.Vector3(), bu = new THREE.Vector3(), bw = space.worlds.find((w) => w.id === 'bramble'); return () => { space.toLocal(bc.copy(bw.c)); return bu.copy(space.spots.bramble).sub(bc).normalize(); }; })() : null });
     gems.track('energy', () => space.spots.volcano || null, { lift: 2.4, zone: 4200, beamH: 1600, mag: 20, r: 4,
       upv: volcW && space.toLocal ? () => { space.toLocal(vc.copy(volcW.c)); return vu.copy(space.spots.volcano).sub(vc).normalize(); } : null });
     // for the compass: the train on the Cheese Moon (Time), the black hole (Mass)
@@ -497,7 +501,7 @@ async function boot() {
     space() { const h = quest.spots.home; unlock(4); tp(tw.set(h.x, 60000, h.z)); P.pitch = 0.5; return 'Space'; },
     volcano() { return overWorld(space.volcanoWorld || 'ember', () => overSpot(space.spots.volcano, space.volcanoWorld || 'ember', 160)) ? 'The volcano' : ''; },
     reactor() { return overWorld(space.reactorWorld || 'snow', () => overSpot(space.spots.reactor, space.reactorWorld || 'snow', 110)) ? 'The reactor' : ''; },
-    star() { return overWorld(space.goalWorld || 'moon', () => overSpot(space.goal, space.goalWorld || 'moon', 110)) ? 'The star' : ''; },
+    star() { return overWorld(space.goalWorld || 'moon', () => overSpot(space.goal, space.goalWorld || 'moon', space.bramble ? 14 : 110)) ? (space.bramble ? 'The Amount gem' : 'The star') : ''; },
     nest() { return goNest(); },
     hole() { // 6,000 km from it, on the home side, looking at it (first gear still holds its own there)
       const b = space.spots && space.spots.blackhole, h = (space.places || []).find((p) => p.id === 'home'); if (!b || !h) return '';
@@ -523,14 +527,14 @@ async function boot() {
     const b1 = tb('tUnlock', 'All vehicles', () => { unlock(4); done(b1, 'Unlocked'); });
     const b2 = tb('tUnlock', 'Giant', () => { unlock(4); save.got.giant = 1; save.small = 0; store(save); applyParts(true); quest.load(save.got); done(b2, 'Giant'); });
     const b3 = tb('tUnlock', 'Reactor: gears 4 and 5', () => { unlock(4); save.got.reactor = 1; store(save); applyParts(); quest.load(save.got); done(b3, 'Unlocked'); });
-    const b4 = tb('tUnlock', '7 gems (all but Pressure)', () => { for (const d of GEMS) if (d.id !== 'pressure') save.gems[d.id] = 1; store(save); gems.load(save.gems); gemPow(); showGems(); done(b4, '7 of 8'); });
-    const b5 = tb('tUnlock', 'No gems', () => { save.gems = {}; save.allGems = 0; store(save); gems.load(save.gems); gems.crown(false); gemPow(); showGems(); applyParts(); done(b5, '0 of 8'); });
+    const b4 = tb('tUnlock', `${GEMS.length - 1} gems (all but Pressure)`, () => { for (const d of GEMS) if (d.id !== 'pressure') save.gems[d.id] = 1; store(save); gems.load(save.gems); gemPow(); showGems(); done(b4, `${GEMS.length - 1} of ${GEMS.length}`); });
+    const b5 = tb('tUnlock', 'No gems', () => { save.gems = {}; save.allGems = 0; store(save); gems.load(save.gems); gems.crown(false); gemPow(); showGems(); applyParts(); done(b5, `0 of ${GEMS.length}`); });
     for (const [id, label] of [['start', 'The start'], ['pit', 'The pit · Pressure'], ['ramp', 'Boat ramp · Freedom'], ['storm', 'Storm cloud · Current'], ['spout', 'The waterspout'], ['summit', 'Snowy summit · Temperature'], ['far', 'Far side · Distance'], ['home', 'Home island']]) tb('tEarth', label, () => go(id));
     tb('tSpace', 'Above the Earth', () => go('space'));
     tb('tSpace', 'Comet surfing', () => go('comet')); // FROM LAB
     for (const p of space.places || []) if (p.id !== 'home' && p.id !== 'hole' && (space.worlds || []).some((w) => w.id === p.id)) tb('tSpace', p.name, () => go(p.id));
     for (const v of space.vehicles || []) tb('tSpace', v.name + (v.rail ? ' · Time' : ''), () => go(v.id));
-    tb('tSpace', 'The star', () => go('star')); tb('tSpace', 'The reactor', () => go('reactor'));
+    tb('tSpace', space.bramble ? 'Bramble · Amount' : 'The star', () => go('star')); tb('tSpace', 'The reactor', () => go('reactor'));
     tb('tSpace', 'Volcano · Energy', () => go('volcano')); tb('tSpace', 'Black hole · Mass', () => go('hole'));
     tb('tSpace', 'The Nest · ducklings', () => go('nest'));
     $('testBtn').onclick = () => { panel('opts', false); panel('tests', true); }; $('testClose').onclick = () => panel('tests', false);
@@ -1067,7 +1071,12 @@ async function boot() {
     if (starItem && !starItem.got && !starItem.pulled && space.goal) starItem.pos.copy(space.goal); // the star lives in space: it moves when space is shifted
     if (reactorItem && !reactorItem.named && space.places) { const w = space.places.find((p) => p.id === (space.reactorWorld || 'moon')); if (w) { reactorItem.hint = 'A reactor hums on ' + onName(w.name); reactorItem.named = true; } }
     if (reactorItem && !reactorItem.got && !reactorItem.pulled && space.spots && space.spots.reactor) { reactorItem.pos.copy(space.spots.reactor); if (away) reactorItem.pos.y += 5; }
-    if (starItem && space.goalWorld && !starItem.onWorld) { starItem.onWorld = true; starItem.r = 25; starItem.mag = 90; const w = (space.places || []).find((p) => p.id === space.goalWorld); starItem.hint = 'A star waits on ' + (w ? onName(w.name) : 'another world'); }
+    if (starItem && space.goalWorld && !starItem.onWorld) {
+      starItem.onWorld = true; const w = (space.places || []).find((p) => p.id === space.goalWorld);
+      // (the Lab's giants' world: the Amount gem on Bramble gives it, gems.got; the goal only points the way)
+      if (space.bramble) { starItem.r = 0.001; starItem.mag = 0; starItem.hint = 'Something glows on ' + (w ? onName(w.name) : 'another world') + ', where everything is too big'; }
+      else { starItem.r = 25; starItem.mag = 90; starItem.hint = 'A star waits on ' + (w ? onName(w.name) : 'another world'); }
+    }
     const sail = P.mode === 'boat' || P.sky;
     // the first landing on foot with wings: how to take off again (a run no longer does it, so a newcomer is told once)
     if (P.mode === 'walk' && (modeWas === 'fly' || modeWas === 'jet') && P.can.fly && !save.toldTakeOff && !menu && !DV.pilot) {
