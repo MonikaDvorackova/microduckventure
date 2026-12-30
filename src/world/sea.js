@@ -236,6 +236,7 @@ void main() {
   else if (ty == 5) { col = mix(vec3(.85, .05, .40), vec3(.60, .10, .80), step(.7, s1)); col = mix(col, vec3(.95, .25, .55), step(.75, s2)); pr = vec4(.22, .8, 0., .30); spc = vec3(1., .35, .8); shp = vec2(.6, .6); fls = 2.; }
   else if (ty == 6) { col = mix(vec3(.80, .16, .16), vec3(.92, .36, .42), s1); pr = vec4(.06, 1., 0., .10); spc = vec3(1., .5, .5); shp = vec2(.4, .3); wav = 2.; }
   else { col = mix(vec3(.05, .40, .36), vec3(.10, .52, .58), s1); pr = vec4(.1, .9, .2, .04); spc = vec3(.3, 1., .9); shp = vec2(.6, .5); }
+  if (ty == 0 || ty == 4) col *= vec3(1.55, 1.7, 1.25); // brighter, greener-gold kelp leaves, as in Abyssal Garden's forests // sea pass
   pr.x = step(hs(s1 * 91.7 + s2 * 37.1 + iB.x), pr.x);
   float k = (iC.w - .3) * 2.0 + sin(t * (.8 + s1) * fls + s2 * 40. + hA * .25) * .10 * fls;
   float wph = v * (3. + 5. * s2) + s1 * 30. + t * 1.1;
