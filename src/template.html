@@ -83,6 +83,7 @@ body:not(.g) #labHeat, body:not(.g) #labLap { display: none !important; }
 #labSmoke { display: none; position: absolute; right: max(1.1em, env(safe-area-inset-right)); bottom: calc(max(1.6em, env(safe-area-inset-bottom)) + clamp(84px, 24vmin, 128px) + clamp(58px, 16vmin, 86px) + 2em); padding: .55em .9em; border-radius: 1.4em; border: 2px solid rgba(255, 255, 255, .55); background: rgba(20, 30, 40, .45); color: #fff; font: 800 .8em/1 system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; touch-action: none; z-index: 6; }
 #labSmoke.on { background: rgba(255, 255, 255, .85); color: #123; }
 body.g.t #labSmoke { display: block; }
+body:has(#guide.on) #labSmoke { display: none; } /* (while the newcomer's guide speaks: it sat on the guide's line) */
 
 #menu:has(.panel.on) > :not(.panel), #menu:has(#about.on) > :not(#about) { visibility: hidden; }
 .panel > div { margin: auto; width: min(29em, 100%); font-weight: 500; line-height: 1.5; }
