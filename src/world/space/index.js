@@ -38,10 +38,9 @@ export function createSpace(ctx) {
   U.uMap.value = makeMap();
   // spheres the duck bounces off, in the game's coordinates: the worlds and the giant, then the boulders and the
   // nearest ring rocks (rocks.js)
-  // (after them: the giant Reachy Mini, a few dozen balls, and the shell of cloud round Lake Wampo while it is closed)
+  // (after them: the giant Reachy Mini, four balls, and the shell of cloud round Lake Wampo while it is closed)
   const wampoB = L.worlds.find((w) => w.id === 'wampo'), shellBall = { c: wampoB.c, r: wampoB.r + SHELL };
-  const reachyB = reachyBalls(L.reachy);
-  const balls = [...L.worlds, L.giant, ...reachyB, shellBall];
+  const balls = [...L.worlds, L.giant, ...reachyBalls(L.reachy), shellBall];
   const bodies = balls.map((B) => ({ x: B.c.x, y: B.c.y, z: B.c.z, r: B.r }));
   const camUni = { uCR: { value: new THREE.Vector3() }, uCU: { value: new THREE.Vector3() }, uCF: { value: new THREE.Vector3() } };
   const backdrop = createBackdrop({ Q, camU: camUni }, U, terrainTile(Q.tier > 1 ? 1 : 4));
@@ -437,7 +436,7 @@ export function createSpace(ctx) {
     { const sk = EARTH_R / (EARTH_R + Math.max(nw.c.y, 0)); U.uNight.value = nd < 5000 ? (1 - sk * sk) * (nw.look.sky ? 1 + 4 * nw.look.sky[3] : 1) : 0; }   // as bodies.js lights that world's ground (more under a sky of its own)
     { const far = api.wampo.open ? 9e6 : 2.6e6; big.setFar('wampo', far);   // (open: the giant and its world are seen from home; closed: nothing is made or drawn before 2,600 km)
       if (!wampo && camU.distanceToSquared(L.reachy.c) < far * far) { wampo = createWampo(ctx, U, L, F, big, wampoW); group.add(wampo.group); dbg.wampo = wampo; minis = createFauna(U, F, worlds, L, { cast: MINIS }); group.add(minis.group); dbg.minis = minis.api; } }
-    if (wampo) { const s = wampo.update(dt, camera, camU, time, api.wampo); api.wampo.awake = s.awake; api.wampo.clear = s.open; reachyB.pose(wampo.reachy.pose.x, wampo.reachy.pose.y); }
+    if (wampo) { const s = wampo.update(dt, camera, camU, time, api.wampo); api.wampo.awake = s.awake; api.wampo.clear = s.open; }
     const ang = rocks.update(camera, P, time, camU, nd < 2000 ? nw : null);
     big.ringU.uTurn.value.set(Math.cos(ang), Math.sin(ang));
     // the dive home through the top of the air heats the dust into sparks

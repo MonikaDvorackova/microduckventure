@@ -68,7 +68,6 @@ void main() {
   vec3 tn = min(t0, t1), tf = max(t0, t1);
   float ta = max(max(tn.x, max(tn.y, tn.z)), 0.), tb = min(tf.x, min(tf.y, tf.z));
   if (tb <= ta) discard;
-  if (ta <= 0. && map(ro).x < 0.) discard;   // (a camera inside it: nothing of it is drawn, rather than a dark screen)
   float pix = 2. / (projectionMatrix[1][1] * uRes.y), t = ta, id = 0., best = 1e9, tBest = ta; bool hit = false;
   for (int i = 0; i < ${STEPS}; i++) {
     vec2 m = map(ro + rd * t); float w = pix * t * .6 + .02;
@@ -143,25 +142,11 @@ export function createReachy(U, L, tier) {
     F.dirToGame(v.set(0, -1, 0)); u.uEarthM.value.set(v.dot(u.uAx.value), v.dot(u.uAy.value), v.dot(u.uAz.value));
     return awake;
   }
-  return { mesh, update, mid, uBody: u.uBody, pose: u.uPose.value, get awake() { return awake; } };
+  return { mesh, update, mid, uBody: u.uBody, get awake() { return awake; } };
 }
-// What the duck bounces off (the universe; metres): balls that fill its body, its foot and its head, each standing at
-// most 12 km out of the skin, and between them leaving no point of the skin out (a set-cover search run once, its
-// result below: x forward, y to its side, z up, radius; km; the head's in the head's own axes). The game sweeps the
-// duck's path against each ball, so the giant is never flown into, and the camera, a few metres behind the duck,
-// never ends up inside it. Known from the start: it is solid whether or not it is drawn. pose(): the head's balls
-// follow the head (it lifts and looks up when the giant wakes).
-const BODY_BALLS = [[0, 0, 136, 89.5], [0, 0, 94, 89.5], [-30, -18, 58, 54], [-18, 30, 58, 54], [18, -30, 58, 54], [30, 18, 58, 54], [-48, 12, 10, 27], [-12, -48, 10, 27], [12, 48, 10, 27], [48, -12, 10, 27], [-42, -24, 10, 27], [-24, 42, 10, 27], [24, -42, 10, 27], [42, 24, 10, 27], [-6, -6, 154, 81], [-6, 0, 10, 27], [-48, 12, 46, 40], [-12, -48, 46, 40], [12, 48, 46, 40], [48, -12, 46, 40], [18, -6, 10, 27], [6, 18, 10, 27], [-6, -18, 10, 27], [-36, 24, 10, 27], [-42, -6, 10, 27], [-36, -42, 10, 22.7], [24, 42, 10, 27], [36, -42, 10, 22.7], [-12, 42, 10, 27], [6, -54, 16, 22.6], [54, 6, 16, 22.6], [-30, 30, 10, 27], [-24, 42, 46, 41.1], [-42, -24, 46, 41.1], [24, -30, 58, 51.1], [18, 24, 64, 59.5]];
-const HEAD_BALLS = [[-2, -32, 34, 55], [-2, 28, 40, 55.5], [-8, 28, 34, 55.5], [-8, -32, 40, 55], [-2, -2, 40, 55.5], [4, 34, 28, 49.5], [-14, 34, 46, 49.5], [-14, -32, 28, 49.5], [4, -38, 46, 49], [10, 40, 46, 43.5], [-2, -2, 34, 55.5], [-14, 40, 28, 47], [10, -38, 22, 43.5], [-38, -2, 58, 24.9], [-14, 4, 34, 49.5], [-14, -32, 46, 49.5], [10, 40, 22, 43.5], [10, -2, 52, 43.5], [10, -2, 22, 43.5]];
+// what the duck bounces off: its body and its head, as balls (the universe; metres). Known from the start: it is
+// solid whether or not it is drawn
 export function reachyBalls(R) {
-  const X = R.f.clone().normalize(), Z = R.up.clone().normalize(), Y = new THREE.Vector3().crossVectors(Z, X).normalize();
-  const put = (c, x, y, z) => c.copy(R.c).addScaledVector(X, x * KM).addScaledVector(Y, y * KM).addScaledVector(Z, z * KM);
-  const balls = [...BODY_BALLS, ...HEAD_BALLS].map((b) => ({ c: put(new THREE.Vector3(), b[0], b[1], b[2]), r: b[3] * KM }));
-  // pitch: the head's turn down (radians); sunk: how far it is sunk in its collar (km): reachy's uPose.xy
-  balls.pose = (pitch, sunk) => {
-    const c = Math.cos(pitch), s = Math.sin(pitch);
-    for (let i = 0; i < HEAD_BALLS.length; i++) { const b = HEAD_BALLS[i]; put(balls[BODY_BALLS.length + i].c, c * b[0] + s * b[2], b[1], 165 - sunk - s * b[0] + c * b[2]); }
-  };
-  balls.pose(0.52, 17);   // asleep
-  return balls;
+  const Z = R.up.clone().normalize(), Y = new THREE.Vector3().crossVectors(Z, R.f).normalize(), at = (z, y, r) => ({ c: R.c.clone().addScaledVector(Z, z * KM).addScaledVector(Y, y * KM), r: r * KM });
+  return [at(80, 0, 74), at(150, 0, 62), at(200, 30, 50), at(200, -30, 50)];
 }
