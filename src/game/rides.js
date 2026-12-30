@@ -1,6 +1,5 @@
 import { createSpout } from './spout.js';
 import { createCometSurf } from './comet.js';
-import { createDiscSail } from './discsail.js';
 import { createStormFx } from './stormfx.js';
 import { max } from '../core/math.js';
 
@@ -27,29 +26,19 @@ export function createRides(ctx) {
     can(on) { if (on) P.can.boat = true; else ctx.applyParts(); } });
   P.ride = surf.wrapRide(P.ride);
   surf.on = {
-    offer(c) { toast(c && c.name ? 'A comet to ' + c.name : 'A comet!', 'Fly into its tail: your boat surfs it', c && c.name ? 5000 : 3200); },
+    offer() { toast('A comet!', 'Fly into its tail: your boat surfs it', 3200); },
     noBoat() { toast('A comet\'s tail', 'With the boat you could surf it', 2600); },
-    start() { const c = surf.comets[surf.st.which]; audio.boostKick(); audio.chirp(); buzz([15, 30, 15, 30]); flash.v = max(flash.v, 0.6); toast(c && c.name ? 'Comet to ' + c.name : 'Comet surfing!', 'Steer to carve and spin · ' + (touchUI() ? 'HOP' : 'Space') + ' jumps off', 2800); },
+    start() { audio.boostKick(); audio.chirp(); buzz([15, 30, 15, 30]); flash.v = max(flash.v, 0.6); toast('Comet surfing!', 'Steer to carve and spin · ' + (touchUI() ? 'HOP' : 'Space') + ' jumps off', 2800); },
     // (after the game's own speed toasts: the throw crosses escape speed)
-    end(turns, km) { audio.trail(); buzz([10, 30, 10, 30, 40]); flash.v = max(flash.v, 0.7); setTimeout(() => { if (ctx.space.hole && ctx.space.hole.state !== 'far') return; toast('Comet surfed · ' + km.toLocaleString('en-US') + ' km', turns ? turns * 360 + '! · speed surge' : 'Speed surge', 2800); }, 1700); },   // (no score card at the black hole: the disc's own words come there)
-  };
-
-  // ---- sailing the black hole's disc of fire with the boat (behind the Lab switch space.labs.holeEnd)
-  const sail = createDiscSail({ scene, P, space: ctx.space, player, boat: ctx.boat, duck: ctx.duck, camera: ctx.camera, hasBoat: () => !!ctx.save.got.boat,
-    can(on) { if (on) P.can.boat = true; else ctx.applyParts(); } });
-  P.ride = sail.wrapRide(P.ride);
-  sail.on = {
-    offer() { toast('Sail the disc of fire', 'Dive onto it: your boat lands on it', 4200); },
-    start() { audio.chirp(); buzz([15, 30, 15]); toast('The disc of fire', 'The stick turns the boat · forward sails it', 3200); },
-    end(why) { if (why === 'jump' || why === 'rim') { audio.trail(); toast('Off the disc', 'Keep away from the hole', 2200); } },
+    end(turns, km) { audio.trail(); buzz([10, 30, 10, 30, 40]); flash.v = max(flash.v, 0.7); setTimeout(() => toast('Comet surfed · ' + km.toLocaleString('en-US') + ' km', turns ? turns * 360 + '! · speed surge' : 'Speed surge', 2800), 1700); },
   };
 
   let cometWait = 0;
   return {
-    spout, surf, sfx, sail,
-    frame(I) { P.jumpEdge = !!(I && I.jump); spout.frame(I); surf.frame(I); sail.frame(I); },
+    spout, surf, sfx,
+    frame(I) { P.jumpEdge = !!(I && I.jump); spout.frame(I); surf.frame(I); },
     update(dt, camera, away) {
-      spout.update(dt, camera, away); sfx.update(dt, camera, away); surf.update(dt, camera, away); surf.lean(); sail.update(dt);
+      spout.update(dt, camera, away); sfx.update(dt, camera, away); surf.update(dt, camera, away); surf.lean();
       // the game moored the boat where the surf ended (in space): put it away, unless the boat sails on in the sky
       if (surf.st.ended) { surf.st.ended = false; if (!P.skyBoat) ctx.moorBoat(); }
     },

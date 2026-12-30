@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { GLSL_COMMON, worldMaterial } from '../core/shaderlib.js';
 import { min, max } from '../core/math.js';
+import { createJelly } from './jelly.js';
 
 const V_GLINT = /* glsl */`
 ${GLSL_COMMON}
@@ -18,6 +19,7 @@ uniform vec3 uCR, uCU;
 uniform sampler2D uCols; // kelp columns: x, ground y, z, height (0 = none)
 uniform vec4 uGl;        // free glints, glints per column, box side (m), gain
 uniform float uReach;    // how far the kelp glints show (m)
+uniform vec2 uNr;        // near glints (the first ones): count, box side (m)
 out vec2 vUv; flat out vec3 vCol;
 float hu(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return float(x) * (1. / 4294967296.); }
 vec2 sway(vec2 p, float h, float t) {
@@ -31,12 +33,14 @@ void main() {
   int id = gl_InstanceID, NF = int(uGl.x);
   vec3 p; float sz, s, ph, fade;
   if (id < NF) {
-    // a free glint: drifting slowly with the current, in a box around the camera
-    uint u = uint(id) * 4u + 7u; float B = uGl.z;
+    // a free glint: drifting slowly with the current, in a box around the camera (a small dense one close by, where
+    // they read big, and a wide sparse one)
+    bool nr = id < int(uNr.x);
+    uint u = nr ? uint(id) * 4u + 900007u : uint(id - int(uNr.x)) * 4u + 7u; float B = nr ? uNr.y : uGl.z;
     vec3 r = vec3(hu(u), hu(u + 1u), hu(u + 2u)); s = hu(u + 3u);
     p = r * B + vec3(t * .05, t * .012, t * .035) + .3 * vec3(sin(t * .31 + s * 70.), sin(t * .23 + r.x * 50.), cos(t * .27 + r.z * 60.));
     p = uCam + (fract((p - uCam) / B + .5) - .5) * B;
-    sz = .012 + .025 * hu(u + 9u); ph = hu(u + 5u) * .6; fade = ss(B * .5, B * .36, distance(p, uCam));
+    sz = nr ? .018 + .03 * hu(u + 9u) : .012 + .025 * hu(u + 9u); ph = hu(u + 5u) * .6; fade = ss(B * .5, B * .36, distance(p, uCam)) * (nr ? ss(1.2, 3., distance(p, uCam)) : 1.);
   } else {
     // a glint on a kelp column: its height, angle and distance from the stem come from the column's place
     int k = id - NF, PER = int(uGl.y), c = k / PER; k -= c * PER;
@@ -72,6 +76,7 @@ export function createMotes({ Q, scene, camU, G, sea }) {
   const group = new THREE.Group(); group.visible = false; scene.add(group);
   const tier = Q.tier | 0;
   const NF = tier > 1 ? 160 : tier ? 450 : 800;       // free glints in the open water
+  const NN = tier > 1 ? 110 : tier ? 380 : 700, NBOX = 26; // and a denser shell of them close to the camera
   const M = tier > 1 ? 28 : tier ? 56 : 96;           // kelp columns that carry glints (the nearest ones)
   const PER = tier > 1 ? 28 : tier ? 80 : 150;        // glints on a 40 m column (fewer on shorter ones)
   const REACH = tier > 1 ? 34 : tier ? 50 : 64, BOX = 40;
@@ -80,10 +85,12 @@ export function createMotes({ Q, scene, camU, G, sea }) {
   const geo = new THREE.InstancedBufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3)); geo.setIndex([0, 1, 2, 1, 3, 2]);
   geo.instanceCount = NF; geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
-  const uGl = { value: new THREE.Vector4(NF, PER, BOX, 40) }, uReach = { value: REACH };
-  const mesh = new THREE.Mesh(geo, worldMaterial({ vert: V_GLINT, frag: F_GLINT, uniforms: { ...camU, uGl, uReach, uCols: { value: tex } }, transparent: true, depthWrite: false,
+  const uGl = { value: new THREE.Vector4(NN + NF, PER, BOX, 40) }, uReach = { value: REACH }, uNr = { value: new THREE.Vector2(NN, NBOX) };
+  const mesh = new THREE.Mesh(geo, worldMaterial({ vert: V_GLINT, frag: F_GLINT, uniforms: { ...camU, uGl, uReach, uNr, uCols: { value: tex } }, transparent: true, depthWrite: false,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation }));
   mesh.frustumCulled = false; mesh.renderOrder = 21; group.add(mesh);
+
+  const jelly = createJelly({ Q, G }, group);
 
   // the kelp columns sea.js has just put in its draw lists (those in view), nearest first
   let kelpAttrs = null, nCols = 0;
@@ -110,10 +117,11 @@ export function createMotes({ Q, scene, camU, G, sea }) {
     group.visible = !!(env && env.under) && camera.position.y < -0.3;
     if (!group.visible) return;
     // the Auto quality's draw distance shrinks the reach and the free box (the free count goes with the box's volume)
-    const det = min(max(G.uDet.value, 0.5), 1), nf = Math.round(NF * det * det * det);
-    uGl.value.x = nf; uGl.value.z = BOX * det; uReach.value = REACH * det;
+    const det = min(max(G.uDet.value, 0.5), 1), nn = Math.round(NN * det), nf = nn + Math.round(NF * det * det * det);
+    uNr.value.x = nn; uGl.value.x = nf; uGl.value.z = BOX * det; uReach.value = REACH * det;
     gatherColumns(camera.position, uReach.value + 2);
     geo.instanceCount = nf + nCols * PER;
+    jelly.update(camera);
   }
-  return { group, update, uGl, stats: () => ({ glints: group.visible ? geo.instanceCount : 0, cols: nCols, calls: group.visible ? 1 : 0 }) };
+  return { group, update, uGl, stats: () => ({ glints: group.visible ? geo.instanceCount : 0, cols: nCols, ...jelly.stats(), calls: group.visible ? 2 : 0 }) };
 }

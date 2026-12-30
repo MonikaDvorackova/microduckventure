@@ -119,11 +119,13 @@ async function boot() {
   let lab = null; // LAB
   const player = createPlayer({ duck, camera, solids: () => (space.world || player.P.pos.y > 5000 ? space.bodies : player.P.pos.y < 0 && player.P.size < 1.5 ? life.solidsNear(player.P.pos.x, player.P.pos.y, player.P.pos.z, 4, solidList, nFixed) : solidList), events: {
     onBoost() { audio.boostKick(); buzz(12); },
-    onGear() { audio.boostKick(); audio.chirp(); buzz([10, 30, 20]); gl.fx.flash = 0.5; gearPop = performance.now(); },
+    onGear(g) { audio.boostKick(); audio.chirp(); buzz([10, 30, 20]); gl.fx.flash = 0.5; toast('Gear ' + g, g >= player.P.gearMax ? 'Top gear' : '', 1100); },
+    // the boost gears below space (player.js, GEARS): a shift up is named for a moment on the gear line; the very first
+    // boost tells how to shift, once
     onShift(g, up) {
       // (on a phone the stick's levels are counted 1 to 4, the cruise being the first, as its small gauge shows them)
       const t = touchUI(), again = t ? 'tap the stick: <b>faster</b>' : 'Shift again: <b>faster</b>', name = (k) => (t ? `Speed <b>${k + 1}</b> of 4 · ` : `Boost gear <b>${k}</b> of 3 · `);
-      if (up) { gearPop = performance.now(); audio.chirp(); buzz([8, 20, 8]); shiftTip.t = name(g) + (g < 3 ? again : '<b>full speed</b>'); shiftTip.until = performance.now() + 1500; if (!save.toldGear) { save.toldGear = 1; store(save); } }
+      if (up) { audio.chirp(); buzz([8, 20, 8]); shiftTip.t = name(g) + (g < 3 ? again : '<b>full speed</b>'); shiftTip.until = performance.now() + 1500; if (!save.toldGear) { save.toldGear = 1; store(save); } }
       else if (!save.toldGear) { save.toldGear = 1; store(save); shiftTip.t = name(1) + again; shiftTip.until = performance.now() + 4500; }
     },
     onSplash(s, up) { life.burst(player.P.pos.x, -0.6, player.P.pos.z, 26, 1.6, 0.16); audio.splash(s); flash.v = max(flash.v, 0.2 + 0.35 * s); if (up && player.P.can.fly) audio.quack(1.1, 1); },
@@ -142,7 +144,7 @@ async function boot() {
   player.place(0, 0); P.yaw = 0; P.cam.yaw = 0;
   let resumeAt = Array.isArray(save.at) && save.at.length === 5 && save.at.every((v, i) => (i === 4 ? typeof v === 'string' : Number.isFinite(v))) ? save.at : null;
   const quest = createQuest({ scene, duck, makeIcon: makePartIcon, extra: { giant: space.goal, reactor: (space.spots && space.spots.reactor) || space.goal } });
-  let homeSet = false, wraps = 0, gearTold = false, blockT = 0, wasAway = null, gearPop = 0; const shiftTip = { t: '', until: 0 };
+  let homeSet = false, wraps = 0, gearTold = false, blockT = 0, wasAway = null; const shiftTip = { t: '', until: 0 };
   const WARP = (q, t) => { player.warp(q, t); G.uSun.value.applyQuaternion(q).normalize(); quest.warped(q, t); rings.warped(q, t); gems.warped(q, t); ducklings.warped(q, t); nest.warped(q, t); lastCam.applyQuaternion(q).add(t); space.warped(q, t); warps++; };
   let warps = 0;
   if (space.setFound) space.setFound(save.places || []);
@@ -342,7 +344,7 @@ async function boot() {
   // FROM LAB: the waterspout under the storm cloud, comet surfing in space (game/rides.js)
   labRides = createRides({ scene, P, player, boat, duck, storm, space, camera, save, audio, toast, buzz, flash, G, applyParts: () => applyParts(), moorBoat: () => moorBoat(), touchUI: () => touchUI() });
   // LAB: the experiments (waterspout, comet surfing, manta, stunt park, sky sea, ghost race) and the jump menu
-  lab = createLab({ scene, P, player, quest, boat, rings, ramps, life, duck, createDuck, lookShop, isMenu: () => menu, audio, toast, buzz, flash, terrain, G, space, camera, save, storm, rides: labRides, goto: (id) => go(id), applyParts: () => applyParts(), moorBoat: () => moorBoat(), start: (st) => start(st), touchUI: () => touchUI(), $, ui: (m) => ui(m), play: () => $('go').click(), skipGuide: () => guide.skip() });
+  lab = createLab({ scene, P, player, quest, boat, ramps, life, duck, createDuck, lookShop, isMenu: () => menu, audio, toast, buzz, flash, terrain, G, space, camera, save, storm, rides: labRides, goto: (id) => go(id), applyParts: () => applyParts(), moorBoat: () => moorBoat(), start: (st) => start(st), touchUI: () => touchUI(), $, ui: (m) => ui(m), play: () => $('go').click(), skipGuide: () => guide.skip() });
   gems.put('current', { x: storm.home.x, z: storm.home.z, y: storm.home.y + 10, zone: 3000, beamH: -430, mag: 60, r: 5 });
   const findSummit = () => {
     if (space.world) { setTimeout(findSummit, 5000); return; }
@@ -548,17 +550,16 @@ async function boot() {
     if (light.ok) tb('tSpace', 'The deep hole · Light gem', () => go('light'));
     $('testBtn').onclick = () => { panel('opts', false); panel('tests', true); }; $('testClose').onclick = () => panel('tests', false);
   }
-  const MILES = [{ v: 343, name: 'Mach 1', sub: 'The speed of sound · 343 m/s', air: true }, { v: 7900, name: 'Orbital speed', sub: '7.9 km/s · fast enough to circle the Earth', home: true },
-    { v: 11200, name: 'Escape speed', sub: '11.2 km/s · fast enough to leave the Earth', home: true }, { v: 2997925, name: '1 % of light speed', sub: '2,998 km/s' }];
+  const MILES = [{ v: 343, name: 'Mach 1', sub: 'The speed of sound · 343 m/s', air: true }, { v: 7900, name: 'Orbital speed', sub: '7.9 km/s · fast enough to circle the Earth' },
+    { v: 11200, name: 'Escape speed', sub: '11.2 km/s · fast enough to leave the Earth' }, { v: 2997925, name: '1 % of light speed', sub: '2,998 km/s' }];
   const boom = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 56), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 3.2, 3.4), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false }));
   boom.frustumCulled = false; boom.visible = false; boom.renderOrder = 33; scene.add(boom);
-  const mile = { i: 0, t: 9, said: {}, dir: new THREE.Vector3(), p: new THREE.Vector3() };
+  const mile = { i: 0, t: 9, said: {}, dir: new THREE.Vector3() };
   function miles(dt) {
     const v = P.speed, flying = P.mode === 'fly' || P.mode === 'jet';
     while (mile.i > 0 && v < MILES[mile.i - 1].v * 0.6) mile.i--;
     while (flying && mile.i < MILES.length && v >= MILES[mile.i].v) {
       const m = MILES[mile.i++]; if (m.air && (P.dry || P.pos.y > 30000)) continue; // no sound barrier where there is no air
-      if (m.home && space.toUniverse(mile.p.copy(P.pos)).length() > 3e6) continue; // the Earth's two speeds are told within 3,000 km of it, not far out in space
       const n = mile.said[m.name] = (mile.said[m.name] || 0) + 1;
       if (m.air) { // the ring, every time; the words, the first two times
         mile.t = 0; mile.dir.copy(P.vel).normalize(); boom.position.copy(P.pos); boom.quaternion.setFromUnitVectors(Z1, mile.dir); boom.visible = true;
@@ -657,7 +658,7 @@ async function boot() {
       if (save.sky && flying) { showRide(); return; }
       const sails = high || P.dry;
       save.sky = 1; save.ride = m; store(save); applyParts(); skyT = sails ? 1.5 : 0.3; audio.chirp(); buzz(10);
-      toast(sails ? 'Boat · a solar sail' : 'Boat', sails ? 'In space, the boat is as fast as the rocket · same keys and gears' : 'It falls to the sea · it sails in space, above 12 km', sails ? 4500 : 2600); return;
+      toast('Boat', sails ? 'A solar sail: it sails among the stars · same keys as flying' : 'It falls to the sea · it sails in space, above 12 km', 2600); return;
     }
     if (to >= 0 && P.dry && to > 0 && to < 3) { toast(RIDES[to].name + '?', 'No sea here', 1400); return; }
     if (to === shown) { showRide(); return; }
@@ -956,8 +957,10 @@ async function boot() {
   const stickTop = () => (P.mode === 'jet' && P.pos.y > 12000 ? P.gearMax + 1 : 4); // the stick's levels: the cruise and the gears
   // the level the stick's gauge shows, and the speed line in space says: the stick's own while it is shown, else the gear
   const stickK = () => { const s = input.state.stick; return (s.on || s.wait) && s.thumb ? Math.min(s.lvl, stickTop()) : P.boostHeld ? (stickTop() > 4 ? P.gear : P.lg) + 1 : 1; };
+  // on a phone the gear line says the gauge's level when it is drawn (a tap shifts when it ends, after its own short boost)
+  const speedTip = () => { const k = stickK(); return `Speed <b>${k}</b> of 4 · ` + (k < 4 ? 'tap the stick: <b>faster</b>' : '<b>full speed</b>'); };
   const stickDot = stick.querySelector('.dot'), stickLv = stick.querySelector('.lv'), stickRest = $('stickRest'), lvShown = { n: 0, k: -1, rest: null };
-  let goalText = '', gearText = '', rush = 0, gearMWas = '', wingClimb = 0; const gearTip = $('gearTip'), gearM = $('gearM');
+  let goalText = '', gearText = '', rush = 0; const gearTip = $('gearTip');
 
   let paused = false, veilT = 1;
   // CSS's "ease", cubic-bezier(.25, .1, .25, 1): x(t) solved by a few Newton steps, then y(t)
@@ -1021,7 +1024,7 @@ async function boot() {
     P.vmax = space.clearance < 1e8 ? 0.5 * space.clearance : Infinity;   // gears: no faster than half the distance to the nearest ground per second
     // once a game, out among the stars: why most stars have no name
     if (!save.toldStars && !menu && !space.world && P.pos.y > 20000 && (P.mode === 'jet' || P.mode === 'fly' || P.mode === 'boat')) { save.toldStars = 1; toastLater('Among the stars', 'Every world you can visit shows its name; the other stars are too far', 6500); }
-    if (!gearTold && P.mode === 'jet' && P.pos.y > 15000 && P.boostHeld) { gearTold = true; setTimeout(() => toast('Space!', 'More gears up here: see the meter, bottom left', 4200), 1200); } // (the keys themselves: on the meter)
+    if (!gearTold && P.mode === 'jet' && P.pos.y > 15000 && P.boostHeld) { gearTold = true; setTimeout(() => toast('Space!', touchUI() ? 'Tap the stick: next gear' : 'Tap Shift again: next gear', 5200), 1200); }
     input.setTop(stickTop());
     const I = auto.on ? auto : menu ? IDLE : input.update(dt);
     if (I === input.state) { I.inv = save.invY ? 1 : 0; I.flip = I.inv && (P.mode === 'swim' || P.mode === 'fly' || P.mode === 'jet') ? 1 : 0; if (I.flip) I.y = -I.y; eyeStep(dt, I); }
@@ -1200,23 +1203,11 @@ async function boot() {
       const gearOk = !menu && P.mode === 'jet' && P.pos.y > 12000;
       const onRail = !menu && P.mode === 'drive' && P.veh && P.veh.rail;
       const inPit = !menu && !away && PIT && P.pos.y < PIT.top - 5 && hypot(deltaW(P.pos.x - PIT.x), deltaW(P.pos.z - PIT.z)) < PIT.r2; // (1,025 kg/m3 of sea water, 9.81 m/s2, plus the air above)
-      const gt = inPit ? `Depth <b>${round(-P.pos.y)} m</b> · pressure <b>${((101325 + 1025 * 9.81 * -P.pos.y) / 1e6).toFixed(2)} MPa</b>` : onRail ? (save.gems.time ? '' : `Lap <b>${max(lap.pct, 0)} %</b> · ${touchUI() ? 'tap the stick and hold' : 'hold Shift'}: faster and faster`) : gemSeen && time < gemSeen.until && !menu ? `The <b>${gemSeen.name}</b> gem is near: follow its beam` : ''; // (the gears: the meter on the left)
+      const gt = inPit ? `Depth <b>${round(-P.pos.y)} m</b> · pressure <b>${((101325 + 1025 * 9.81 * -P.pos.y) / 1e6).toFixed(2)} MPa</b>` : onRail ? (save.gems.time ? '' : `Lap <b>${max(lap.pct, 0)} %</b> · ${touchUI() ? 'tap the stick and hold' : 'hold Shift'}: faster and faster`) : !gearOk ? (!menu && performance.now() < shiftTip.until ? (touchUI() ? speedTip() : shiftTip.t) : gemSeen && time < gemSeen.until && !menu ? `The <b>${gemSeen.name}</b> gem is near: follow its beam` : '') : touchUI() ? (stickK() < P.gearMax + 1 ? `Speed <b>${stickK()}</b> of ${P.gearMax + 1} · tap the stick: <b>3 times faster</b>` : `Speed <b>${stickK()}</b> of ${P.gearMax + 1} · top speed`) // (counted as the stick's gauge counts them)
+        : P.gear < P.gearMax ? `Gear <b>${P.gear}</b> of ${P.gearMax} · tap Shift again: <b>3 times faster</b>` : `Gear <b>${P.gear}</b> of ${P.gearMax} · top gear`;
       if (gt !== gearText) { gearText = gt; if (gt) gearTip.innerHTML = gt; gearTip.classList.toggle('on', !!gt); }
       showOff();
-      if (!save.toldClimb && !menu && !away && P.mode === 'fly' && !P.boostHeld && P.vel.y > 4) {
-        wingClimb += 0.1;
-        if (wingClimb > 20 || P.pos.y > 2000) { save.toldClimb = 1; store(save); toast('There should be a faster way of doing this...', save.got.jet ? (touchUI() ? 'Tap the stick ▸ the rockets' : 'Shift ▸ the rockets') : (touchUI() ? 'Tap the stick ▸ faster' : 'Shift ▸ faster'), 5200); }
-      } else if (P.mode !== 'fly' || P.vel.y < -2) wingClimb = 0;
-      const tUI = touchUI(), gTop = gearOk ? P.gearMax : 3;
-      const gOn = !menu && P.mode !== 'climb' && !onRail, gNow = !gOn ? 0 : min(gTop, tUI ? stickK() - 1 : P.boostHeld ? (gearOk ? P.gear : P.lg) : 0);
-      let gm = '';
-      if (gOn) {
-        let pips = ''; for (let i = 0; i <= gTop; i++) pips += `<i class="${i === 0 ? 'z' : ''}${i <= gNow ? ' on' : ''}${i === gNow ? ' at' : ''}"></i>`;
-        const next = gNow < gTop ? (tUI ? 'Tap the stick' : gNow === 0 ? 'Shift' : 'Shift again') + ' ▸ gear ' + (gNow + 1) : 'Top gear';
-        gm = `<span class="gm${performance.now() - gearPop < 600 ? ' pop' : ''}"><span class="gw">Gear <b>${gNow}</b></span><span class="gp">${pips}</span><span class="gh${gNow < gTop && P.speed > 1 ? ' go' : ''}">${next}</span></span>`;
-      }
-      if (tUI) { if (gm !== gearMWas) { gearMWas = gm; gearM.innerHTML = gm; } } else if (gearMWas) { gearMWas = ''; gearM.innerHTML = ''; }
-      spd.innerHTML = (tUI ? '' : gm) + (tUI ? '' : '<span class="kh"><kbd>Shift</kbd>boost</span>') + (P.speed > 2778 ? `<b>${(P.speed / 1000).toFixed(P.speed < 99500 ? 1 : 0)}</b> km/s` : `<b>${round(P.speed * 3.6)}</b> km/h`) + (touchUI() ? '' /* (on a phone the stick's gauge says the level) */ : '') /* (the gear: the meter above) */ + (rings.total ? ` &nbsp;<b>${rings.total}</b> ring${rings.total > 1 ? 's' : ''}` : '') + (featherN ? ` &nbsp;<b>${featherN}</b> feather${featherN > 1 ? 's' : ''}` : '');
+      spd.innerHTML = (touchUI() ? '' : '<span class="kh"><kbd>Shift</kbd>boost</span>') + (P.speed > 2778 ? `<b>${(P.speed / 1000).toFixed(P.speed < 99500 ? 1 : 0)}</b> km/s` : `<b>${round(P.speed * 3.6)}</b> km/h`) + (touchUI() ? '' /* (on a phone the stick's gauge says the level) */ : P.gear > 1 ? ` &nbsp;gear <b>${P.gear}</b>` : P.lg > 1 && P.boostHeld && !gearOk ? ` &nbsp;gear <b>${P.lg}</b>` : '') + (rings.total ? ` &nbsp;<b>${rings.total}</b> ring${rings.total > 1 ? 's' : ''}` : '') + (featherN ? ` &nbsp;<b>${featherN}</b> feather${featherN > 1 ? 's' : ''}` : '');
       if (hudStats) fpsEl.textContent = `${(1000 / (perf.sum / max(perf.n, 1))).toFixed(0)} fps  worst ${perf.max.toFixed(0)} ms\n${gl.st.W}x${gl.st.H} ${Q.auto ? 'auto' : 'fixed'} r${gl.st.rung} aa${gl.st.aa} det ${gl.st.det.toFixed(2)}  ${renderer.info.render.calls} calls ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris\n${P.mode} ${P.pos.x.toFixed(0)},${P.pos.y.toFixed(0)},${P.pos.z.toFixed(0)}`;
       if (hudStats && perf.n > 600) { perf.n = 0; perf.sum = 0; perf.max = 0; }
     }
@@ -1354,7 +1345,7 @@ async function boot() {
     if ((s.on || s.wait) && s.thumb) {
       const n = stickTop(), k = stickK();
       if (n !== lvShown.n) { lvShown.n = n; lvShown.k = -1; stickLv.innerHTML = '<i></i>'.repeat(n) + '<span></span>'; }
-      if (k !== lvShown.k) { if (k > lvShown.k && lvShown.k > 0 && n === 4) shiftTip.until = Math.max(shiftTip.until, performance.now() + 1500); lvShown.k = k; for (let i = 0; i < n; i++) stickLv.children[i].className = i < k ? 'on' : ''; stickLv.lastChild.textContent = 'gear ' + (k - 1); } // (counted as the meter on the left counts: 0 the cruise)
+      if (k !== lvShown.k) { if (k > lvShown.k && lvShown.k > 0 && n === 4) shiftTip.until = Math.max(shiftTip.until, performance.now() + 1500); lvShown.k = k; for (let i = 0; i < n; i++) stickLv.children[i].className = i < k ? 'on' : ''; stickLv.lastChild.textContent = k + '/' + n; }
     }
     const rest = !s.on && !s.wait; if (rest !== lvShown.rest) { lvShown.rest = rest; stickRest.classList.toggle('off', !rest); }
   }

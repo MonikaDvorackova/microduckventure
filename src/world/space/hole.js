@@ -85,16 +85,14 @@ uniform sampler2D uMap;
 uniform vec4 uTun;      // x the dark, y the tunnel's light, z how far along it (0..1), w the light it ends in
 uniform vec4 uTun2;     // x how much of the tunnel has made itself, y the radius of the sky at its end (0: none), z how far the end's light has cleared (0..1), w the number (0..1: it comes, stays, bursts)
 float seg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0., 1.)); }
-// how far p is from the strokes of the "4" and of the "2" (each digit 1 high; the 4 round -.42, the 2 round +.42)
-float d4(vec2 p) {
+// how far p is from the strokes of "42" (each digit 1 high; the 4 round -.42, the 2 round +.42)
+float d42(vec2 p) {
   vec2 a = p + vec2(.42, 0.);
-  return min(min(seg(a, vec2(.14, .5), vec2(-.3, -.14)), seg(a, vec2(-.3, -.14), vec2(.32, -.14))), seg(a, vec2(.14, .5), vec2(.14, -.5)));
-}
-float d2(vec2 p) {
+  float d = min(min(seg(a, vec2(.14, .5), vec2(-.3, -.14)), seg(a, vec2(-.3, -.14), vec2(.32, -.14))), seg(a, vec2(.14, .5), vec2(.14, -.5)));
   vec2 b = p - vec2(.42, 0.), c = b - vec2(0., .22);
   float an = atan(c.y, c.x);   // the 2's bow: round its top, from the left (160 degrees) over to the right and down (-40)
   float bow = an > -.698 && an < 2.793 ? abs(length(c) - .28) : min(length(b - vec2(-.263, .316)), length(b - vec2(.214, .04)));
-  return min(bow, min(seg(b, vec2(.214, .04), vec2(-.3, -.5)), seg(b, vec2(-.3, -.5), vec2(.32, -.5))));
+  return min(d, min(bow, min(seg(b, vec2(.214, .04), vec2(-.3, -.5)), seg(b, vec2(-.3, -.5), vec2(.32, -.5)))));
 }
 void main() {
   vec3 d = normalize(vDir);
@@ -123,14 +121,14 @@ void main() {
     c = mix(c, sky, ss(R, R * .82, s)) + vec3(.9, .97, 1.) * (1.6 * exp(-e * e));
   }
   if (uTun2.w > 0.) {
-    // the number, slowly: the 4 comes out of the dark, a beat, then the 2; they stand and beat, then burst past as the tunnel opens
-    float p = uTun2.w, go = ss(.87, 1., p), in4 = ss(.04, .3, p), in2 = ss(.44, .66, p); in4 *= in4; in2 *= in2;
-    float half0 = vHalf, sc = half0 * 1.2 * (.9 + .1 * ss(.04, .87, p)) * (1. + 7. * go * go);
-    float a4 = d4(q / sc) * sc / half0, a2 = d2(q / sc) * sc / half0, beat = 1. + .16 * sin(tm * 5.2) * ss(.66, .74, p) * (1. - go);
-    float core = ss(.042, .016, a4) * in4 + ss(.042, .016, a2) * in2;
-    float halo = (exp(-a4 * 22.) * .55 + exp(-a4 * 5.) * .16) * in4 + (exp(-a2 * 22.) * .55 + exp(-a2 * 5.) * .16) * in2;
-    float sp = pow(textureLod(uMap, q * 1.7 / half0 + vec2(tm * .05, 0.), 0.).a, 6.) * (ss(.3, 0., a4) * in4 + ss(.3, 0., a2) * in2);
-    c += (vec3(1., .97, .9) * core + vec3(1., .72, .32) * (halo + sp * 1.5)) * (beat * (1. + 2.5 * go) * (1. - ss(.94, 1., p)));
+    // the number: a point of light far off that comes, stands and beats, then bursts past as the tunnel opens
+    float p = uTun2.w, come = 1. - pow(1. - ss(.08, .5, p), 3.), go = ss(.84, 1., p);
+    float half0 = vHalf;
+    float sc = half0 * .9 * (.03 + .97 * come) * (1. + .05 * ss(.5, .84, p) + 7. * go * go);
+    float dd = d42(q / sc) * sc / half0, beat = 1. + .16 * sin(tm * 5.2) * ss(.45, .6, p) * (1. - go);
+    float core = ss(.042, .016, dd), halo = exp(-dd * 22.) * .55 + exp(-dd * 5.) * .16;
+    float sp = pow(textureLod(uMap, q * 1.7 / half0 + vec2(tm * .05, 0.), 0.).a, 6.) * ss(.3, 0., dd);
+    c += (vec3(1., .97, .9) * core + vec3(1., .72, .32) * (halo + sp * 1.5)) * (come * beat * (1. + 2.5 * go) * (1. - ss(.94, 1., p)));
   }
   // the light it ends in; then that light clears like a cloud the duck flies out of
   float cover = max(uTun.x, uTun.w);
@@ -158,7 +156,7 @@ export function createHole(ctx, U, L, F) {
   const st = { state: 'far', pull: 0, tunnel: 0, hold: 0, fight: 0, number: 0 };
   // (the pull reaches 9,000 km: the hole hangs 11,400 km over the Earth's ground, which it must never touch)
   const VP = 2400 * KM, REACH = 30 * RS, TF = 1.5, TT = 5.6, TW = 1.4;
-  const HOLD = 3 * RS, TC = 25, TN = 5.6;   // the longer end: where nothing gets out; what sets the time down (about 15 s left alone); the number's seconds
+  const HOLD = 3 * RS, TC = 17, TN = 2.8;   // the longer end: where nothing gets out; what sets the time down (about 11 s left alone); the number's seconds
   const e0 = new V3(), e = new V3(), dir = new V3(), tan = new V3(), tmp = new V3(), flow = new V3(), qz = new THREE.Quaternion();
   const wq = new THREE.Quaternion(), wt = new V3();   // handed to warp(): never used as scratch
   const ax = new V3(), az = new V3(), Z = new V3(0, 0, 1);
@@ -172,7 +170,7 @@ export function createHole(ctx, U, L, F) {
     e.copy(pU).sub(H.c); const d = e.length();
     if (phase === 0) {
       st.tunnel = 0;
-      const long = !!(api.labs && api.labs.holeEnd); st.holdR = long ? HOLD : 0;
+      const long = !!(api.labs && api.labs.holeEnd);
       if (d >= REACH) { st.state = 'far'; st.pull = 0; st.hold = 0; st.fight = 0; seen = false; held = false; eye(P, dt, 0); return; }
       if (d <= RS) {   // swallowed: nothing comes back from here
         phase = 1; sT = 0; e0.copy(e); st.state = 'fall'; st.pull = 1; api.scene = 'hole'; seen = false; held = false;
@@ -194,7 +192,8 @@ export function createHole(ctx, U, L, F) {
         st.fight += (fight - st.fight) * Math.min(1, dt * 4);
         if (held) { if (d > cap) tmp.addScaledVector(dir, d - cap); else cap = d; }   // never further out than it has been
         // down the spiral: slow at the top, faster near the edge; fighting it slows it (most at the top), diving hastens it
-        const x = 1 - Math.max(0, Math.min(1, (d - RS) / (HOLD - RS))), vs = sink(d, st.fight) * w;
+        const u = Math.max(0, Math.min(1, (d - RS) / (HOLD - RS))), x = 1 - u, f = st.fight;
+        const vs = (HOLD - RS) / TC * (1 + 2.5 * x * x + 6 * x * x * x * x * x * x) * (f > 0 ? 1 - (0.25 + 0.4 * u) * f : 1 - 0.8 * f) * w;
         tmp.addScaledVector(dir, Math.min(vs * dt, Math.max(0, d - 0.98 * RS - sr))).addScaledVector(tan, (0.22 + 0.75 * x * x) * w * d * dt);
         const rad = tmp.dot(dir); if (rad > d - 0.5 * RS) tmp.addScaledVector(dir, d - 0.5 * RS - rad);   // (a step never jumps over the heart)
       } else st.fight = 0;
@@ -232,12 +231,6 @@ export function createHole(ctx, U, L, F) {
     } else { sT += dt; if (sT >= TW) { phase = 0; api.scene = null; if (api.onSceneEnd) api.onSceneEnd('hole'); } }
   }
 
-  // how fast the hold takes the duck down, m/s, at d metres from the heart; f: how hard it fights (-1 diving .. 1 pushing out)
-  function sink(d, f) {
-    const u = Math.max(0, Math.min(1, (d - RS) / (HOLD - RS))), x = 1 - u;
-    return (HOLD - RS) / TC * (1 + 2.5 * x * x + 6 * x * x * x * x * x * x) * (f > 0 ? 1 - (0.15 + 0.25 * u) * f : 1 - 0.25 * f);
-  }
-  st.sink = sink; st.holdR = 0;   // (for the game's ride on the disc; holdR: the hold's radius while the longer end is on, else 0)
   // the camera turns to the hole while it holds the duck (to: the way to the heart, universe axes; want -1: let go at once)
   function eye(P, dt, want, to) {
     if (want < 0) camK = 0; else camK += (want - camK) * Math.min(1, dt * 1.2);

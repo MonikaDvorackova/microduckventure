@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { GLSL_COMMON, worldMaterial } from '../../core/shaderlib.js';
 import { OUT, SPACE_GLSL, DEPTH_GLSL, KM } from './common.js';
 import { SURF_GLSL, lakeRadius } from './surface.js';
-import { RIVER_GLSL } from './rivers.js';
 
 const sstep = (a, b, x) => { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
 // How thick the ring of rocks is at r km from the moon's centre (0..1). The same formula places the rocks
@@ -85,7 +84,7 @@ vec3 triBump(vec3 p, vec3 w) {
 // One shader for all of them: the colours, the caps, the bands, the glow and the hollows are numbers (common.js,
 // layout). From far away a world is a steady point of its colour; from close its hollows are real (surface.js).
 const F_WORLD = /* glsl */`
-${GLSL_COMMON}${SPACE_GLSL}${DEPTH_GLSL}${OUT}${SURFACE}${RIVER_GLSL}${SURF_GLSL}
+${GLSL_COMMON}${SPACE_GLSL}${DEPTH_GLSL}${OUT}${SURFACE}${SURF_GLSL}
 in vec3 vRay;
 uniform vec4 uBody;
 uniform float uAlt;     // the camera's height above the ball, metres (below 0: the camera is down in a hollow)
@@ -103,10 +102,10 @@ uniform vec4 uCars[4];  // vehicles standing on the ground (vehicles.js): centre
 uniform vec4 uLamp;     // the nearest vehicle's headlamps: where, how strong
 uniform vec3 uLampDir;
 // a volcano (surface.js; uVol.y = 0: none): x = its foot's radius, y = the mound ball's radius, z = the lake's
-// level above the ground, w = the bowl ball's radius (its axis and a direction across it: rivers.js); the two balls' centres
+// level above the ground, w = the bowl ball's radius; its axis and a direction across it; the two balls' centres
 // from the world's centre, each as a multiple of 64 m and the rest
 uniform vec4 uVol;
-uniform vec3 uMndH, uMndL, uCrtH, uCrtL;
+uniform vec3 uVolM, uVolE, uMndH, uMndL, uCrtH, uCrtL;
 void main() {
   vec3 rd = normalize(vRay), oc = -uBody.xyz;
   float b = dot(oc, rd), r = uBody.w, dc = length(oc);
@@ -281,11 +280,8 @@ void main() {
       vec2 p2 = vec2(dot(pv, uVolE), dot(pv, cross(uVolM, uVolE)));
       float ra = length(p2);                                                 // metres from the axis
       if (ra < 3.2 * uVol.x) {
-        float th = atan(p2.y, p2.x);
-        vec4 s1 = texture(uMap, vec2(th / TAU * 16., ra * .00011));
+        vec4 s1 = texture(uMap, vec2(atan(p2.y, p2.x) / TAU * 16., ra * .00011));
         float afar = ss(1500., 30000., t), line = ss(.05, 0., abs(s1.g - .5)) * ss(.2, .55, s1.a) * ss(60., 400., ra);
-        vec4 rv = vec4(1e9, 0., 1., 0.);
-        if (uRiv.x > .5) { rv = riverAt(th, ra, 160. + 3. * t * pix / max(dot(nrm, -rdu), .12)); line *= ss(30., 160., rv.x); }   // a river (below) stands alone: no thin stream beside it
         em += uGlow.rgb * (2.4 * line * ss(3.2 * uVol.x, .8 * uVol.x, ra) * (onV ? 1.5 : 1.) * (1. + 2. * afar)
                            + .9 * afar * exp(-ra * ra / (uVol.x * uVol.x * .35)));
         if (onV && bowl) {
@@ -331,43 +327,6 @@ void main() {
             float wg = ss(380., 0., length(uPh + (uPl + rdu * t)) - r - uVol.z);   // near the lake
             lit = uGlow.rgb * (1.5 * wg * wg + .12);
             em = uGlow.rgb * (1.3 * line * wg);
-          }
-        }
-        if (uRiv.x > .5 && lava < .5) {
-          // the rivers (rivers.js). fp = the ground one pixel covers; from far a river is kept a few pixels wide
-          float fp = max(t * pix, .02) * 1.5 / max(dot(nrm, -rdu), .12);
-          rv.x -= .9 * max(fp - 8., 0.);
-          float cv = ss(.75 * fp, -.75 * fp, rv.x);
-          if (rv.x < 46. + fp) {
-            // its bed of black rock: a dark bank that the lava lights
-            float bk = ss(34., 3., rv.x);
-            alb *= mix(1., .38, bk); em *= 1. - bk;
-            lit += uGlow.rgb * (3.2 * exp(-max(rv.x, 0.) * .11));
-          }
-          if (cv > 0.) {
-            // the lava runs down from the rim, outwards on the volcano and the plain, inwards in the bowl (al: metres
-            // along the way it runs): open and bright in the middle, rafts of crust closing up along the
-            // banks. Metres across, metres along; the bright streaks run faster than the crust they pass under
-            float al = abs(ra - uRiv.w), mid = 1. - sat(abs(rv.y) / rv.z), kp = 1. - ss(1.2, 4., fp);
-            vec2 q1 = vec2(rv.y, al - uTime * 6.);
-            float n1 = texture(uMap, vec2(rv.y, al - uTime * 10.) * vec2(1. / 90., 1. / 300.)).b * .6 + texture(uMap, q1 * vec2(1. / 41., 1. / 130.) + .3).g * .4;
-            float open = sat(.05 + .85 * mid + 1.9 * (n1 - .5)), hot = .45 + .8 * n1, solid = 1. - .85 * open;
-            if (kp > 0.) {
-              vec2 qd = q1 + (texture(uMap, q1 * (1. / 97.)).ra - .5) * 9.;
-              vec3 pa = plates(qd * vec2(1. / 6., 1. / 11.));
-              float ga = .3 + 3.4 * open * open, ea = pa.z * 8., ma = ss(ga - fp, ga + fp, ea);
-              solid = mix(solid, ma * (1. - .25 * ss(ga + 1.6, ga, ea)), kp); hot *= mix(1., .85 + .3 * pa.x, kp * (1. - open));
-              // from the boat: ripples and dark threads drawn out along the flow, quicker than the rafts
-              float k4 = 1. - ss(.12, .6, fp);
-              if (k4 > 0.) {
-                float a1 = texture(uMap, vec2(rv.y, al - uTime * 12.) * vec2(1. / 13., 1. / 52.)).a, a2 = texture(uMap, vec2(rv.y + 5., al - uTime * 8.) * vec2(1. / 31., 1. / 71.)).g;
-                float tr = ss(.10, .0, abs(a1 - .5)) * ss(.62, .4, a2);
-                hot *= mix(1., (.55 + .9 * a2) * (1. - .6 * tr), k4);
-              }
-            }
-            vec3 fire = mix(uGlow.rgb, vec3(1., .5, .1), .55 * open * open) * (1.9 * hot * (1. - solid) + .13);
-            alb = mix(alb, vec3(.07, .055, .05), cv); N = normalize(mix(N, nrm, .7 * cv));
-            em = mix(em, fire, cv); lit *= 1. - .8 * cv;
           }
         }
       }
@@ -580,14 +539,13 @@ export function createBodies({ Q }, U, L) {
   const seen = (c, r, more) => { const u = { value: new THREE.Vector4(0, 0, 0, r) }; items.push({ c, u, r, mesh: null, ...more }); return u; };
   const RE = 600 * KM;   // the Earth's radius (main.js bends its world as a ball of 600 km)
   // a world's volcano as its shader wants it (zeros: none)
-  const volcU = (V, r, riv) => {
+  const volcU = (V, r) => {
     const m = new THREE.Vector3(1, 0, 0), e = new THREE.Vector3(0, 1, 0), hl = [0, 0].map(() => [new THREE.Vector3(), new THREE.Vector3()]), u = new THREE.Vector4();
     if (V) {
       m.set(V.mx, V.my, V.mz); e.crossVectors(m, new THREE.Vector3(0.3, 0.2, 0.93)).normalize(); u.set(V.foot, V.Rm, V.lake - r, V.Rc);
       [V.Dm, V.Dc].forEach((D, i) => { const c = m.clone().multiplyScalar(D), h = hl[i][0].set(Math.round(c.x / 64) * 64, Math.round(c.y / 64) * 64, Math.round(c.z / 64) * 64); hl[i][1].copy(c).sub(h); });
     }
-    return { uVol: { value: u }, uVolM: { value: m }, uVolE: { value: e }, uMndH: { value: hl[0][0] }, uMndL: { value: hl[0][1] }, uCrtH: { value: hl[1][0] }, uCrtL: { value: hl[1][1] },
-      uRiv: { value: riv ? (riv.u = new THREE.Vector4(0, riv.th0, riv.lakeR, riv.rim)) : new THREE.Vector4() } };
+    return { uVol: { value: u }, uVolM: { value: m }, uVolE: { value: e }, uMndH: { value: hl[0][0] }, uMndL: { value: hl[0][1] }, uCrtH: { value: hl[1][0] }, uCrtL: { value: hl[1][1] } };
   };
   const world = (wd) => {
     const k = wd.look, v4 = (a, w) => new THREE.Vector4(a ? a[0] : 0, a ? a[1] : 0, a ? a[2] : 0, a && a.length > 3 ? a[3] : w), Lt = wd.lat;
@@ -598,7 +556,7 @@ export function createBodies({ Q }, U, L) {
       uTint: { value: v4(k.tint, 0) }, uTint2: { value: v4((k.tint2 || [0, 0, 0]).slice(0, 3).concat(k.snow || 0), 0) }, uCap: { value: v4(k.cap || [0, 0, 0, 2], 2) }, uGlow: { value: v4(k.glow, 0) },
       uAir: { value: v4(k.air, 0) }, uLook: { value: v4(k.bands || [0, 0, 0, 1], 1) }, uFloor: { value: v4(k.floor || [0.75, 0.75, 0.75], 0) },
       uMeadow: { value: new THREE.Vector4(k.meadow ? k.meadow[0] : 0, k.meadow ? k.meadow[1] : 0, Lt.volc ? lakeRadius(Lt.volc) : 1, 0) },
-      uCrA: { value: new THREE.Vector4(...Lt.A) }, uCrB: { value: new THREE.Vector4(...Lt.B) }, uCrQ: { value: new THREE.Vector4(...Lt.Q) }, uSeed: { value: Lt.seed }, ...volcU(Lt.volc, wd.r, Lt.riv) } }), -21);
+      uCrA: { value: new THREE.Vector4(...Lt.A) }, uCrB: { value: new THREE.Vector4(...Lt.B) }, uCrQ: { value: new THREE.Vector4(...Lt.Q) }, uSeed: { value: Lt.seed }, ...volcU(Lt.volc, wd.r) } }), -21);
     items[items.length - 1].mesh = m;
   };
   // the giant's hull: a box around its rings, flat along its axis (its axes are set in update: they turn with the frame)

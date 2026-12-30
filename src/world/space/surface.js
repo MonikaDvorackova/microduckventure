@@ -1,5 +1,4 @@
 import { O as TO } from '../terrain.js';
-import { onRiver } from './rivers.js';
 
 const QP = Math.PI / 4;
 export const hashu = (a, b, c) => {
@@ -21,8 +20,7 @@ const MG = [1.6, 1.35];   // how far a hollow keeps from its cell's edge, in foo
 
 // the hollow of the cell that direction (x, y, z) falls in, at level l (0 big, 1 small): fills H and returns
 // true, or returns false. H: mx, my, mz (the unit direction of its middle), a (footprint, metres), q (depth / footprint)
-// (riv: the world's rivers of lava, or undefined: a hollow that would touch one is left out)
-function hollow(x, y, z, P, q0, q1, l, r, seed, H, riv) {
+function hollow(x, y, z, P, q0, q1, l, r, seed, H) {
   const ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z);
   let f, u, v;
   if (ax >= ay && ax >= az) { f = x > 0 ? 0 : 1; u = y / ax; v = z / ax; }
@@ -42,17 +40,17 @@ function hollow(x, y, z, P, q0, q1, l, r, seed, H, riv) {
   H.mx = mx * il; H.my = my * il; H.mz = mz * il;
   H.a = sf * 0.555 * r * cw;
   H.q = q0 + (q1 - q0) * ((7 * k1 + 13 * k2) % 1023) / 1023;
-  return !(riv && onRiver(riv, H.mx, H.my, H.mz, 1.3 * H.a + 9.05));
+  return true;
 }
 const H1 = {}, H2 = {};
 // The hollow that the point of the ground in direction (x, y, z) from the world's centre lies in the cell of:
 // big first, else small. Returns H (mx, my, mz, a, q) or null. (The caller still tests whether the point is
 // inside the hollow itself.)
 export function hollowAt(x, y, z, r, Lt, level) {
-  if (level === 0) return hollow(x, y, z, Lt.A, Lt.Q[0], Lt.Q[1], 0, r, Lt.seed, H1, Lt.riv) ? H1 : null;
-  if (!hollow(x, y, z, Lt.B, Lt.Q[2], Lt.Q[3], 1, r, Lt.seed, H2, Lt.riv)) return null;
+  if (level === 0) return hollow(x, y, z, Lt.A, Lt.Q[0], Lt.Q[1], 0, r, Lt.seed, H1) ? H1 : null;
+  if (!hollow(x, y, z, Lt.B, Lt.Q[2], Lt.Q[3], 1, r, Lt.seed, H2)) return null;
   // a small one that would touch the big one of its own middle's cell is left out
-  if (hollow(H2.mx, H2.my, H2.mz, Lt.A, Lt.Q[0], Lt.Q[1], 0, r, Lt.seed, H1, Lt.riv)) {
+  if (hollow(H2.mx, H2.my, H2.mz, Lt.A, Lt.Q[0], Lt.Q[1], 0, r, Lt.seed, H1)) {
     const dx = H2.mx - H1.mx, dy = H2.my - H1.my, dz = H2.mz - H1.mz;
     if (Math.sqrt(dx * dx + dy * dy + dz * dz) * r < H1.a * 1.4 + H2.a * 1.3) return null;
   }
@@ -182,7 +180,7 @@ bool hollow(vec3 n, vec4 P, vec2 Q, int l, float r, out vec3 m, out vec2 aq) {
   float tu = tan(QP * (-1. + si * cw + mg + a1 * (cw - 2. * mg))), tv = tan(QP * (-1. + ti * cw + mg + a2 * (cw - 2. * mg)));
   m = normalize(f < 2 ? vec3(f == 0 ? 1. : -1., tu, tv) : f < 4 ? vec3(tu, f == 2 ? 1. : -1., tv) : vec3(tu, tv, f == 4 ? 1. : -1.));
   aq = vec2(sf * .555 * r * cw, Q.x + (Q.y - Q.x) * float((7u * k1 + 13u * k2) % 1023u) / 1023.);
-  return !onRiver(m, 1.3 * aq.x + 9.05, r);
+  return true;
 }
 // big first, else small (a small one that would touch the big one of its own middle's cell is left out)
 bool hollowAt(vec3 n, int level, float r, out vec3 m, out vec2 aq) {

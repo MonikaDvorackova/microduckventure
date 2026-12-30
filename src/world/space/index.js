@@ -8,8 +8,6 @@ import { createRocks } from './rocks.js';
 import { createDust } from './dust.js';
 import { createGlow } from './glow.js';
 import { createGround, radiusAt, hollowAt, lakeRadius } from './surface.js';
-import { createLava, riverSpots } from './rivers.js';
-import { O as TO } from '../terrain.js';
 import { createVehicles } from './vehicles.js';
 import { createHole } from './hole.js';
 import { createSights } from './sights.js';
@@ -65,7 +63,6 @@ export function createSpace(ctx) {
     wd.hOut = wd.hIn * 1.25;
     // the ground as the game's flat-world code wants it: the height at (x, z), slopes left in terrain.js's O
     wd.ground = createGround(wd, F, THREE.Vector3);
-    if (B.lat.riv) { const lv = createLava(wd, F, THREE.Vector3, TO); wd.lava = lv.lava; wd.lavaEdge = lv.lavaEdge; }
     return wd;
   });
   let cur = null, frameDt = 0, gearK = 0, earthAlt = 1e9;
@@ -225,7 +222,14 @@ export function createSpace(ctx) {
     // end in place of shift(dx, dz), which it must then call itself.
     hole: hole.st, onSwallowed: null, onTunnelEnd: null, scene: null, onSceneEnd: null, recentre: null, sights: sights.st,
     beyond,   // { on, id, name, dist (metres to its ground), pos (the game's coordinates, live) }: see outThere above
-    labs: { holeEnd: false, comets: false },
+    labs: { holeEnd: false },   // things still to be tried, off unless the Lab turns them on (holeEnd: the longer end at the black hole, hole.js)
+    // The guide (guide.js). guideTo: where the trail of star dust leads: a place's id ('nest', 'ember'...), a live
+    // point in the game's coordinates (a Vector3: a gem, a quest's goal), or null for no trail; left undefined, the
+    // nearest world not visited yet. guide: what it leads to now, for the game's HUD: { id (null: nothing), name,
+    // pos (live, the game's coordinates), dist (metres from the duck to its ground) }. Each of space.places also has
+    // `hidden`: true while a world stands between the camera and it.
+    // guide.trail: the trail as drawn this frame: { on 0..1, id (where it leads now), dir (unit, the game's axes,
+    // from the duck), len (m, to that world's ground) }: for rings or anything else laid along it.
     guideTo: undefined, guide: guide.state,
     gravity: 1,   // how strongly a moon or a planet draws a flying duck that is near it (0: not at all)
     setFound(ids) { for (const p of places) if (ids && ids.includes(p.id)) p.found = true; },
@@ -238,9 +242,6 @@ export function createSpace(ctx) {
     frame: F, layout: L, U, dbg, Y0,
     stats: () => { const r = rocks.stats(); return { loadMs: +loadMs.toFixed(1), rocks: r.shown, tris: r.tris + stars.tris + dust.tris + glow.tris + big.tris + 1, calls: 8 + rocks.meshes.filter((m) => m.visible).length }; },
   };
-
-  api.labs.rivers = false;   // rivers of lava on Ember, for the boat (rivers.js)
-  api.lavaSpots = (() => { const wd = worlds.find((w) => w.lat.riv); return wd ? riverSpots(wd, THREE.Vector3, (n) => radiusAt(n.x, n.y, n.z, wd.r, wd.lat)) : []; })();
 
   // what the game reads, in its coordinates of this instant
   function handOver() {
@@ -277,14 +278,7 @@ export function createSpace(ctx) {
     wt.applyQuaternion(wq).multiplyScalar(-1); wt.y += Y0 - wd.r;
     warp(wq, wt);
   }
-  // Ember's rivers of lava, on or off (labs.rivers): read each frame, before the duck moves on the ground
-  const rivW = worlds.find((w) => w.lat.riv);
-  function rivers() {
-    const R = rivW && rivW.lat.riv, on = !!api.labs.rivers; if (!R || R.on === on) return;
-    R.on = on; R.u.x = on ? 1 : 0; rocks.again(); fauna.again();
-  }
   function travel(P, warp) {
-    rivers();
     F.toUniverse(pU.copy(P.pos));
     api.earthAlt = pU.y;
     let best = null, bd = 1e30;
@@ -406,7 +400,7 @@ export function createSpace(ctx) {
     dust.update(camU, U.uVel.value.length(), sstep(7, 12, ak) * (1 + 0.55 * gearK), heat, 0.03 * (1 + 0.6 * gearK));
     // the boat that sails among the stars (the game's P.sky) leaves a wake of star dust
     wake.update(dt, P, (P.sky ? 1 : 0) * sstep(7, 12, ak));
-    glow.update(time, F, camU, camU.y, beacon, cover, api.labs.comets);
+    glow.update(time, F, camU, camU.y, beacon, cover);
     sights.update(dt, camU, pU, P.speed || 0);
     guide.update(dt, camU, pU, P, camera, sp, cur ? sstep(150, 600, api.clearance) : 1);
     veh.update(dt, camera, cur, vehE, api.driven);

@@ -314,7 +314,7 @@ void main() {
   vec3 p = iP.xyz * B + vec3(t * .22, t * .05, t * .13) + .5 * vec3(sin(t * .3 + iP.x * 60.), sin(t * .23 + iP.y * 50.), cos(t * .27 + iP.z * 70.));
   p = uCam + (fract((p - uCam) / B + .5) - .5) * B;
   float d = length(p - uCam);
-  float sz = .012 + .045 * iP.w * iP.w * iP.w;
+  float sz = .014 + .07 * iP.w * iP.w * iP.w; // sea pass (bigger, softer specks close by)
   vec3 r = normalize(uCR), up = normalize(uCU);
   float sp = length(uCamVel);
   // at speed each speck becomes a thin streak along the way the water rushes past (same light, spread out)
@@ -322,8 +322,8 @@ void main() {
   float wd = max(sz, d * .0014); // sea pass (about a pixel: a far speck grows and dims, never flickers)
   vec3 w = p + (r * q.x + up * q.y) * wd - normalize(uCamVel + vec3(1e-4)) * ((q.y * .5 + .5) * st);
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); vUv = q; vWp = p;
-  float fade = ss(B * .5, B * .32, d) * ss(1.2, 4., d) * min(1., sz / (d * .0014)) * ss(-.3, -1.5, p.y); // sea pass
-  float bm = .7 + 2.4 * ss(.8, 1., textureLod(uWaterTex, cuv(p) / 4.1, 0.).r); // sea pass: brighter where it drifts through a caustic beam
+  float fade = ss(B * .5, B * .32, d) * ss(.8, 2.6, d) * min(1., sz / (d * .0014)) * ss(-.3, -1.5, p.y); // sea pass
+  float bm = .7 + 3.2 * ss(.8, 1., textureLod(uWaterTex, cuv(p) / 4.1, 0.).r); // sea pass: brighter where it drifts through a caustic beam
   float tw = .6 + .4 * sin(t * (1. + iP.w * 2.) + iP.x * 100.);
   vPr = vec4(fade * tw * (1. + 2.5 * ss(10., 40., sp)) / (1. + st / (wd * 6.)), bm, iP.w, d); // sea pass
 }`;
@@ -333,7 +333,7 @@ in vec2 vUv; flat in vec4 vPr; in vec3 vWp;
 void main() {
   float r = length(vUv);
   float m = ss(1., .2, r);
-  vec3 c = (sunE(vWp.y) * vPr.y * .8 + amb(vWp, vec3(0., 1., 0.), 1.) * .3) * mix(vec3(1.), vec3(.7, 1., .9), vPr.z) * 1.6; // sea pass
+  vec3 c = (sunE(vWp.y) * vPr.y * .8 + amb(vWp, vec3(0., 1., 0.), 1.) * .3) * mix(vec3(1.), vec3(.7, 1., .9), vPr.z) * 2.; // sea pass
   fragColor = vec4(min(max(c * m * m * vPr.x * exp(-SIG.g * vPr.w), vec3(0.)), vec3(8.)), 0.);
 }`;
 
