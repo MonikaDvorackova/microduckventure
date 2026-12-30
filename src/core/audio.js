@@ -154,7 +154,9 @@ function buildGraph(ac, ambience) {
     const under = mus && mus.id ? BED + (1 - BED) * boost : 1; // under the music, but a boost keeps its full roar
     const room = s.mode === 'room', jet = s.mode === 'jet', live = !room;
     for (const [b, on] of [[W, water], [A, air], [S, space]]) { to(b.d.gain, on ? bedK : 0, FADE); to(b.w.gain, on ? bedK : 0, FADE); }
-    to(amb.gain, ambience * (room ? ROOM : under), FADE); to(ambWet.gain, ambience * (room ? ROOM : under), FADE);
+    // (while the jingle of leaving the Earth sings, everything of the bed and of speed steps out: the melody alone)
+    const pure = !!(mus && mus.pure), bedLv = pure ? 0 : ambience * (room ? ROOM : under), bedT = pure ? 0.6 : FADE;
+    to(amb.gain, bedLv, bedT); to(ambWet.gain, bedLv, bedT);
     if (air) to(pad.gain, music ? 0.2 : 0.7, 0.8); // the theme brings its own chords
 
     // speed, 0..1 of the top speed of the medium: quiet at cruise, big at boost
@@ -301,7 +303,7 @@ function buildGraph(ac, ambience) {
     },
     door(t) { for (const [i, f] of [440, 587.33].entries()) { const at = t + i * 0.17; tone(at, 'sine', f, f, 0.9, 0.2, 0.012, 0.7); tone(at, 'sine', f * 2.01, f * 2.01, 0.45, 0.05, 0.008, 0.4); } },
   };
-  return { out, master, update, shots, setBed: (on) => { bedK = on ? 1 : 0; }, theme: () => (mus ? mus.name : null), jingling: () => !!(mus && mus.jingling), duck: (secs) => { if (mus) mus.duck(secs); }, full: () => voices > MAX_VOICES };
+  return { out, master, update, shots, setBed: (on) => { bedK = on ? 1 : 0; }, theme: () => (mus ? mus.name : null), jingling: () => !!(mus && mus.jingling), pure: () => !!(mus && mus.pure), duck: (secs) => { if (mus) mus.duck(secs); }, full: () => voices > MAX_VOICES };
 }
 
 // createAudio(getState, { contextFactory, ambience })
@@ -349,6 +351,7 @@ export function createAudio(getState, { contextFactory, ambience = 1 } = {}) {
     get musicOn() { return music; },
     music: () => (g ? g.theme() : null),          // name of the theme playing, or null
     jingling: () => (g ? g.jingling() : false),    // the jingle of leaving the Earth is singing
+    pure: () => (g ? g.pure() : false),            // ... and the bed has stepped out under it
     tick,
   };
   // one-shots: silent before start(), on a hidden page, or when the browser keeps the context suspended

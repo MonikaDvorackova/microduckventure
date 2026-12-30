@@ -1110,7 +1110,7 @@ async function boot() {
     gl.frame(scene, camera);
 
     // sound state
-    aState.medium = away ? 'space' : y < 0 ? 'water' : y > 2500 ? 'space' : 'air'; aState.speed = P.speed; aState.boost = P.boost; aState.depth = -y; aState.mode = P.mode;
+    aState.medium = away ? 'space' : y < 0 ? 'water' : y > 2500 ? 'space' : 'air'; aState.speed = P.speed; aState.boost = P.boost; aState.depth = -y; aState.vy = P.vel.y; aState.mode = P.mode;
 
     // ---- HUD (DOM writes only when something changed)
     hudT += dt;

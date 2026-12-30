@@ -166,18 +166,27 @@ export function createMusic(ac, { out, wet, noise }) {
   // Once a climb: not again for 90 s (skimming the edge of space does not sing it twice).
   // (?leave=<id> picks another variant, ?leave=none plays none: to hear them in the game, side by side)
   const asked = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('leave') : null;
-  const LEAVE = asked || 'k', BEFORE = 1.8, AFTER = 0.8, LET_GO = 0.6;
-  let med = null, quietTill = 0, leftAt = -1e9;
+  const LEAVE = asked || 'm', BEFORE = 1.8, AFTER = 0.8, LET_GO = 0.6;
+  // When: on the way out, not only at the edge of space. Climbing hard (EARLY m up, rising faster than CLIMB m/s,
+  // the edge SOON s away) it starts then; otherwise when the sky gives way to space (2500 m). Once an ascent: it is
+  // armed again only after the duck has been back down under ARM m (and 90 s have passed), so a hop, a dive back or
+  // skimming the edge never sings it twice.
+  const EARLY = 1500, CLIMB = 40, SOON = 5, ARM = 1000; // (SOON: early only if the edge is that many seconds away)
+  let med = null, quietTill = 0, leftAt = -1e9, armed = true, pureFrom = 0, pureTo = 0;
   const leaving = (now) => {
-    leftAt = now; if (cur) end(cur, now, LET_GO); cur = null; want = null; since = now;
+    leftAt = now; armed = false; if (cur) end(cur, now, LET_GO); cur = null; want = null; since = now;
     if (!LEAVE_EARTH[LEAVE]) { quietTill = now + LET_GO + BEFORE + AFTER; return; } // (none: only the pause)
     const j = playJingle(ac, { out, wet }, LEAVE, now + LET_GO + BEFORE); jingleEnd = j.sung; quietTill = j.end + AFTER;
+    pureFrom = j.at - 0.8; pureTo = j.end; // the melody alone: the wind and the roar step out under it (audio.js)
   };
 
   // called ten times a second; `on` false = fade out and stay silent
   const update = (state, on) => {
     const now = ac.currentTime;
-    if (on && state.medium === 'space' && med === 'air' && now - leftAt > 90 && (LEAVE === 'none' || LEAVE_EARTH[LEAVE])) leaving(now);
+    const alt = -(state.depth || 0), vy = state.vy || 0;
+    if (state.medium !== 'space' && alt < ARM) armed = true;
+    const outbound = (state.medium === 'air' && alt > EARLY && vy > CLIMB && (2500 - alt) / vy < SOON) || (state.medium === 'space' && med === 'air');
+    if (on && armed && outbound && now - leftAt > 90 && (LEAVE === 'none' || LEAVE_EARTH[LEAVE])) leaving(now);
     med = state.medium;
     if (now < quietTill) { for (const d of decks) if (d.id) { run(d, now); if (d.going && now >= d.quietAt) { d.id = null; for (const v of 'LBAT') { d.V[v].g.gain.cancelScheduledValues(0); d.V[v].g.gain.setValueAtTime(0, now); } } } return; }
     let id = on ? themeFor(state) : null;
@@ -205,7 +214,7 @@ export function createMusic(ac, { out, wet, noise }) {
     for (const { gain } of [bus, send]) { gain.cancelScheduledValues(now); gain.setTargetAtTime(HUSH * LEVEL, now, 0.08); gain.setTargetAtTime(LEVEL, j.sung, 0.5); }
     return j.sung - now;
   };
-  return { update, duck, jingle, get jingling() { return ac.currentTime < jingleEnd; }, get id() { return cur ? cur.id : null; }, get name() { return cur ? cur.th.name : null; } };
+  return { update, duck, jingle, get jingling() { return ac.currentTime < jingleEnd; }, get pure() { const t = ac.currentTime; return t > pureFrom && t < pureTo; }, get id() { return cur ? cur.id : null; }, get name() { return cur ? cur.th.name : null; } };
 }
 
 export const LEAVE_EARTH = {
