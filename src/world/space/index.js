@@ -19,7 +19,8 @@ import { createBramble } from './bramble.js';
 import { GIANTS } from '../../game/giants.js';
 import { createGuide } from './guide.js';
 import { createFauna, MINIS } from './fauna.js';
-import { createWampo, SHELL } from './wampo.js';
+import { createWampo, SHELL, DOG_SIZE } from './wampo.js';
+import { pondFrame } from './ponds.js';
 import { reachyBalls } from './reachy.js';
 
 const sstep = (a, b, x) => { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
@@ -203,11 +204,11 @@ export function createSpace(ctx) {
   const wampoW = worlds.find((w) => w.id === 'wampo'), wampoP = places.find((p) => p.id === 'wampo'), reachyP = places.find((p) => p.id === 'reachy');
   let wampo = null, minis = null;
   { const g0 = wampoW.ground; wampoW.ground = (x, z) => { const y = g0(x, z); return wampo ? wampo.groundO(x, z, y, TO) : y; }; }
-  // a place to stand by the lake: on the beach on the side away from the giant, 60 m from the water
+  // a place to stand by the lake: on the beach of the big pond, on the side away from the giant, 60 m from the water
   const shoreU = new THREE.Vector3();
   { const V = wampoW.lat.volc, m = new THREE.Vector3(V.mx, V.my, V.mz), f0 = L.reachy.f.clone().addScaledVector(m, -L.reachy.f.dot(m)).normalize();
-    const n = m.clone().multiplyScalar(wampoW.r).addScaledVector(f0, lakeRadius(V) + 60).normalize();
-    shoreU.copy(n).multiplyScalar(radiusAt(n.x, n.y, n.z, wampoW.r, wampoW.lat) + 1.5).add(wampoW.c); }
+    const n = pondFrame(THREE.Vector3, wampoW, V, m, f0, DOG_SIZE).beach;
+    shoreU.copy(n).multiplyScalar(Math.max(radiusAt(n.x, n.y, n.z, wampoW.r, wampoW.lat), V.lake + 0.3) + 1.5).add(wampoW.c); }   // (the land round the ponds is at the water's level)
   spots.wampo = new THREE.Vector3(); spots.wampoDog = new THREE.Vector3(); spots.wampoOver = new THREE.Vector3(); spots.wampoSecret = new THREE.Vector3(1e12, 1e12, 1e12);
   const dogU = new THREE.Vector3(wampoW.lat.volc.mx, wampoW.lat.volc.my, wampoW.lat.volc.mz).multiplyScalar(wampoW.lat.volc.lake + 120).add(wampoW.c);
   // 22 km over the lake's middle: where the way from space leads first (the whole lake, the dog and the giant in view)
