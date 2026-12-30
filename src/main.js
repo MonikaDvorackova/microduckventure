@@ -736,7 +736,7 @@ async function boot() {
   function flyTip() {
     const t = touchUI(), up = P.mode === 'fly' || P.mode === 'jet' || P.mode === 'boat';
     const off = up ? '' : P.mode === 'swim' ? (t ? 'Stick up at the surface to take off · ' : 'Up at the surface to take off · ') : t ? 'JUMP to take off · ' : 'Space to take off · ';
-    return off + (t ? 'To land: the \u2039 arrow top left, back to On foot' : 'To land: key 1, back on foot');
+    return off + (t ? 'To land: pull the stick back, down to the ground' : 'To land: key 1, back on foot');
   }
   function invTip() {
     if (save.toldInv || save.invY) return '';
@@ -748,7 +748,7 @@ async function boot() {
   function showOff() {
     const t = touchUI(), air = P.mode === 'fly' || P.mode === 'jet', riding = !menu && !inRoom && (P.mode === 'drive' || P.mode === 'boat' || air), k = (c, w) => `<span><kbd>${c}</kbd>${w}</span>`;
     let h = '';
-    if (riding) h += t ? `<span>${air ? 'To land: <b>\u2039</b> back to On foot' : 'Tap <b>\u2039</b> to get off'}</span>` : k('1', air ? 'back on foot' : 'get off');
+    if (riding) h += t ? `<span>${air ? 'To land: pull the stick back' : 'Tap <b>\u2039</b> to get off'}</span>` : k('1', air ? 'back on foot' : 'get off');
     if (!t && save.got.giant && !menu && !inRoom) h += k('G', save.small ? 'giant' : 'tiny');
     if (h !== offHtml) { offHtml = h; const e = $('rideOff'); e.innerHTML = h; e.classList.toggle('on', !!h); }
   }
@@ -759,7 +759,7 @@ async function boot() {
     if (id === 'boat') { const b = quest.spots.boat, w = quest.spots.wings, ct = boat.chainTop, on = ct.y > -100; player.board(on ? ct.x : b.x, on ? ct.z : b.z, b.x, b.z, boat.st.yaw); } // (facing the way the moored boat points, so nothing snaps)
     audio.pickup(aState.medium === 'water' ? 0 : -2); setTimeout(() => audio.quack(1.2, 1), 500); flash.v = 0.9; buzz([20, 50, 40]);
     if (P.pos.y < 0) life.burst(P.pos.x, P.pos.y + 0.5, P.pos.z, 40, 2.2, 0.14);
-    toast(it.got, it.how[touchUI() ? 0 : 1] + (id === 'wings' || id === 'jet' ? ' · ' + (touchUI() ? 'To land: the \u2039 arrow top left, back to On foot' : 'To land: key 1, back on foot') + invTip() : ''), 6000);
+    toast(it.got, it.how[touchUI() ? 0 : 1] + (id === 'wings' || id === 'jet' ? ' · ' + (touchUI() ? 'To land: pull the stick back, down to the ground' : 'To land: key 1, back on foot') + invTip() : ''), 6000);
     if (id === 'giant') { gl.fx.flash = 1; flash.v = 1.4; }
     // the duck jumps for joy and, with new webbed feet, floats up into its first swim
     if (id === 'palms') { player.setMode('swim'); P.pitch = 0.9; P.vel.y = 9; P.grounded = false; }
