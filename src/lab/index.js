@@ -356,7 +356,7 @@ export function createLab(ctx) {
     { id: 'cannonball', group: 'More experiments', name: 'Giant\'s cannonball', note: 'the giant in the sea beside the moored boat: Space jumps', go() {
       stage('giant'); ctx.save.small = 0; ctx.applyParts(); const b = quest.spots.boat; player.place(b.x + 70, b.z, 0); player.setMode('walk'); P.grounded = false;
       ctx.boat.moor(b.x, b.z); face(b.x, b.z); } },
-    { id: 'skywrite', group: 'More experiments', name: 'Skywriting', note: 'with wings over the sea: hold X (or Smoke) to leave a trail; tracks in the dust on the moons', go() {
+    { id: 'skywrite', group: 'More experiments', name: 'Skywriting', note: 'with wings over the sea: hold X (or Smoke) to leave a trail', go() {
       skyOn = true; smokeEl.style.display = '';
       stage('sky'); player.place(quest.spots.wings.x, quest.spots.wings.z, 220); player.setMode('fly'); P.vel.set(0, 0, -45); P.pitch = 0; P.yaw = 0; P.cam.yaw = 0; } },
     { id: 'slingshot', group: 'More experiments', name: 'Gravity slingshot', note: 'on the jetpack, diving at Ember fast: skim low and turn round it', go() {
