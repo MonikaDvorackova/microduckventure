@@ -164,17 +164,20 @@ export function createMusic(ac, { out, wet, noise }) {
   // the Earth (LEAVE), another breath once its echo is over, and only then the theme of space. Laid over the music,
   // the melody blurred into the tunes on either side of it; with silence around it, it is heard as the moment it marks.
   // Once a climb: not again for 90 s (skimming the edge of space does not sing it twice).
-  const LEAVE = 'k', BEFORE = 1.8, AFTER = 0.8, LET_GO = 0.6;
+  // (?leave=<id> picks another variant, ?leave=none plays none: to hear them in the game, side by side)
+  const asked = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('leave') : null;
+  const LEAVE = asked || 'k', BEFORE = 1.8, AFTER = 0.8, LET_GO = 0.6;
   let med = null, quietTill = 0, leftAt = -1e9;
   const leaving = (now) => {
     leftAt = now; if (cur) end(cur, now, LET_GO); cur = null; want = null; since = now;
+    if (!LEAVE_EARTH[LEAVE]) { quietTill = now + LET_GO + BEFORE + AFTER; return; } // (none: only the pause)
     const j = playJingle(ac, { out, wet }, LEAVE, now + LET_GO + BEFORE); jingleEnd = j.sung; quietTill = j.end + AFTER;
   };
 
   // called ten times a second; `on` false = fade out and stay silent
   const update = (state, on) => {
     const now = ac.currentTime;
-    if (on && state.medium === 'space' && med === 'air' && now - leftAt > 90 && LEAVE_EARTH[LEAVE]) leaving(now);
+    if (on && state.medium === 'space' && med === 'air' && now - leftAt > 90 && (LEAVE === 'none' || LEAVE_EARTH[LEAVE])) leaving(now);
     med = state.medium;
     if (now < quietTill) { for (const d of decks) if (d.id) { run(d, now); if (d.going && now >= d.quietAt) { d.id = null; for (const v of 'LBAT') { d.V[v].g.gain.cancelScheduledValues(0); d.V[v].g.gain.setValueAtTime(0, now); } } } return; }
     let id = on ? themeFor(state) : null;
