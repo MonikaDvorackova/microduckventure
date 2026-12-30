@@ -169,7 +169,7 @@ body.t .game .del:not(.sure) { min-width: 44px; padding: 0; font-size: 1.05em; }
 /* ---- in-game HUD */
 #hud { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .5s; }
 .g #hud { opacity: 1; }
-body.scene :is(#arrow, #arrowD, #goal, #gems, #snd, #shot, #jrn, #nest, #sizeBtn, #ride, #rideOff, #look, #jump, #stickRest, #gearTip, #spd, #stick, #verHud, #savedTick, .pl) { opacity: 0 !important; pointer-events: none !important; transition: opacity .6s; }
+body.scene :is(#arrow, #arrowD, #goal, #gems, #snd, #shot, #jrn, #nest, #sizeBtn, #ride, #rideOff, #look, #jump, #stickRest, #gearTip, #spd, #gearM, #stick, #verHud, #savedTick, .pl) { opacity: 0 !important; pointer-events: none !important; transition: opacity .6s; }
 #goal {
   position: absolute; left: 50%; top: max(.7em, env(safe-area-inset-top)); transform: translateX(-50%); max-width: 84vw;
   padding: .45em 1em; border-radius: 999px; background: #03131c8c; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
@@ -196,6 +196,19 @@ body.scene :is(#arrow, #arrowD, #goal, #gems, #snd, #shot, #jrn, #nest, #sizeBtn
 #ver.new { opacity: 1; color: #ffd27a; cursor: pointer; pointer-events: auto; text-decoration: underline; }
 #spd { position: absolute; left: max(.9em, env(safe-area-inset-left)); bottom: max(.8em, env(safe-area-inset-bottom)); font: 800 max(11px, .8em)/1 ui-monospace, monospace; letter-spacing: .05em; color: #eefbffe6; text-shadow: 0 1px 2px #000c, 0 0 6px #0009; }
 #spd b { font-size: 1.9em; color: #fff; }
+.gm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .45em .6em; margin-bottom: .6em; padding: .45em .65em; border-radius: .8em; background: #03131cb3; box-shadow: inset 0 0 0 1.5px #ffffff26, 0 2px 8px #0005; font: 800 max(11px, .95em)/1 system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #eefbff; text-shadow: none; }
+.gm .gw b { font-size: 1.6em; color: #ffd27a; margin-left: .2em; vertical-align: -.12em; }
+.gm .gp { display: inline-flex; align-items: center; gap: .3em; }
+.gm .gp i { width: 1.5em; height: 1em; background: #ffffff40; clip-path: polygon(0 0, 60% 0, 100% 50%, 60% 100%, 0 100%, 40% 50%); }
+.gm .gp i.z { width: .8em; height: .8em; clip-path: none; border-radius: 50%; }
+.gm .gp i.on { background: #ffd27a; }
+.gm .gp i.at { background: #fff6d0; filter: drop-shadow(0 0 5px #ffb238); }
+.gm .gh { padding: .38em .7em; border-radius: 999px; color: #ffe9a8; background: #ffffff14; box-shadow: inset 0 0 0 1.5px #ffd27a8c; }
+.gm .gh.go { color: #2a1600; background: #ffd27a; animation: gearGo 1.1s ease-in-out infinite alternate; }
+@keyframes gearGo { from { box-shadow: 0 0 2px #ffb23866; filter: brightness(.85); } to { box-shadow: 0 0 16px #ffb238; filter: brightness(1.15); } }
+.gm.pop .gw b { color: #fff; text-shadow: 0 0 10px #ffd27a; }
+#gearM { position: absolute; left: calc(max(1em, env(safe-area-inset-left)) + 4px); bottom: calc(max(.8em, env(safe-area-inset-bottom)) + 5.6em + 132px); max-width: 62vw; pointer-events: none; }
+#gearM .gm { margin: 0; }
 /* the boost key, always shown on a keyboard, over the speed */
 #spd .kh { display: block; margin-bottom: .55em; font: 700 max(10px, .9em)/1 system-ui, sans-serif; letter-spacing: .05em; text-transform: uppercase; color: #eefbffcc; }
 #spd kbd { display: inline-block; margin-right: .5em; padding: .22em .5em; border-radius: .35em; font: 800 1em/1 system-ui, sans-serif; letter-spacing: .03em; text-transform: none; color: #fff; background: #03131c73; box-shadow: inset 0 0 0 1.5px #ffffffa6; }
@@ -411,7 +424,7 @@ body.t #stickRest { display: block; }
     <div id="gemPanel"></div></div>
   <div id="arrow"><svg viewBox="0 0 46 46"><path d="M23 4 L38 34 L23 27 L8 34 Z" fill="#ffd27a" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></div>
   <div id="arrowD"></div>
-  <div id="spd"></div>
+  <div id="spd"></div><div id="gearM"></div>
   <div id="gemCard"></div>
   <button id="verHud"></button>
   <div id="stickRest"><i></i></div>
