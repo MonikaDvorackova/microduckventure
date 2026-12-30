@@ -1,3 +1,21 @@
+// ============================================================================
+// Input: one small state for every device.
+//   steer.x  -1..1  turn left / right          steer.y  -1..1  down / up (or back / forward when walking)
+//   go       0..1   swim, fly or walk forward   boost    0/1
+// Phone: one stick, and the JUMP button. The stick is where the left thumb lands in the lower left of the screen (a
+// faint ring shows the place); a touch anywhere else steers nothing, so the thumb never hides the middle of the view.
+// The duck goes while the thumb is down. A TAP on the stick (down and up within 0.35 s, the thumb barely moved), then
+// a touch again within 1 s, goes one level faster, however long that new touch is held ("tap again to go faster"):
+// level 1 is the cruise, levels 2, 3 and 4 the boost's gears 1, 2 and 3 (lvl, and sg for the player; in space, up to
+// the top space gear: setTop). A thumb that steers in pushes, lifting between them, keeps its level: only a tap
+// shifts (with any re-touch shifting, 12 nose-down pushes in a row climbed to the top gear and dived into the sea).
+// The thumb lifted for more than 1 s, or a brake (dropGear), brings the level back to 1; while it is up the level
+// shown is 1.
+// Keyboard: arrows or WASD steer and go, Shift boosts, Space is the second action: a jump on the ground, the brake in
+// water and air (hold to stop; the duck then stays put until it is told to go). Mouse: drag like a thumb, right button
+// boosts. Gamepad: left stick, A or the right trigger boosts, B, X or Y is the second action. jump is 1 for the one
+// frame after the press, brake while held.
+// ============================================================================
 import { hypot, min, max, abs, clamp } from './math.js';
 
 export function createInput(el, opts = {}) {
@@ -5,7 +23,7 @@ export function createInput(el, opts = {}) {
   const keys = new Set();
   let ptr = -1, padBoost = 0, jumpAt = 0, padJump = 0, btnBrake = 0, btnBoost = 0;
   // the stick's level (1 to top), kept while the thumb is up; when the thumb came down and how far it went (a tap)
-  let lvl = 1, top = 4, liftAt = -1e9, downAt = 0, far = 0; const RETAP = 1000; // (ms: a touch again within it, one level up)
+  let lvl = 1, top = 4, liftAt = -1e9, downAt = 0, far = 0, wasTap = false; const RETAP = 1000, TAP_MS = 350, TAP_PX = 14; // (ms: a touch again within it after a tap, one level up)
   const R = () => clamp(min(innerWidth, innerHeight) * 0.16, 44, 84);
   // where a thumb may start the stick: the left half of the screen, below its top 40 %. A thumb put in the middle of
   // the screen covered what it was steering towards, and felt like "go to that point", which the stick is not.
@@ -16,8 +34,8 @@ export function createInput(el, opts = {}) {
   const stickAt = (e) => {
     ptr = e.pointerId; S.stick.on = true; S.stick.x0 = S.stick.x = S.stick.lx = e.clientX; S.stick.y0 = S.stick.y = S.stick.ly = e.clientY; S.stick.r = R();
     S.stick.thumb = e.pointerType !== 'mouse';
-    // back within RETAP of lifting: one level up; later: the cruise
-    if (S.stick.thumb) { const now = performance.now(); lvl = now - liftAt <= RETAP ? min(top, lvl + 1) : 1; downAt = now; far = 0; }
+    // back within RETAP of lifting: one level up if the touch before was a tap, else the same level; later: the cruise
+    if (S.stick.thumb) { const now = performance.now(); lvl = now - liftAt <= RETAP ? (wasTap ? min(top, lvl + 1) : lvl) : 1; wasTap = false; downAt = now; far = 0; }
   };
   el.addEventListener('pointerdown', (e) => {
     onAny(); S.any = true;
@@ -48,8 +66,8 @@ export function createInput(el, opts = {}) {
     if (e.pointerType === 'mouse') mouseBoost = 0;
     if (e.pointerId === ptr) {
       ptr = -1; S.stick.on = false;
-      // a tap: up within 0.3 s, the thumb hardly moved (a quick flick to steer is not one)
-      if (S.stick.thumb) liftAt = performance.now();
+      // a tap: up within 0.35 s, the thumb hardly moved (a quick flick to steer is not one)
+      if (S.stick.thumb) { liftAt = performance.now(); wasTap = liftAt - downAt < TAP_MS && far < TAP_PX; }
     }
   };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
@@ -63,7 +81,7 @@ export function createInput(el, opts = {}) {
     if (!e.repeat) { keys.add(e.code); if (e.code === 'Space') jumpAt = performance.now(); onAny(); S.any = true; opts.onKey?.(e.code); }
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
-  addEventListener('blur', () => { keys.clear(); ptr = -1; S.stick.on = false; lvl = 1; liftAt = -1e9; btnBrake = 0; btnBoost = 0; mouseBoost = 0; });
+  addEventListener('blur', () => { keys.clear(); ptr = -1; S.stick.on = false; lvl = 1; liftAt = -1e9; wasTap = false; btnBrake = 0; btnBoost = 0; mouseBoost = 0; });
   const K = (...c) => (c.some((k) => keys.has(k)) ? 1 : 0);
 
   // smoothed keyboard axes so a key press eases in like a stick
