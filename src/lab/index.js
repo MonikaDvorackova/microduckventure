@@ -108,13 +108,13 @@ export function createLab(ctx) {
     leave() {},
   };
 
-  // ---- ideas 14 and 22 (batch 2): come home like a falling star (heat, kelvin, fire trail), the biggest splash, and
+  // ---- ideas 14 and 22 (batch 2): come home like a falling star (a heat-shield glow and a fire trail, no number), the biggest splash, and
   // the giant's cannonball (its splash, about 50 m high, lifts the moored boat)
   const heatEl = document.createElement('div'); heatEl.id = 'labHeat'; heatEl.style.display = 'none'; document.body.appendChild(heatEl);
   const splash = createBigSplash({ scene, boat: ctx.boat, P });
   const fall = createReentry({ scene, P, splash, el: heatEl, space: ctx.space });
   splash.on.hit = (s) => { audio.splash(1); if (s > 2) audio.boostKick(); buzz(s > 2 ? [40, 30, 60, 30, 80] : [30, 30, 40]); P.cam.shake = max(P.cam.shake || 0, Math.min(1.5, 0.4 * s)); };
-  fall.on.splash = (sp) => { toast('Splashdown!', Math.round(sp * 3.6).toLocaleString('en-US') + ' km/h into the sea · hottest ' + Math.round(fall.st.Tmax).toLocaleString('en-US') + ' K', 3000); fall.st.Tmax = 0; };
+  fall.on.splash = (sp) => { toast('Splashdown!', Math.round(sp * 3.6).toLocaleString('en-US') + ' km/h into the sea', 3000); fall.st.Tmax = 0; }; // (no temperature on screen: a heat-shield glow only)
   fall.on.cannonball = () => { toast('Cannonball!', 'A 50 m splash · the wave lifts the boat', 2800); };
 
   // ---- idea 21 (batch 2): leave your mark: X held (or the Smoke button) writes in the sky; tracks in the dust
@@ -214,12 +214,9 @@ export function createLab(ctx) {
   { const q = new URLSearchParams(location.search).get('loops'); let v = null; try { v = localStorage.getItem('dvLabLoops'); } catch {}
     P.loops = q !== null ? q !== '0' : v === '1'; }
 
-  // ---- one flying vehicle (the wings evolve into the jetpack: one vehicle fewer): a switch, off by default. On, once the jetpack is found the wings gain its
-  // rockets: the rides list has one flying vehicle, "Rocket wings" (the jetpack's gears and space); keys 4 and 5 both
-  // take it, and stepping back from it goes to the boat.
   const setOneFly = (on) => { P.oneFly = !!on; try { localStorage.setItem('dvLabOneFly', on ? '1' : '0'); } catch {} ctx.applyParts(); };
   { const q = new URLSearchParams(location.search).get('onefly'); let v = null; try { v = localStorage.getItem('dvLabOneFly'); } catch {}
-    P.oneFly = q !== null ? q !== '0' : v === '1'; }
+    P.oneFly = q !== null ? q !== '0' : v !== '0'; }
   // (the bar and the card both say Rocket wings: a phone pass found "Jetpack" in the bar
   // after a test shortcut, whose save has no ride number (the game then shows the last vehicle), and the game's "Wings"
   // card after the swap. Stepping back from Rocket wings (the chip's left arrow or Q) goes past the wings to the boat;
@@ -255,6 +252,11 @@ export function createLab(ctx) {
   const W = () => quest.spots.wings, B = () => quest.spots.boat;
   const face = (x, z) => { P.yaw = atan2(x - P.pos.x, -(z - P.pos.z)); P.cam.yaw = P.yaw; };
   const GOTO = [
+    // the game's content: every trick, every creature and every place there is (the game's own lists, done ones ticked);
+    // their buttons left the first screen (a save's own progress goes to the journal)
+    { id: 'alltricks', group: 'The game\'s content', name: 'Every trick', note: 'The whole list, the ones you did ticked', stay: true, list: true, go() { const t = $('tricks'); if (t) { t.classList.add('on'); t.scrollTop = 0; } } },
+    { id: 'allcreatures', group: 'The game\'s content', name: 'Every creature', note: 'On the Earth and the other worlds, the ones you met ticked', stay: true, list: true, go() { const c = $('creatures'); if (c) { c.classList.add('on'); c.scrollTop = 0; } } },
+    ...(ctx.goto ? [{ id: 'allplaces', group: 'The game\'s content', name: 'Every place', note: 'The worlds and the places, to jump to (also the T key)', stay: true, go() { const t = $('tests'); if (t) t.classList.add('on'); } }] : []),
     { id: 'spout', group: 'Experiments', name: 'Waterspout', note: 'in the boat, 170 m from it', go() {
       stage('boat'); chooseBoat(); const t = ctx.G.uTime.value, b = spout.baseAt(t), a = Math.atan2(B().z - b.z, B().x - b.x);
       player.place(b.x + Math.cos(a) * 170, b.z + Math.sin(a) * 170, 0.7); player.setMode('boat'); face(b.x, b.z); P.yaw += 0.1; P.cam.yaw = P.yaw; } }, // (a little to one side: the sail hid it)
@@ -286,7 +288,7 @@ export function createLab(ctx) {
       P.yaw = Math.atan2(Math.cos(a), -Math.sin(a)); P.cam.yaw = P.yaw; } },
     { id: 'lava', group: 'More experiments', name: 'Lava boat', note: 'on the lake of lava in Ember\'s volcano, near the column of fire', go() {
       stage('space'); ctx.save.sky = 1; ctx.save.ride = 4; ctx.applyParts(); setTimeout(() => lava.jump(), 300); } },
-    { id: 'reentry', group: 'More experiments', name: 'Falling star', note: '90 km over the sea on the jetpack, nose down: dive (Shift dives faster) and watch the kelvin', go() {
+    { id: 'reentry', group: 'More experiments', name: 'Falling star', note: '90 km over the sea on the jetpack, nose down: dive (Shift dives faster): the heat shield glows', go() {
       stage('space'); ctx.save.sky = 0; ctx.save.ride = 4; ctx.applyParts(); player.place(quest.spots.boat.x, quest.spots.boat.z, 90000); player.setMode('jet'); /* (on the jetpack, whatever the last ride was: it came in the boat after the lava page) */ P.pitch = -1.2; P.vel.set(0, -2000, 0); P.cam.yaw = P.yaw; } },
     { id: 'starboat', group: 'More experiments', name: 'Falling star: the boat', note: 'the boat that sails in space, 6 km over the sea: it falls, and hits the sea', go() {
       stage('space'); ctx.save.sky = 1; ctx.save.ride = 4; ctx.applyParts(); player.place(quest.spots.boat.x + 400, quest.spots.boat.z, 6000); player.setMode('jet'); P.pitch = -0.6; P.vel.set(0, -200, 0); P.cam.yaw = P.yaw; } },
@@ -306,7 +308,7 @@ export function createLab(ctx) {
     { id: 'holelap', group: 'More experiments', name: 'Last lap round the black hole', note: 'in the boat on the disc of fire, near its rim', go() {
       stage('space'); setTimeout(() => holeLap.place(), 300); } },
     { id: 'onefly', group: 'Switches', toggle: true, get name() { return 'One flying vehicle: ' + (P.oneFly ? 'on' : 'off'); },
-      note: 'On: once the jetpack is found, the wings gain its rockets: one flying vehicle, "Rocket wings" (keys 4 and 5 both take it). Off: wings and jetpack apart, as in the game.',
+      note: 'On (the game\'s way): once the jetpack is found, the wings gain its rockets: one flying vehicle, "Rocket wings" (keys 4 and 5 both take it). Off: wings and jetpack apart.',
       go() { setOneFly(!P.oneFly); } },
     { id: 'route', group: 'Switches', toggle: true, get name() { return 'Route among the stars: ' + (ctx.space.dbg && ctx.space.dbg.route === false ? 'off' : 'on'); },
       note: 'Lines of light join the worlds in the order to visit them; the next leg pulses (a design for the space guide). Off: as in the game.',
@@ -318,8 +320,7 @@ export function createLab(ctx) {
       note: 'On: the nose goes past straight up or down, for full loops (wings, jetpack, space). Off: it stops at 89 degrees, as in the game.',
       go() { setLoops(!P.loops); } },
     { id: 'record', group: 'Ghost race', name: 'Record a race', note: 'from where you are, up to 40 s · then a link for a friend', go() { setTimeout(() => ghost.record(), 50); } },
-    ...(ctx.goto ? [{ id: 'places', group: 'The story', name: 'All the game\'s places', note: 'The game\'s own test shortcuts (also the T key): gems, worlds, vehicles…', stay: true,
-      go() { const t = $('tests'); if (t) t.classList.add('on'); } }] : []),
+    // (the game's own places, with its test shortcuts: "Every place", in the game's content above)
     ...(ctx.goto ? [] : [
     { id: 'sea', group: 'The story', name: 'Sea floor', note: 'The start', go() { start('sea'); } },
     { id: 'boat', group: 'The story', name: 'The boat', note: 'Webbed feet and boat', go() { start('boat'); } },
@@ -331,7 +332,7 @@ export function createLab(ctx) {
   ];
   function go(id) {
     const g = GOTO.find((x) => x.id === id); if (!g) return false;
-    if (!g.toggle && ctx.skipGuide) ctx.skipGuide(); // (a jump: the newcomer's guide steps aside for good, its steps would not fit)
+    if (!g.toggle && !g.list && ctx.skipGuide) ctx.skipGuide(); // (a jump: the newcomer's guide steps aside for good, its steps would not fit; a list is no jump)
     // on another world, or far out in space, the game's coordinates are not the Earth's (a wrap round the Earth is
     // fine: the Earth repeats): start again straight there
     // (a page load with ?goto: the jumps below place the duck in the Earth's coordinates)
