@@ -70,17 +70,30 @@ void main() {
 const V_VEIL = /* glsl */`
 ${GLSL_COMMON}
 out vec3 vDir;
+out float vHalf;   // half the picture's smaller side, in the units of q below
 void main() {
   vec2 p = vec2(float(gl_VertexID == 1) * 4. - 1., float(gl_VertexID == 2) * 4. - 1.);
   vDir = vec3(p.x / projectionMatrix[0][0], p.y / projectionMatrix[1][1], -1.);
+  vHalf = min(1. / projectionMatrix[0][0], 1. / projectionMatrix[1][1]);
   gl_Position = vec4(p, .99999, 1.);   // far away: the duck and anything solid show in front of it
 }`;
 const F_VEIL = /* glsl */`
 ${GLSL_COMMON}${OUT}
 in vec3 vDir;
+in float vHalf;
 uniform sampler2D uMap;
 uniform vec4 uTun;      // x the dark, y the tunnel's light, z how far along it (0..1), w the light it ends in
-uniform vec4 uTun2;     // x how much of the tunnel has made itself, y the radius of the sky at its end (0: none), z how far the end's light has cleared (0..1)
+uniform vec4 uTun2;     // x how much of the tunnel has made itself, y the radius of the sky at its end (0: none), z how far the end's light has cleared (0..1), w the number (0..1: it comes, stays, bursts)
+float seg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0., 1.)); }
+// how far p is from the strokes of "42" (each digit 1 high; the 4 round -.42, the 2 round +.42)
+float d42(vec2 p) {
+  vec2 a = p + vec2(.42, 0.);
+  float d = min(min(seg(a, vec2(.14, .5), vec2(-.3, -.14)), seg(a, vec2(-.3, -.14), vec2(.32, -.14))), seg(a, vec2(.14, .5), vec2(.14, -.5)));
+  vec2 b = p - vec2(.42, 0.), c = b - vec2(0., .22);
+  float an = atan(c.y, c.x);   // the 2's bow: round its top, from the left (160 degrees) over to the right and down (-40)
+  float bow = an > -.698 && an < 2.793 ? abs(length(c) - .28) : min(length(b - vec2(-.263, .316)), length(b - vec2(.214, .04)));
+  return min(d, min(bow, min(seg(b, vec2(.214, .04), vec2(-.3, -.5)), seg(b, vec2(-.3, -.5), vec2(.32, -.5)))));
+}
 void main() {
   vec3 d = normalize(vDir);
   vec2 q = d.xy / max(-d.z, .05);
@@ -107,6 +120,16 @@ void main() {
     float e = (s - R) / (.05 + .12 * R);
     c = mix(c, sky, ss(R, R * .82, s)) + vec3(.9, .97, 1.) * (1.6 * exp(-e * e));
   }
+  if (uTun2.w > 0.) {
+    // the number: a point of light far off that comes, stands and beats, then bursts past as the tunnel opens
+    float p = uTun2.w, come = 1. - pow(1. - ss(.08, .5, p), 3.), go = ss(.84, 1., p);
+    float half0 = vHalf;
+    float sc = half0 * .9 * (.03 + .97 * come) * (1. + .05 * ss(.5, .84, p) + 7. * go * go);
+    float dd = d42(q / sc) * sc / half0, beat = 1. + .16 * sin(tm * 5.2) * ss(.45, .6, p) * (1. - go);
+    float core = ss(.042, .016, dd), halo = exp(-dd * 22.) * .55 + exp(-dd * 5.) * .16;
+    float sp = pow(textureLod(uMap, q * 1.7 / half0 + vec2(tm * .05, 0.), 0.).a, 6.) * ss(.3, 0., dd);
+    c += (vec3(1., .97, .9) * core + vec3(1., .72, .32) * (halo + sp * 1.5)) * (come * beat * (1. + 2.5 * go) * (1. - ss(.94, 1., p)));
+  }
   // the light it ends in; then that light clears like a cloud the duck flies out of
   float cover = max(uTun.x, uTun.w);
   if (uTun2.z > 0.) cover *= ss(uTun2.z * 1.6 - .55, uTun2.z * 1.6 - .1, textureLod(uMap, q * .28 + vec2(tm * .03, 0.), 0.).b * .7 + textureLod(uMap, q * .9, 0.).g * .3);
@@ -130,13 +153,15 @@ export function createHole(ctx, U, L, F) {
   veil.frustumCulled = false; veil.renderOrder = 8; veil.visible = false;
 
   // what the game reads (space.hole): where the duck stands with the hole
-  const st = { state: 'far', pull: 0, tunnel: 0 };
+  const st = { state: 'far', pull: 0, tunnel: 0, hold: 0, fight: 0, number: 0 };
   // (the pull reaches 9,000 km: the hole hangs 11,400 km over the Earth's ground, which it must never touch)
   const VP = 2400 * KM, REACH = 30 * RS, TF = 1.5, TT = 5.6, TW = 1.4;
+  const HOLD = 3 * RS, TC = 17, TN = 2.8;   // the longer end: where nothing gets out; what sets the time down (about 11 s left alone); the number's seconds
   const e0 = new V3(), e = new V3(), dir = new V3(), tan = new V3(), tmp = new V3(), flow = new V3(), qz = new THREE.Quaternion();
   const wq = new THREE.Quaternion(), wt = new V3();   // handed to warp(): never used as scratch
   const ax = new V3(), az = new V3(), Z = new V3(0, 0, 1);
-  let phase = 0, sT = 0, rev = -1, host = null;   // phase: 0 free, 1 falling to the heart, 2 in the tunnel, 3 the light at its end clears
+  let phase = 0, sT = 0, rev = -1, host = null;   // phase: 0 free, 1 falling to the heart, 4 the number in the dark (the longer end only), 2 in the tunnel, 3 the light at its end clears
+  const own = new V3(), after = new V3(), look = new V3(); let seen = false, held = false, cap = 0, camK = 0, camWas = false;   // the duck's own move since the last frame; held: it has been within the hold (cap: the nearest it has been); the camera's turn to the hole
 
   // Once a frame, before the player moves (index.js, travel). pU: the duck in the universe; dt: seconds since
   // the last call; homeG: the game's home, in its coordinates. flow is left as the current's velocity (game axes).
@@ -145,26 +170,50 @@ export function createHole(ctx, U, L, F) {
     e.copy(pU).sub(H.c); const d = e.length();
     if (phase === 0) {
       st.tunnel = 0;
-      if (d >= REACH) { st.state = 'far'; st.pull = 0; return; }
+      const long = !!(api.labs && api.labs.holeEnd);
+      if (d >= REACH) { st.state = 'far'; st.pull = 0; st.hold = 0; st.fight = 0; seen = false; held = false; eye(P, dt, 0); return; }
       if (d <= RS) {   // swallowed: nothing comes back from here
-        phase = 1; sT = 0; e0.copy(e); st.state = 'fall'; st.pull = 1; api.scene = 'hole';
+        phase = 1; sT = 0; e0.copy(e); st.state = 'fall'; st.pull = 1; api.scene = 'hole'; seen = false; held = false;
         if (api.onSwallowed) api.onSwallowed();
         return;
       }
-      const k = RS / d, v = VP * k * k * sstep(REACH, REACH * 0.75, d);
+      if (!long) held = false; else if (!held && d < HOLD) { held = true; cap = d; }
+      const w = held ? 1 : long ? sstep(HOLD * 1.25, HOLD, d) : 0;   // the hold: none beyond 3.75 radii, whole within 3, and for good once it has had the duck
+      const k = RS / d, v = VP * k * k * sstep(REACH, REACH * 0.75, d) * (1 - w);
       dir.copy(e).multiplyScalar(-1 / d); tan.crossVectors(H.n, e); if (tan.lengthSq() > 1) tan.normalize(); else tan.set(0, 0, 0);
       // towards the heart and a little round it, the way the disc turns; a step never jumps over the heart
       const sr = Math.min(v * dt, d - 0.5 * RS), sq = Math.min(0.45 * v * dt, 0.2 * d);
       tmp.copy(dir).multiplyScalar(sr).addScaledVector(tan, sq);
+      if (w > 0 && dt > 0) {
+        // what the duck did by itself since the last frame, along the line to the heart, is undone (out: r > 0);
+        // a jump (a test, a ride that places it) is not its doing
+        let fight = 0;
+        if (seen) { own.copy(pU).sub(after); if (own.length() < 3000 * KM * dt) { const r = -own.dot(dir); tmp.addScaledVector(dir, r * w); fight = Math.max(-1, Math.min(1, r / (150 * KM * dt))); } }
+        st.fight += (fight - st.fight) * Math.min(1, dt * 4);
+        if (held) { if (d > cap) tmp.addScaledVector(dir, d - cap); else cap = d; }   // never further out than it has been
+        // down the spiral: slow at the top, faster near the edge; fighting it slows it (most at the top), diving hastens it
+        const u = Math.max(0, Math.min(1, (d - RS) / (HOLD - RS))), x = 1 - u, f = st.fight;
+        const vs = (HOLD - RS) / TC * (1 + 2.5 * x * x + 6 * x * x * x * x * x * x) * (f > 0 ? 1 - (0.25 + 0.4 * u) * f : 1 - 0.8 * f) * w;
+        tmp.addScaledVector(dir, Math.min(vs * dt, Math.max(0, d - 0.98 * RS - sr))).addScaledVector(tan, (0.22 + 0.75 * x * x) * w * d * dt);
+        const rad = tmp.dot(dir); if (rad > d - 0.5 * RS) tmp.addScaledVector(dir, d - 0.5 * RS - rad);   // (a step never jumps over the heart)
+      } else st.fight = 0;
+      after.copy(pU).add(tmp); seen = true;
       if (dt > 0) flow.copy(tmp).multiplyScalar(1 / dt);
       P.pos.add(F.dirToGame(tmp)); F.dirToGame(flow);
-      st.state = 'pull'; st.pull = Math.min(1, v / (1944 * KM));
+      st.state = 'pull'; st.pull = Math.max(w, Math.min(1, v / (1944 * KM))); st.hold = w;
+      eye(P, dt, held ? 1 : 0, dir);
     } else if (phase === 1) {
       sT += dt; const s = Math.min(1, sT / TF), k = (1 - s) * (1 - s);
       qz.setFromAxisAngle(H.n, 5.5 * s * s); e.copy(e0).applyQuaternion(qz).multiplyScalar(k);
       P.pos.copy(F.toGame(tmp.copy(H.c).add(e)));
       if (P.vel) P.vel.multiplyScalar(Math.max(0, 1 - 6 * dt));
-      if (s >= 1) { phase = 2; sT = 0; st.state = 'tunnel'; }
+      if (camK > 0 && e.lengthSq() > 1) eye(P, dt, 1, tmp.copy(e).multiplyScalar(-1).normalize());
+      if (s >= 1) { eye(P, dt, -1); if (api.labs && api.labs.holeEnd) { phase = 4; sT = 0; } else { phase = 2; sT = 0; st.state = 'tunnel'; } }
+    } else if (phase === 4) {   // the number, in the dark at the heart
+      sT += dt; st.number = Math.min(1, sT / TN);
+      P.pos.copy(F.toGame(tmp.copy(H.c)));
+      if (P.vel) P.vel.set(0, 0, 0);
+      if (sT >= TN) { phase = 2; sT = 0; st.number = 0; st.state = 'tunnel'; }
     } else if (phase === 2) {
       sT += dt; st.tunnel = Math.min(1, sT / TT);
       P.pos.copy(F.toGame(tmp.copy(H.c)));
@@ -182,16 +231,30 @@ export function createHole(ctx, U, L, F) {
     } else { sT += dt; if (sT >= TW) { phase = 0; api.scene = null; if (api.onSceneEnd) api.onSceneEnd('hole'); } }
   }
 
+  // the camera turns to the hole while it holds the duck (to: the way to the heart, universe axes; want -1: let go at once)
+  function eye(P, dt, want, to) {
+    if (want < 0) camK = 0; else camK += (want - camK) * Math.min(1, dt * 1.2);
+    if (!want && camK < 0.004) camK = 0;
+    if (!(camK > 0 || camWas) || !P.cam || !P.cam.fx) return;
+    const X = P.cam.fx;
+    if (camK > 0 && to) {
+      F.dirToGame(look.copy(to));
+      let dy = Math.atan2(look.x, -look.z) - P.cam.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      X.yaw = dy * camK; X.pitch = (Math.asin(Math.max(-1, Math.min(1, look.y))) - P.cam.pitch) * camK;
+    }
+    camWas = camK > 0; if (!camWas) { X.yaw = 0; X.pitch = 0; }
+  }
   // every frame, whatever the height (the white still fades once the duck is back low over the Earth)
   function veilUpdate() {
     const u = uTun.value, u2 = uTun2.value, k = st.tunnel;
     u2.set(0, 0, 0, 0);
     if (phase === 1) u.set(sstep(0.2, 1, sT / TF), 0, 0, 0);
+    else if (phase === 4) { u.set(sstep(0, 0.12, st.number) * (1 - sstep(0.9, 1, st.number)), 0, 0, 0); u2.set(0, 0, 0, Math.max(0.001, st.number)); }   // (in front of the duck: the dark closes over it, the number is alone, then the duck is back as it bursts)
     else if (phase === 2) { u.set(1, sstep(0, 0.06, k), k, sstep(0.95, 1, k)); u2.set(sstep(0, 0.26, k), k > 0.6 ? 4 * Math.pow((k - 0.6) / 0.4, 3) : 0, 0, 0); }
     else if (phase === 3) { u.set(0, 0, 0, 1); u2.set(1, 0, Math.max(0.001, sstep(0, 1, sT / TW)), 0); }
     else u.set(0, 0, 0, 0);
-    veil.visible = u.x > 0.001 || u.w > 0.001;
-    veil.material.depthTest = phase !== 3; veil.renderOrder = phase === 3 ? 70 : 8;
+    veil.visible = u.x > 0.001 || u.w > 0.001 || phase === 4;
+    veil.material.depthTest = phase !== 3 && phase !== 4; veil.renderOrder = phase === 3 || phase === 4 ? 70 : 8;
   }
   // From afar the hole is drawn smaller than it is (0.3 of its size beyond 13,000 km: from home, a small thing in
   // the sky) and it grows faster than the distance shrinks as the duck comes near: its true size within 4,000 km.
@@ -207,6 +270,6 @@ export function createHole(ctx, U, L, F) {
     const a = RS * size * H.r1 * 1.03, b = RS * size * 2.7;
     axes.set(ax.x * a, pole.x * b, az.x * a, ax.y * a, pole.y * b, az.y * a, ax.z * a, pole.z * b, az.z * a);
   }
-  const reset = () => { phase = 0; sT = 0; st.state = 'far'; st.pull = 0; st.tunnel = 0; if (host) host.scene = null; };   // (tests)
-  return { mesh, veil, st, flow, travel, update, veilUpdate, reset, get busy() { return phase === 1 || phase === 2; }, get size() { return size; } };
+  const reset = () => { phase = 0; sT = 0; st.state = 'far'; st.pull = 0; st.tunnel = 0; st.hold = 0; st.fight = 0; st.number = 0; seen = false; held = false; camK = 0; if (host) host.scene = null; };   // (tests)
+  return { mesh, veil, st, flow, travel, update, veilUpdate, reset, get busy() { return phase === 1 || phase === 2 || phase === 4; }, get size() { return size; } };
 }

@@ -196,6 +196,7 @@ export function createSpace(ctx) {
     // recentre(dx, dz): set by the game if it has things of its own laid in space (its rings): called at the tunnel's
     // end in place of shift(dx, dz), which it must then call itself.
     hole: hole.st, onSwallowed: null, onTunnelEnd: null, scene: null, onSceneEnd: null, recentre: null, sights: sights.st,
+    labs: { holeEnd: false },   // things still to be tried, off unless the Lab turns them on (holeEnd: the longer end at the black hole, hole.js)
     // The guide (guide.js). guideTo: where the trail of star dust leads: a place's id ('nest', 'ember'...), a live
     // point in the game's coordinates (a Vector3: a gem, a quest's goal), or null for no trail; left undefined, the
     // nearest world not visited yet. guide: what it leads to now, for the game's HUD: { id (null: nothing), name,
