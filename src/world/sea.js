@@ -6,7 +6,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { G, GLSL_COMMON, worldMaterial } from '../core/shaderlib.js';
-import { TERRAIN_GLSL, CLIPMAP_VERT_GLSL, KELP_GLSL, clipmapGeometry, terrain, O as TO, kelpDensity, PIT } from './terrain.js';
+import { TERRAIN_GLSL, CLIPMAP_VERT_GLSL, KELP_GLSL, FLORA_GLSL, clipmapGeometry, terrain, O as TO, kelpDensity, PIT } from './terrain.js'; // sea pass
 import { rnd, rr, rseed, TAU, PI, floor, cos, sin, pow, min, max, mix, ihash, hypot } from '../core/math.js';
 
 const OUT = /* glsl */`layout(location = 0) out highp vec4 fragColor;`;
@@ -25,7 +25,7 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(bend(vWp), 1.);
 }`;
 const F_TERRAIN = /* glsl */`
-${GLSL_COMMON}${TERRAIN_GLSL}${KELP_GLSL}${OUT}
+${GLSL_COMMON}${TERRAIN_GLSL}${KELP_GLSL}${FLORA_GLSL}${OUT} // sea pass
 in vec3 vWp;
 in vec2 vSh; in vec4 vDs;
 uniform vec3 uPit; // the pit's centre (x, z) and the level of the floor around it
@@ -68,6 +68,14 @@ void main() {
   sand = mix(sand, vec3(.30, .05, .20) * (.5 + .9 * B.b), mg * .7);
   float flu = mg * .3 * (1. - rock);
   alb = mix(sand, alb, rock);
+  // the ground under the small plants (src/sea/flora.js), from the same field: patches of magenta, purple, green and // sea pass
+  // olive that carry the plants' colours out into the haze, beyond the plants themselves // sea pass
+#ifdef FLORA
+  vec3 fl = p.y < -1.2 ? floraF(p.xz) : vec3(0.); // sea pass
+  vec3 tc = mix(mix(mix(vec3(.10, .34, .09), vec3(.34, .33, .09), ss(.49, .45, fl.z)), vec3(.46, .20, .24), ss(.43, .47, fl.y)), mix(vec3(.70, .07, .42), vec3(.34, .10, .62), ss(.48, .52, fl.z)), ss(.54, .58, fl.y)); // sea pass
+  float fd = fl.x * ss(-1.2, -3., p.y) * (1. - ss(.2, .32, slope)); // sea pass
+  alb = mix(alb, tc * (.5 + .6 * B.b) * (.75 + .5 * C.b), fd * .8); flu += fd * ss(.5, .6, fl.y) * .6; // sea pass
+#endif
   float rip = (1. - rock) * cos((p.x * .8 + p.z * .35) * 5. + A.a * 9.) * .5 * near;
   float bump = mix(.55, 1.7, rock);
   vec2 dn = ((A.rg * 2. - 1.) * .85 + (B.rg * 2. - 1.) * .65 + (C.rg * 2. - 1.) * .45 * near) * bump;
@@ -95,7 +103,14 @@ void main() {
     c *= (1. - .7 * ring) * (1. - .5 * pk);
     c += vec3(.012, .10, .42) * exp((uPit.z - float(${PIT.depth}) - p.y) / 16.) * (.25 + 1.2 * hgt) * 1.7;
   }
-  fragColor = fin(applyMedium(c, p) * (1. - .45 * ring) * (1. - .3 * pk));
+  // the patches glow faintly (the carpets most), and that glow keeps its colour through the water (a grey haze, not // sea pass
+  // the water's red-eating blue), so from mid-water the floor still reads as patches of magenta, purple and green // sea pass
+#ifdef FLORA
+  vec3 gw = uCam.y < 0. ? tc * fd * (.35 + .65 * ss(.42, .58, fl.y)) * (.012 + .75 * ss(12., 70., dist)) * (.6 + .6 * B.b) * exp(-.018 * dist) * ss(uFar, uFar * .8, dist) : vec3(0.); // sea pass
+#else
+  vec3 gw = vec3(0.);
+#endif
+  fragColor = fin(applyMedium(c, p) * (1. - .45 * ring) * (1. - .3 * pk) + gw); // sea pass
 }`;
 
 // ---------------------------------------------------------------- the glow that rises from the pit: what shows it from afar
@@ -314,7 +329,7 @@ void main() {
   vec3 p = iP.xyz * B + vec3(t * .22, t * .05, t * .13) + .5 * vec3(sin(t * .3 + iP.x * 60.), sin(t * .23 + iP.y * 50.), cos(t * .27 + iP.z * 70.));
   p = uCam + (fract((p - uCam) / B + .5) - .5) * B;
   float d = length(p - uCam);
-  float sz = .014 + .07 * iP.w * iP.w * iP.w; // sea pass (bigger, softer specks close by)
+  float sz = .012 + .045 * iP.w * iP.w * iP.w;
   vec3 r = normalize(uCR), up = normalize(uCU);
   float sp = length(uCamVel);
   // at speed each speck becomes a thin streak along the way the water rushes past (same light, spread out)
@@ -322,8 +337,8 @@ void main() {
   float wd = max(sz, d * .0014); // sea pass (about a pixel: a far speck grows and dims, never flickers)
   vec3 w = p + (r * q.x + up * q.y) * wd - normalize(uCamVel + vec3(1e-4)) * ((q.y * .5 + .5) * st);
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); vUv = q; vWp = p;
-  float fade = ss(B * .5, B * .32, d) * ss(.8, 2.6, d) * min(1., sz / (d * .0014)) * ss(-.3, -1.5, p.y); // sea pass
-  float bm = .7 + 3.2 * ss(.8, 1., textureLod(uWaterTex, cuv(p) / 4.1, 0.).r); // sea pass: brighter where it drifts through a caustic beam
+  float fade = ss(B * .5, B * .32, d) * ss(1.2, 4., d) * min(1., sz / (d * .0014)) * ss(-.3, -1.5, p.y); // sea pass
+  float bm = .7 + 2.4 * ss(.8, 1., textureLod(uWaterTex, cuv(p) / 4.1, 0.).r); // sea pass: brighter where it drifts through a caustic beam
   float tw = .6 + .4 * sin(t * (1. + iP.w * 2.) + iP.x * 100.);
   vPr = vec4(fade * tw * (1. + 2.5 * ss(10., 40., sp)) / (1. + st / (wd * 6.)), bm, iP.w, d); // sea pass
 }`;
@@ -333,7 +348,7 @@ in vec2 vUv; flat in vec4 vPr; in vec3 vWp;
 void main() {
   float r = length(vUv);
   float m = ss(1., .2, r);
-  vec3 c = (sunE(vWp.y) * vPr.y * .8 + amb(vWp, vec3(0., 1., 0.), 1.) * .3) * mix(vec3(1.), vec3(.7, 1., .9), vPr.z) * 2.; // sea pass
+  vec3 c = (sunE(vWp.y) * vPr.y * .8 + amb(vWp, vec3(0., 1., 0.), 1.) * .3) * mix(vec3(1.), vec3(.7, 1., .9), vPr.z) * 1.6; // sea pass
   fragColor = vec4(min(max(c * m * m * vPr.x * exp(-SIG.g * vPr.w), vec3(0.)), vec3(8.)), 0.);
 }`;
 
@@ -351,7 +366,7 @@ export function createSea(ctx) {
   const gFull = clipmapGeometry(M, false), gRing = clipmapGeometry(M, true);
   const levels = [], uPit = { value: new THREE.Vector3(PIT.x, PIT.z, PIT.top) };
   for (let l = 0; l < NL; l++) {
-    const m = worldMaterial({ vert: V_TERRAIN, frag: F_TERRAIN, uniforms: { uPit, uLevel: { value: new THREE.Vector4(S0 * 2 ** l, 0, 0, M / 2) } } });
+    const m = worldMaterial({ vert: V_TERRAIN, frag: F_TERRAIN, uniforms: { uPit, uLevel: { value: new THREE.Vector4(S0 * 2 ** l, 0, 0, M / 2) } }, defines: Q.tier < 2 ? { FLORA: 1 } : {} }); // sea pass: the plants' patches on the floor, not on Low
     const mesh = new THREE.Mesh(l ? gRing : gFull, m); mesh.frustumCulled = false; mesh.renderOrder = -50 + l;
     group.add(mesh); levels.push(mesh);
   }
