@@ -1355,6 +1355,17 @@ async function boot() {
   // through the real pipeline, so that no shader is first built in mid-game (50 to 130 ms each in Safari's engine)
   warmDraw(() => { gl.frame(scene, camera); gl.warmSamples(scene, camera, false); });
   frame(performance.now()); requestAnimationFrame(loop);
+  await new Promise((done) => {
+    const g = renderer.getContext(); let f = null;
+    try { f = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0); g.flush(); } catch (e) { f = null; }
+    if (!f) { done(); return; }
+    const t0 = performance.now(), poll = () => {
+      const r = g.isContextLost() ? g.WAIT_FAILED : g.clientWaitSync(f, 0, 0);
+      if (r === g.TIMEOUT_EXPIRED && performance.now() - t0 < 4000) { setTimeout(poll, 16); return; }
+      g.deleteSync(f); done();
+    };
+    setTimeout(poll, 16);
+  });
   // the frame times start here: the draws above, behind the loading screen, took a second and showed up as one
   // frozen frame "at the start of play" in every tester's numbers
   perf.n = 0; perf.sum = 0; perf.max = 0;
