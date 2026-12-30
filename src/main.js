@@ -1240,7 +1240,8 @@ async function boot() {
       // and the words held during it wait 5 s more, so that the gem's card comes alone (a trick met in the tunnel came out
       // with it)
       if (space.scene) sceneWas = true; else if (sceneWas) { sceneWas = false; sceneQuiet = performance.now() + 5000; }
-      sceneHold = !!space.scene || performance.now() < sceneQuiet;
+      { const was = sceneHold; sceneHold = !!space.scene || performance.now() < sceneQuiet;
+        if (was && !sceneHold) for (let i = laterQ.length - 1; i >= 0; i--) if (laterQ[i][4]) laterQ.splice(i, 1); }
       const gearOk = !menu && P.mode === 'jet' && P.pos.y > 12000;
       const onRail = !menu && P.mode === 'drive' && P.veh && P.veh.rail;
       const inPit = !menu && !away && PIT && P.pos.y < PIT.top - 5 && hypot(deltaW(P.pos.x - PIT.x), deltaW(P.pos.z - PIT.z)) < PIT.r2; // (1,025 kg/m3 of sea water, 9.81 m/s2, plus the air above)
