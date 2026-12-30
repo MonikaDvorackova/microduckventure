@@ -356,10 +356,17 @@ export function createLab(ctx) {
     }
   }
   const open = () => { ctx.ui(true); $('labPanel').classList.add('on'); };
-  addEventListener('keydown', (e) => { if (e.code === 'KeyL' && !e.repeat && !e.metaKey && !e.ctrlKey) open(); });
+  // Escape closes it, as it closes the game's other panels; L opens it and closes it again
+  const close = () => $('labPanel').classList.remove('on');
+  addEventListener('keydown', (e) => {
+    if (e.repeat || e.metaKey || e.ctrlKey) return;
+    const on = $('labPanel').classList.contains('on');
+    if (e.code === 'Escape' && on) close(); else if (e.code === 'KeyL') { if (on) close(); else open(); }
+  });
   if ($('labPill')) $('labPill').onclick = open;
   if ($('labBtn')) $('labBtn').onclick = () => $('labPanel').classList.add('on');
-  if ($('labClose')) $('labClose').onclick = () => $('labPanel').classList.remove('on');
+  if ($('labClose')) $('labClose').onclick = close;
+  if ($('labX')) $('labX').onclick = close;
   const versions = createVersionsPill($); // the Player versions shelf (prototype)
 
   const api = {

@@ -88,6 +88,8 @@ body:has(#guide.on) #labSmoke { display: none; } /* (while the newcomer's guide 
 #menu:has(.panel.on) > :not(.panel), #menu:has(#about.on) > :not(#about) { visibility: hidden; }
 .panel > div { margin: auto; width: min(29em, 100%); font-weight: 500; line-height: 1.5; }
 .panel h2 { margin: 0 0 .9em; font: 900 1.7em/1 system-ui, sans-serif; color: #ffe9a8; }
+#labX { position: sticky; top: 0; z-index: 2; display: block; margin: 0 0 -2.2em auto; width: 2.2em; height: 2.2em; padding: 0; border: 0; border-radius: 50%; background: #ffffff2e; color: #fff; font: 700 1.25em/1 system-ui, sans-serif; cursor: pointer; } /* (the list is long: a way out that stays in view) */
+@media (min-width: 761px) { #labX { margin-right: -3em; } } /* (beside the list, not over its words) */
 .panel h3 { margin: 1.5em 0 .6em; font-size: .95em; font-weight: 800; }
 .panel p { margin: .7em 0; font-size: .85em; color: #cfeef5; text-wrap: pretty; }
 .panel a { color: #9ff6ff; }
@@ -407,6 +409,7 @@ body.t #stickRest { display: block; }
   <p id="real">Microduck really exists: <a href="https://www.youtube.com/watch?v=MEYsC6ikATo" target="_blank" rel="noopener">videos filmed in my living room</a> · <a href="https://store.pollen-robotics.com/" target="_blank" rel="noopener">the shop</a></p>
   <p id="ver"></p>
   <div id="labPanel" class="panel"><div>
+    <button id="labX" aria-label="Close">×</button>
     <h2>Lab</h2>
     <p class="labWarn">This menu lets you try some unique moments of the game. Very handy when iterating on ideas as a developer. New players: careful, it may spoil your discovery.</p>
     <p>Jump straight to an experiment or a step of the story. A jump sets your story to that point. While playing: the L key, or the LAB button.</p>
