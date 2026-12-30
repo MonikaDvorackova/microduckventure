@@ -122,7 +122,8 @@ float foam(vec2 p, float k) {
   float n = a * .45 + b * .35 + c * .2;
   return ss(.78 - .62 * k, .92 - .46 * k, n) * sat(k * 3.);
 }
-vec3 foamCol(vec3 wp) { return applyMedium(vec3(.86, .95, 1.) * (1.35 + .5 * uSun.y), wp); }`;
+uniform float uEmber;   // 1: the boat sails on lava, and its foam is fire
+vec3 foamCol(vec3 wp) { return uEmber > 0. ? vec3(1.9, .75, .16) : applyMedium(vec3(.86, .95, 1.) * (1.35 + .5 * uSun.y), wp); }`;
 const V_COLLAR = /* glsl */`
 ${GLSL_COMMON}
 out vec3 vWp; out vec2 vL;
@@ -144,7 +145,7 @@ void main() {
   float f = foam(vec2(vL.x, vL.y - uGo.y) * 1.6, sat(k));
   float show = uGo.w * ss(.7, .15, uGo.z);
   float a = max(f * .92, dark * (1. - f)) * show;
-  vec3 c = mix(applyMedium(vec3(.01, .06, .10), vWp), foamCol(vWp), f / max(max(f, dark), 1e-3));
+  vec3 c = mix(uEmber > 0. ? vec3(.05, .012, .004) : applyMedium(vec3(.01, .06, .10), vWp), foamCol(vWp), f / max(max(f, dark), 1e-3));
   if (a < .004) discard;
   fragColor = vec4(c, a);
 }`;
@@ -184,7 +185,7 @@ void main() {
 }`;
 const F_DROP = /* glsl */`
 ${GLSL_COMMON}${OUT}
-uniform float uSize;
+uniform float uSize, uEmber;
 in vec2 vUv; in vec2 vL; in vec3 vWp;
 void main() {
   float r = length(vUv); if (r > 1. || vL.x >= 1.) discard;
@@ -193,6 +194,7 @@ void main() {
   a *= ss(1.2 * uSize, 3.4 * uSize, distance(vWp, uCam));      // nothing right on the lens
   vec3 V = normalize(vWp - uCam);
   vec3 c = vec3(.88, .95, 1.) * (1.2 + .55 * SUNC * (.5 + .5 * max(uSun.y, 0.))) + SUNC * .7 * pow(max(dot(V, uSun), 0.), 6.);
+  if (uEmber > 0.) c = mix(vec3(3., 1.5, .4), vec3(1.5, .3, .05), vL.x);   // drops of lava: yellow, cooling to red
   fragColor = vec4(c, min(a * .8, .75));
 }`;
 
@@ -357,20 +359,20 @@ export function createBoat({ scene, Q }) {
   // the foam collar, flat on the water
   const blend = { transparent: true, depthWrite: false, side: THREE.DoubleSide };
   const colGeo = new THREE.PlaneGeometry(4.4, 7.4); colGeo.rotateX(-PI / 2); colGeo.translate(0, 0, 0.7);
-  const uGo = { value: new THREE.Vector4(0, 0, 0, 1) };
-  const collar = new THREE.Mesh(colGeo, worldMaterial({ vert: V_COLLAR, frag: F_COLLAR, uniforms: { uGo }, ...blend })); collar.renderOrder = 11; group.add(collar);
+  const uGo = { value: new THREE.Vector4(0, 0, 0, 1) }, uEmber = { value: 0 };
+  const collar = new THREE.Mesh(colGeo, worldMaterial({ vert: V_COLLAR, frag: F_COLLAR, uniforms: { uGo, uEmber }, ...blend })); collar.renderOrder = 11; group.add(collar);
   // the wake: a ribbon through the places the stern has been (world space: not under `group`)
   const NW = tier > 1 ? 34 : 56, CROSS = 5, LIFE = 2.3, wp = new Float32Array(NW * CROSS * 4), wq = new Float32Array(NW * CROSS * 4), wakeGeo = new THREE.BufferGeometry();
   { const ix = []; for (let i = 0; i < NW - 1; i++) for (let j = 0; j < CROSS - 1; j++) { const a = i * CROSS + j; ix.push(a, a + 1, a + CROSS, a + 1, a + CROSS + 1, a + CROSS); } wakeGeo.setIndex(ix); wakeGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NW * CROSS * 3), 3)); }
   const aP = new THREE.BufferAttribute(wp, 4), aQ = new THREE.BufferAttribute(wq, 4); aP.setUsage(THREE.DynamicDrawUsage); aQ.setUsage(THREE.DynamicDrawUsage); wakeGeo.setAttribute('aP', aP); wakeGeo.setAttribute('aQ', aQ);
-  const wake = new THREE.Mesh(wakeGeo, worldMaterial({ vert: V_WAKE, frag: F_WAKE, uniforms: { uLife: { value: LIFE } }, ...blend })); wake.frustumCulled = false; wake.renderOrder = 12; wake.visible = false; scene.add(wake);
+  const wake = new THREE.Mesh(wakeGeo, worldMaterial({ vert: V_WAKE, frag: F_WAKE, uniforms: { uLife: { value: LIFE }, uEmber }, ...blend })); wake.frustumCulled = false; wake.renderOrder = 12; wake.visible = false; scene.add(wake);
   const H = new Float32Array(NW * 7); let nH = 0, stepT = 0; // the history, newest first: x, z, right x, right z, age, strength, size
   // the spray
   const N = tier > 1 ? 80 : tier ? 150 : 260, dropGeo = new THREE.InstancedBufferGeometry(), uSize = { value: 1 };
   dropGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); dropGeo.setIndex([0, 1, 2, 0, 2, 3]);
   const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(N * 6), 6); buf.setUsage(THREE.DynamicDrawUsage);
   dropGeo.setAttribute('iP', new THREE.InterleavedBufferAttribute(buf, 4, 0)); dropGeo.setAttribute('iL', new THREE.InterleavedBufferAttribute(buf, 2, 4)); dropGeo.instanceCount = N;
-  const drops = new THREE.Mesh(dropGeo, worldMaterial({ vert: V_DROP, frag: F_DROP, uniforms: { uSize }, transparent: true, depthWrite: false })); drops.frustumCulled = false; drops.renderOrder = 26; drops.visible = false; scene.add(drops);
+  const drops = new THREE.Mesh(dropGeo, worldMaterial({ vert: V_DROP, frag: F_DROP, uniforms: { uSize, uEmber }, transparent: true, depthWrite: false })); drops.frustumCulled = false; drops.renderOrder = 26; drops.visible = false; scene.add(drops);
   const a = buf.array, vel = new Float32Array(N * 3), life = new Float32Array(N).fill(1); for (let i = 0; i < N; i++) a[i * 6 + 4] = 1;
   let next = 0, acc = 0, live = false;
 
@@ -459,5 +461,5 @@ export function createBoat({ scene, Q }) {
     st.air = airborne; st.vy = P.vel.y; moveDrops(dt, S);
   }
   const tris = { boat: boatGeo.index.count / 3, chain: chainGeo.index.count / 3, wake: wakeGeo.index.count / 3, spray: N * 2, collar: 2, lid: lidGeo.index.count / 3 };
-  return { group, moor, ride, update, chainTop, tilt, st, stats: () => tris };
+  return { ember: (k) => { uEmber.value = k; }, group, moor, ride, update, chainTop, tilt, st, stats: () => tris };
 }

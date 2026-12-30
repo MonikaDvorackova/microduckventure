@@ -112,11 +112,16 @@ export function createLab(ctx) {
   };
 
   // ---- idea 17 (batch 2): a boat on the lava, in Ember's volcano
-  const lava = createLavaBoat({ scene, P, player, space: ctx.space, setGround, save: ctx.save, applyParts: () => ctx.applyParts(), boat: ctx.boat });
+  const lava = createLavaBoat({ scene, P, player, space: ctx.space, setGround, save: ctx.save, applyParts: () => ctx.applyParts(), boat: ctx.boat, duck: ctx.duck, rings: ctx.rings, ramps: ctx.ramps });
   P.ride = lava.wrapRide(P.ride);
+  const setRivers = (on) => { if (ctx.space) (ctx.space.labs || (ctx.space.labs = {})).rivers = !!on; try { localStorage.setItem('dvLabRivers2', on ? '1' : '0'); } catch {} };
+  const rivers = () => !!(ctx.space && ctx.space.labs && ctx.space.labs.rivers);
+  { const q = new URLSearchParams(location.search).get('rivers'); let v = null; try { v = localStorage.getItem('dvLabRivers2'); } catch {}
+    if (ctx.space) (ctx.space.labs || (ctx.space.labs = {})).rivers = q !== null ? q !== '0' : v !== '0'; }
   lava.on = {
     near(boat) { toast('The lake of lava', boat ? 'Come down on it in the boat: it floats' : 'With the boat, you could sail it', 3200); },
-    start() { audio.splash(1); buzz([20, 40, 20]); flash.v = max(flash.v, 0.3); toast('Lava boat!', 'It floats on the lava · sail into the fire in the middle: it throws you out', 3400); },
+    start() { audio.splash(1); buzz([20, 40, 20]); flash.v = max(flash.v, 0.3); toast('Lava boat!', lava.st.axis > lava.lakeR ? 'Follow the river up: it leads to the volcano' : 'It floats on the lava · sail into the fire in the middle: it throws you out', 3400); },
+    leap(v) { if (v > 20) { audio.boostKick(); buzz([10, 30, 10]); } },
     throw() { audio.boostKick(); audio.trail(); buzz([30, 30, 30, 30, 60]); flash.v = max(flash.v, 0.7); toast('Thrown by the volcano!', 'Fly back down to the lava to sail again', 2800); },
     leave() {},
   };
@@ -276,13 +281,15 @@ export function createLab(ctx) {
   let zoneWas = null, zoneT = -1e9;
   const setFlipInv = (on) => { P.labFlipInv = !!on; try { localStorage.setItem('dvLabFlipInv', on ? '1' : '0'); } catch {} };
   { let v = null; try { v = localStorage.getItem('dvLabFlipInv'); } catch {} P.labFlipInv = v !== '0'; }
-  const setHoleEnd = (on) => { if (ctx.space) (ctx.space.labs || (ctx.space.labs = {})).holeEnd = !!on; try { localStorage.setItem('dvLabHoleEnd', on ? '1' : '0'); } catch {} };
+  const setHoleEnd = (on) => { if (ctx.space) (ctx.space.labs || (ctx.space.labs = {})).holeEnd = !!on; try { localStorage.setItem('dvLabHoleEnd2', on ? '1' : '0'); } catch {} };
   const holeEnd = () => !!(ctx.space && ctx.space.labs && ctx.space.labs.holeEnd);
-  { let v = null; try { v = localStorage.getItem('dvLabHoleEnd'); } catch {} if (v === '1') setHoleEnd(true); }
-  const COMETS_IN = false; // (true once space's comets code is in main)
-  const setComets = (on) => { if (ctx.space) (ctx.space.labs || (ctx.space.labs = {})).comets = !!on; try { localStorage.setItem('dvLabComets', on ? '1' : '0'); } catch {} };
+  { const q = new URLSearchParams(location.search).get('holeend'); let v = null; try { v = localStorage.getItem('dvLabHoleEnd2'); } catch {}
+    if (ctx.space) (ctx.space.labs || (ctx.space.labs = {})).holeEnd = q !== null ? q !== '0' : v !== '0'; }
+  const COMETS_IN = true;
+  const setComets = (on) => { if (ctx.space) (ctx.space.labs || (ctx.space.labs = {})).comets = !!on; try { localStorage.setItem('dvLabComets2', on ? '1' : '0'); } catch {} };
   const comets = () => !!(ctx.space && ctx.space.labs && ctx.space.labs.comets);
-  { let v = null; try { v = localStorage.getItem('dvLabComets'); } catch {} if (v === '1') setComets(true); }
+  { const q = new URLSearchParams(location.search).get('comets'); let v = null; try { v = localStorage.getItem('dvLabComets2'); } catch {}
+    if (ctx.space) (ctx.space.labs || (ctx.space.labs = {})).comets = q !== null ? q !== '0' : v !== '0'; }
   const setForm = (on) => { P.labForm = !!on; try { localStorage.setItem('dvLabForm', on ? '1' : '0'); } catch {} };
   { const q = new URLSearchParams(location.search).get('form'); let v = null; try { v = localStorage.getItem('dvLabForm'); } catch {} P.labForm = q !== null ? q !== '0' : v !== '0'; }
 
@@ -334,6 +341,11 @@ export function createLab(ctx) {
       P.yaw = Math.atan2(Math.cos(a), -Math.sin(a)); P.cam.yaw = P.yaw; } },
     { id: 'lava', group: 'More experiments', name: 'Lava boat', note: 'on the lake of lava in Ember\'s volcano, near the column of fire', go() {
       stage('space'); ctx.save.sky = 1; ctx.save.ride = 4; ctx.applyParts(); setTimeout(() => lava.jump(), 300); } },
+    { id: 'lavariver', group: 'More experiments', name: 'Lava river', note: 'in the boat on a river of lava on Ember: follow it up to the volcano', go() {
+      stage('space'); ctx.save.sky = 1; ctx.save.ride = 4; ctx.applyParts(); ctx.space.labs.rivers = true; setTimeout(() => lava.jumpRiver(), 300); } },
+    { id: 'rivers', group: 'Switches', toggle: true, get name() { return 'Ember: rivers of lava: ' + (rivers() ? 'on' : 'off'); },
+      note: 'Rivers of lava run down from Ember\'s volcano: sail up them in the boat, with rings and ramps on the way. On by default.',
+      go() { setRivers(!rivers()); } },
     { id: 'reentry', group: 'More experiments', name: 'Falling star', note: '90 km over the sea on the jetpack, nose down: dive (Shift dives faster): the heat shield glows', go() {
       stage('space'); ctx.save.sky = 0; ctx.save.ride = 4; ctx.applyParts(); player.place(quest.spots.boat.x, quest.spots.boat.z, 90000); player.setMode('jet'); /* (on the jetpack, whatever the last ride was: it came in the boat after the lava page) */ P.pitch = -1.2; P.vel.set(0, -2000, 0); P.cam.yaw = P.yaw; } },
     { id: 'starboat', group: 'More experiments', name: 'Falling star: the boat', note: 'the boat that sails in space, 6 km over the sea: it falls, and hits the sea', go() {
@@ -379,11 +391,11 @@ export function createLab(ctx) {
     { id: 'form', group: 'Switches', toggle: true, get name() { return 'The flyer names its form: ' + (P.labForm ? 'on' : 'off'); },
       note: 'With one flying vehicle: the bar says Wings in a planet\'s air and Jetpack when it rockets or leaves the air, and a short card when it leaves the air (12 km up) or comes back.',
       go() { setForm(!P.labForm); } },
-    { id: 'holeend', group: 'New, not tested yet', toggle: true, get name() { return 'Black hole: a longer end, and 42: ' + (holeEnd() ? 'on' : 'off'); },
-      note: 'Within 3 of its radii nothing gets out: a slow spiral, the camera turns to the hole, a 42 before the tunnel. Off by default until tested.',
+    { id: 'holeend', group: 'Switches', toggle: true, get name() { return 'Black hole: a longer end, and 42: ' + (holeEnd() ? 'on' : 'off'); },
+      note: 'Within 3 of its radii nothing gets out: a slow spiral, the camera turns to the hole, a 42 before the tunnel; with the boat, dive onto its disc of fire and sail it. On by default.',
       go() { setHoleEnd(!holeEnd()); } },
-    ...(COMETS_IN ? [{ id: 'comets', group: 'New, not tested yet', toggle: true, get name() { return 'Comets: the view looks ahead, and a comet to the Black Hole: ' + (comets() ? 'on' : 'off'); },
-      note: 'Riding a comet, the view looks where it goes, and one comet heads for the Black Hole. Off by default until tested.',
+    ...(COMETS_IN ? [{ id: 'comets', group: 'Switches', toggle: true, get name() { return 'Comets: the view looks ahead, and a comet to the Black Hole: ' + (comets() ? 'on' : 'off'); },
+      note: 'Riding a comet, the view looks where it goes, and one comet heads for the Black Hole. On by default.',
       go() { setComets(!comets()); } }] : []),
     { id: 'flipinv', group: 'Switches', toggle: true, get name() { return 'Stunt flips follow reversed up and down: ' + (P.labFlipInv ? 'on' : 'off'); },
       note: 'With up and down reversed in the options, a vehicle\'s flip in the air turns the other way, as the arrows do in flight.',

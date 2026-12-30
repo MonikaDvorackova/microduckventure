@@ -344,7 +344,7 @@ async function boot() {
   // FROM LAB: the waterspout under the storm cloud, comet surfing in space (game/rides.js)
   labRides = createRides({ scene, P, player, boat, duck, storm, space, camera, save, audio, toast, buzz, flash, G, applyParts: () => applyParts(), moorBoat: () => moorBoat(), touchUI: () => touchUI() });
   // LAB: the experiments (waterspout, comet surfing, manta, stunt park, sky sea, ghost race) and the jump menu
-  lab = createLab({ scene, P, player, quest, boat, ramps, life, duck, createDuck, lookShop, isMenu: () => menu, audio, toast, buzz, flash, terrain, G, space, camera, save, storm, rides: labRides, goto: (id) => go(id), applyParts: () => applyParts(), moorBoat: () => moorBoat(), start: (st) => start(st), touchUI: () => touchUI(), $, ui: (m) => ui(m), play: () => $('go').click(), skipGuide: () => guide.skip() });
+  lab = createLab({ scene, P, player, quest, boat, rings, ramps, life, duck, createDuck, lookShop, isMenu: () => menu, audio, toast, buzz, flash, terrain, G, space, camera, save, storm, rides: labRides, goto: (id) => go(id), applyParts: () => applyParts(), moorBoat: () => moorBoat(), start: (st) => start(st), touchUI: () => touchUI(), $, ui: (m) => ui(m), play: () => $('go').click(), skipGuide: () => guide.skip() });
   gems.put('current', { x: storm.home.x, z: storm.home.z, y: storm.home.y + 10, zone: 3000, beamH: -430, mag: 60, r: 5 });
   const findSummit = () => {
     if (space.world) { setTimeout(findSummit, 5000); return; }
@@ -658,7 +658,7 @@ async function boot() {
       if (save.sky && flying) { showRide(); return; }
       const sails = high || P.dry;
       save.sky = 1; save.ride = m; store(save); applyParts(); skyT = sails ? 1.5 : 0.3; audio.chirp(); buzz(10);
-      toast('Boat', sails ? 'A solar sail: it sails among the stars · same keys as flying' : 'It falls to the sea · it sails in space, above 12 km', 2600); return;
+      toast(sails ? 'Boat · a solar sail' : 'Boat', sails ? 'In space, the boat is as fast as the rocket · same keys and gears' : 'It falls to the sea · it sails in space, above 12 km', sails ? 4500 : 2600); return;
     }
     if (to >= 0 && P.dry && to > 0 && to < 3) { toast(RIDES[to].name + '?', 'No sea here', 1400); return; }
     if (to === shown) { showRide(); return; }

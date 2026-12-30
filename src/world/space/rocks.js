@@ -4,6 +4,7 @@ import { fbm, ihash } from '../../core/math.js';
 import { OUT, SPACE_GLSL, KM } from './common.js';
 import { ringDensity } from './bodies.js';
 import { hashu, hollowAt } from './surface.js';
+import { onRiver } from './rivers.js';
 
 const VERT = /* glsl */`
 ${GLSL_COMMON}${SPACE_GLSL}
@@ -191,6 +192,7 @@ export function createRocks({ Q }, U, L, bodies, F) {
       const rad = size(a3, a1);
       // none on a volcano's mound or a pond's hill (they would sit inside it)
       if (VL && mx * VL.mx + my * VL.my + mz * VL.mz > Math.cos((VL.foot + rad) / r)) continue;
+      if (wd.lat.riv && onRiver(wd.lat.riv, mx, my, mz, rad + 3)) continue;   // nor in a river of lava
       // none on a rail (wd.railN: the plane of a rail that goes round the world, index.js)
       if (wd.railN && Math.abs(mx * wd.railN.x + my * wd.railN.y + mz * wd.railN.z) * r < rad + 3.5) continue;
       // nor on a station (wd.stations: vehicles.js; foot: its ground, across and along the rail)
@@ -324,5 +326,6 @@ export function createRocks({ Q }, U, L, bodies, F) {
     for (let j = 0; j < NK; j++) { const b = near[j]; if (b.r > 0) { tv.set(b.x, b.y, b.z).applyQuaternion(dq).add(dt); b.x = tv.x; b.y = tv.y; b.z = tv.z; } }
     for (let j = 0; j < NG; j++) { const b = gsolid[j]; if (b.r > 0) { tv.set(b.x, b.y, b.z).applyQuaternion(dq).add(dt); b.x = tv.x; b.y = tv.y; b.z = tv.z; } }
   }
-  return { meshes, update, warm, warped, clearLane, bouldersNear, stats: () => ({ shown, tris }), calls: NV * NL };
+  const again = () => { ST.wd = null; };   // the ground has changed (Ember's rivers switched on or off): lay the stones again
+  return { again, meshes, update, warm, warped, clearLane, bouldersNear, stats: () => ({ shown, tris }), calls: NV * NL };
 }

@@ -124,6 +124,7 @@ void main() {
   fragColor = vec4(min(applyMedium(c, vWp), vec3(40.)), al);
 }`;
 
+export const RAMP = { L, W, LIP, KEEL, LIPV, MAXV, EXP };
 const plank = (u) => LIP * pow(clamp(u, 0, 1), EXP);  // height of the planks, u = 0 at the foot, 1 at the lip
 
 function rampGeometry() {
@@ -337,6 +338,12 @@ export function createRamps({ scene, Q, P, clear = [], on = {} }) {
     vel.y = st.vy = v; return true;
   }
 
+  // the same ramps drawn on another world (the lava rivers, lab/lava.js): list = [{ x, y, z, dx, dz }], y the level they
+  // stand on, or null. Only drawn here: update() is not called there, and whoever lends them says how they are ridden
+  function lend(list) {
+    const k = list ? min(NS, list.length) : 0; group.visible = mR.visible = k > 0; mS.visible = false; gR.instanceCount = k;
+    for (let i = 0; i < k; i++) { const r = list[i]; iR.setXYZW(i, r.x, r.y, r.z, 1); iD.setXY(i, r.dx, r.dz); } if (k) iR.needsUpdate = iD.needsUpdate = true;
+  }
   const stats = { tris: 0, calls: 2, pieces: 0 };
   // after the player: moves the waves on, and draws what is around the player
   function update(dt, camera, P_, env) {
@@ -372,5 +379,5 @@ export function createRamps({ scene, Q, P, clear = [], on = {} }) {
   // the ramp nearest a place (for what the game hangs over one): the slots are laid as if the boat were there; the
   // next frame lays them round the boat again
   function near(x, z) { lay(x, z); let best = null, bd = 1e30; for (const r of ramps) if (r.on) { const d = hypot(r.x - x, r.z - z); if (d < bd) { bd = d; best = r; } } return best ? { x: best.x, z: best.z, dx: best.dx, dz: best.dz, d: bd } : null; }
-  return { group, update, ride, swellAt, hit, near, ramps, swells, WAVE: { SH, FRONT, BACK, HALF, PACE, DX, DZ, WAY }, frame: () => ({ ox, oz }), st, stats: () => stats, SIZE: { L, W, LIP }, get clock() { return clock; } };
+  return { lend, group, update, ride, swellAt, hit, near, ramps, swells, WAVE: { SH, FRONT, BACK, HALF, PACE, DX, DZ, WAY }, frame: () => ({ ox, oz }), st, stats: () => stats, SIZE: { L, W, LIP }, get clock() { return clock; } };
 }

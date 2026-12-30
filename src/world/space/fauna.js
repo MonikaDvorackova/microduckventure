@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLSL_COMMON, worldMaterial } from '../../core/shaderlib.js';
 import { OUT, SPACE_GLSL, DEPTH_GLSL, KM } from './common.js';
 import { radiusAt, volcanoR, hashu } from './surface.js';
+import { onRiver } from './rivers.js';
 import { modeller } from '../../game/creatures.js';
 import { damp, clamp, sstep } from '../../core/math.js';
 
@@ -268,6 +269,7 @@ export function createFauna(U, F, worlds, L, opt = {}) {
   function fits(wd, n, pr) {
     if (pr.slope > 0.5) return false;
     const V = wd.lat.volc; if (V && volcanoR(n.x, n.y, n.z, V) > 0) return false;
+    if (wd.lat.riv && onRiver(wd.lat.riv, n.x, n.y, n.z, 3)) return false;
     q3.copy(n).multiplyScalar(pr.R).add(wd.c);   // the place, in the universe
     for (const t of vehicles) {
       if (t.wd !== wd) continue;
@@ -329,6 +331,7 @@ export function createFauna(U, F, worlds, L, opt = {}) {
   }
   function drop(o) { if (!o.on) return; o.on = false; A[o.slot * 4 + 3] = 0; live--; if (o.g) o.g.live--; o.g = null; }
   function clear() { for (const o of walkers) drop(o); groups.clear(); s0 = 1e9; curW = null; }
+  const again = clear;   // the ground has changed (Ember's rivers switched on or off): everybody finds a place again
 
   // ---- a creature's frame: where it wants to go, a step, its head
   const tang = (out, w, n) => out.copy(w).addScaledVector(n, -w.dot(n));   // w, flat on the ground at n
@@ -523,7 +526,7 @@ export function createFauna(U, F, worlds, L, opt = {}) {
   const list = FAUNA.map(({ id, name, rarity, how, icon }) => ({ id, name, rarity, how, icon }));
   for (const c of FAUNA) c.entry = list.find((e) => e.id === c.id);
   return {
-    group, mesh, shade, update, nearest, pool,
+    again, group, mesh, shade, update, nearest, pool,
     // the first frame draws it once, so that its shaders are built behind the loading screen
     warm() { warm = true; group.visible = true; },
     tris: nv / 3,
