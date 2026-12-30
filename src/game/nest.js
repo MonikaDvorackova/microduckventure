@@ -10,6 +10,8 @@ const NEAR = 45, FAR = 75;
 const SEEN = 3000;                  // further than that from the centre nothing is moved nor drawn
 const APART = 0.85;                 // the room each one keeps around itself, metres
 const GOLD = 2.399963;              // the golden angle: points turned by it one after the other never line up
+const GAP = 0.6, SIDE = 0.56, LINE = 0.5, FIRST = 1.25;   // in a line: metres from one to the next along the way, between two lines side by side, the room each keeps then, and from the duck to the first
+const NP = 72, STEP = 0.4;          // the way the duck came: that many points, one every STEP metres
 
 // scene, the duck, the player's look (its colours); solids: the spheres things bump into (the boulders), or nothing
 export function createNest({ scene, duck, look = null, solids = null }) {
@@ -43,6 +45,8 @@ export function createNest({ scene, duck, look = null, solids = null }) {
     pos: V3(), q: Q4(), yaw: 0, vx: 0, vz: 0, h: 0, vh: 0, hopT: 0, up: V3().set(0, 1, 0),   // pos: its soles, on the ground; h: above it, in a hop
     goal: V3(), wait: 0, slot: 0, swims: false, ph: i * 2.4, amp: 0, look: 0, lookT: i * 0.4, lift: 0 }));
   let count = 0, t = 0, awake = false, here = false, near = false, moving = false, moveT = 0, wasNear = false, wasMoving = false, wasAir = false, slotN = 0, head = 0;
+  const path = Array.from({ length: NP }, V3); let pathAt0 = 0, pathN = 0, camK = 0, camWas = false;   // path: the newest point first, from pathAt0 on (a ring)
+  const pathAt = (k) => path[(pathAt0 + k) % NP];
   let getCentre = () => null, worldId = '', getPond = null;
   const c = V3(), v = V3(), up = V3(), qa = Q4(), qb = Q4(), AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
 
@@ -74,7 +78,7 @@ export function createNest({ scene, duck, look = null, solids = null }) {
   const swimR = (o) => 0.88 * Math.sqrt((Math.floor(o.i / 3) + 0.6) / max(Math.ceil(count / 3), 1));   // the circle each swimmer goes round, as a share of the pond (like the seeds of a sunflower: evenly apart)
 
   // ---- places around the duck. Each duckling gets the place that is on its own side, so that they do not all cross.
-  const list = [], slots = Array.from({ length: MAX }, () => ({ x: 0, z: 0 }));
+  const list = [], slots = Array.from({ length: MAX }, () => ({ x: 0, z: 0, tx: 0, tz: 0 }));
   function ring(P) {                       // standing: a loose ring, 2 to 4 m away (around a giant: clear of its feet)
     const n = list.length, S = P.size, big = S > 1.5, wide = min(2 * PI, n * 0.5), full = wide > 6.2;   // (a few of them: in front of it, where they are seen)
     list.sort((a, b) => side(a, P) - side(b, P));
@@ -84,40 +88,64 @@ export function createNest({ scene, duck, look = null, solids = null }) {
     }
   }
   const side = (o, P) => { const d = atan2(o.pos.x - P.pos.x, -(o.pos.z - P.pos.z)) - P.yaw; return atan2(sin(d), cos(d)); };
-  function trail(P, assign) {              // walking: rows behind it, seven wide
-    const n = list.length, S = P.size, W = 7, fx = sin(head), fz = -cos(head), first = S > 1.5 ? 0.68 * S : 1.7;
-    if (assign) {
-      const along = (o) => (o.pos.x - P.pos.x) * fx + (o.pos.z - P.pos.z) * fz, across = (o) => -(o.pos.x - P.pos.x) * fz + (o.pos.z - P.pos.z) * fx;
-      list.sort((a, b) => along(b) - along(a));
-      for (let i = 0; i < n; i += W) { const row = list.slice(i, i + W).sort((a, b) => across(a) - across(b)); row.forEach((o, j) => { o.slot = i + j; }); }
+  // walking: one behind the other, like ducklings behind their mother, along the way the duck came. Two lines side by
+  // side from 9 of them and three from 19, so that the last ones are still in the picture.
+  const files = (n) => (n > 18 ? 3 : n > 8 ? 2 : 1);
+  function line(P, assign) {
+    const n = list.length, S = P.size, F = files(n), first = S > 1.5 ? 0.68 * S : FIRST, fx = sin(head), fz = -cos(head);
+    if (assign) {   // the nearest to the place behind the duck goes first
+      const bx = P.pos.x - fx * first, bz = P.pos.z - fz * first, across = (o) => -(o.pos.x - P.pos.x) * fz + (o.pos.z - P.pos.z) * fx;
+      list.sort((a, b) => hypot(a.pos.x - bx, a.pos.z - bz) - hypot(b.pos.x - bx, b.pos.z - bz));
+      for (let i = 0; i < n; i += F) { const row = list.slice(i, i + F).sort((a, b) => across(a) - across(b)); row.forEach((o, j) => { o.slot = i + j; }); }
     }
-    for (let i = 0; i < n; i++) {
-      const row = Math.floor(i / W), len = min(W, n - row * W), x = ((i % W) - (len - 1) / 2) * 0.95 + 0.18 * sin(i * 3.7), b = first + row * 0.95 + 0.2 * sin(i * 2.3) + abs(x) * 0.12;
-      slots[i].x = -fx * b - fz * x; slots[i].z = -fz * b + fx * x;
+    // down the way, rank after rank (a: where the piece being walked starts, done: metres behind the duck there; t: towards the duck)
+    let ax = P.pos.x, az = P.pos.z, k = 0, done = 0, tx = fx, tz = fz;
+    for (let r = 0; r * F < n; r++) {
+      const s = first + r * GAP;
+      while (k < pathN) {
+        const b = pathAt(k), len = hypot(ax - b.x, az - b.z);
+        if (done + len >= s) break;
+        if (len > 1e-3) { tx = (ax - b.x) / len; tz = (az - b.z) / len; }
+        done += len; ax = b.x; az = b.z; k++;
+      }
+      if (k < pathN) { const b = pathAt(k), len = hypot(ax - b.x, az - b.z); if (len > 1e-3) { tx = (ax - b.x) / len; tz = (az - b.z) / len; } }
+      const px = ax - tx * (s - done) - P.pos.x, pz = az - tz * (s - done) - P.pos.z, len = min(F, n - r * F);   // (past the end of the way: straight on)
+      for (let j = 0; j < len; j++) { const i = r * F + j, x = (j - (len - 1) / 2) * SIDE + 0.05 * sin(i * 3.7), o = slots[i]; o.x = px - tz * x; o.z = pz + tx * x; o.tx = tx; o.tz = tz; }
     }
+  }
+  // the way starts as a straight line behind the duck (when they come to it, and each time it sets off again)
+  function layWay(P) { const fx = sin(head), fz = -cos(head); for (let k = 0; k < NP; k++) path[k].set(P.pos.x - fx * (k + 1) * STEP, P.pos.y, P.pos.z - fz * (k + 1) * STEP); pathAt0 = 0; pathN = NP; }
+  // the camera steps back while they are with the duck, as far as it takes for the last of the line to be in the
+  // picture (far: metres behind the duck; the ground shows from about 2.8 m in front of the walker's camera), and it
+  // comes back when they leave (the offset the rides use: P.cam.fx)
+  function eye(dt, P, far) {
+    const want = far > 0 && P.cam ? clamp((far + 2.4) / 0.835 / max(P.cam.dist, 1) - 1, 0, 1.4) : 0;
+    camK = damp(camK, want, 1.5, dt); if (!want && camK < 0.004) camK = 0;
+    if ((camK > 0 || camWas) && P.cam && P.cam.fx) { P.cam.fx.dist = 1 + camK; camWas = camK > 0; }
   }
 
   // seconds, the player, the world the duck is on (space.world, or null). True while the duck is where they live.
   function update(dt, P, world) {
     const C = getCentre();
     here = !!C && !!world && world.id === worldId && P.pos.distanceTo(C) < SEEN;
-    if (!here || (!count && !kids.some((o) => o.on))) { awake = near = false; mesh.visible = false; return here; }
+    if (!here || (!count && !kids.some((o) => o.on))) { awake = near = false; mesh.visible = false; eye(dt, P, 0); return here; }
     t += dt; c.copy(C);
     { const p = getPond && getPond(); pondR = p && p.pos ? p.r : 0; if (pondR) pondC.copy(p.pos); }
     // is the ground's height right where they are? (not from the far side of a small world)
     const cy = world.ground(c.x, c.z), level = abs(cy - c.y) < 8 && GROUND[1] * GROUND[1] + GROUND[2] * GROUND[2] < 1;
     if (level) c.y = cy;
-    if (!awake && !level) { mesh.visible = false; return here; }   // (too far round the ball to stand them on it: not in sight either)
+    if (!awake && !level) { mesh.visible = false; eye(dt, P, 0); return here; }   // (too far round the ball to stand them on it: not in sight either)
     const back = !awake;   // the duck has just come: they are at home, spread out
     if (!awake) { awake = true; wasNear = wasMoving = false; for (const o of kids) { o.on = false; o.k = 0; } }
     for (const o of kids) {
-      const swims = pondR > 0 && o.i % 3 === 2, want = o.i < count;
+      const swims = pondR > 0 && o.i % 3 === 2 && count >= 9, want = o.i < count;   // (never one or two alone on the pond: they look lost)
       if (o.on && o.swims !== swims) o.on = false;
       o.swims = swims;
       if (want && !o.on) { settle(o, back); o.k = back ? 1 : 0.01; }   // (a new one while the duck is there: it grows out of the ground near the middle)
       o.k = damp(o.k, want ? 1 : 0, 4, dt); if (!want && o.k < 0.01) { o.on = false; o.k = 0; }
     }
     if (level) live(dt, P, world);
+    eye(dt, P, level && near && list.length && !(P.size > 1.5) ? FIRST + (Math.ceil(list.length / files(list.length)) - 1) * GAP + 0.3 : 0);
     draw(P, level);
     return here;
   }
@@ -126,19 +154,22 @@ export function createNest({ scene, duck, look = null, solids = null }) {
     const S = P.size, big = S > 1.5, walk = P.mode === 'walk', far = P.pos.distanceTo(c), more = big ? S : 0;
     near = walk && far < (near ? FAR : NEAR) + more;
     // walking or standing (a little late, so that one step does not send everybody running)
-    const go = P.speed > 0.8 * (big ? 4 : 1); moveT = go === moving ? 0 : moveT + dt; if (moveT > (go ? 0.15 : 0.4)) { moving = go; moveT = 0; }
+    const go = P.speed > 0.8 * (big ? 4 : 1); moveT = go === moving ? 0 : moveT + dt; if (moveT > (go ? 0.15 : 1.2)) { moving = go; moveT = 0; }   // (a short stop: the line waits)
     { let d = P.yaw - head; d = atan2(sin(d), cos(d)); head += d * (1 - Math.exp(-dt * 3)); if (!moving) head = P.yaw; }
     list.length = 0; for (const o of kids) if (o.on && !o.swims) list.push(o);
     if (near) {
       const again = !wasNear || wasMoving !== moving || slotN !== list.length;
-      if (moving) trail(P, again); else if (again) ring(P);
+      if (moving) {
+        if (again && (!wasNear || !wasMoving)) layWay(P); else { const b = pathAt(0); if (hypot(P.pos.x - b.x, P.pos.z - b.z) > STEP) { pathAt0 = (pathAt0 + NP - 1) % NP; path[pathAt0].copy(P.pos); pathN = min(pathN + 1, NP); } }
+        line(P, again);
+      } else if (again) ring(P);
       slotN = list.length;
     }
     if (wasNear && !near) for (const o of list) { newGoal(o); o.wait = Math.random(); }
     wasNear = near; wasMoving = moving;
     const air = walk && !P.grounded, hop = air && !wasAir; wasAir = air;
     const feet = P.pos.y - world.ground(P.pos.x, P.pos.z) < 3 * S ? (big ? 0.62 * S : P.mode === 'drive' ? 2.8 : 1.15) : 0;   // the room around the duck itself
-    const L = solids ? solids() : null;
+    const L = solids ? solids() : null, apart = near && moving ? LINE : APART;
 
     for (const o of kids) {
       if (!o.on) continue;
@@ -149,8 +180,8 @@ export function createNest({ scene, duck, look = null, solids = null }) {
       }
       if (near) {
         const s = slots[o.slot], dx = P.pos.x + s.x - o.pos.x, dz = P.pos.z + s.z - o.pos.z, d = hypot(dx, dz);
-        if (moving) { wx = P.vel.x + dx * 1.6; wz = P.vel.z + dz * 1.6; } else if (d > 0.25) { const sp = min(1.8 * d, 5) / d; wx = dx * sp; wz = dz * sp; } else faceDuck = true;
-        const w = hypot(wx, wz), top = big ? 9 : 7.5; if (w > top) { wx *= top / w; wz *= top / w; }
+        if (moving) { const sp = hypot(P.vel.x, P.vel.z); wx = s.tx * sp + dx * 2; wz = s.tz * sp + dz * 2; } /* (its place goes down the way at the duck's pace) */ else if (d > 0.25) { const sp = min(1.8 * d, 5) / d; wx = dx * sp; wz = dz * sp; } else faceDuck = true;
+        const w = hypot(wx, wz), top = big ? 9 : 8.5; if (w > top) { wx *= top / w; wz *= top / w; }
       } else if (o.wait > 0) o.wait -= dt;
       else {
         const dx = o.goal.x - o.pos.x, dz = o.goal.z - o.pos.z, d = hypot(dx, dz);
@@ -167,7 +198,7 @@ export function createNest({ scene, duck, look = null, solids = null }) {
       for (const p of kids) {
         if (p === o || !p.on || p.swims) continue;
         const ex = x - p.pos.x, ez = z - p.pos.z, e = hypot(ex, ez);
-        if (e < APART) { const f = (APART - e) * min(1, dt * 7) / (e || 1); x += (e ? ex : cos(o.i * GOLD)) * f; z += (e ? ez : sin(o.i * GOLD)) * f; }
+        if (e < apart) { const f = (apart - e) * min(1, dt * 7) / (e || 1); x += (e ? ex : cos(o.i * GOLD)) * f; z += (e ? ez : sin(o.i * GOLD)) * f; }
       }
       if (feet) { const ex = x - P.pos.x, ez = z - P.pos.z, e = hypot(ex, ez); if (e < feet && e > 1e-3) { const f = min(feet - e, (P.speed * 1.1 + 8) * dt) / e; x += ex * f; z += ez * f; } }
       if (L) for (const s of L) { if (!(s.r > 0 && s.r < 60)) continue; const dy = o.pos.y + 0.2 - s.y, R = s.r + 0.25; if (abs(dy) >= R) continue; const rh = Math.sqrt(R * R - dy * dy), ex = x - s.x, ez = z - s.z, e = hypot(ex, ez); if (e < rh && e > 1e-4) { const f = min(rh - e, 8 * dt) / e; x += ex * f - ez / e * dt; z += ez * f + ex / e * dt; } }   // (and a little sideways, to go round it)
@@ -215,7 +246,8 @@ export function createNest({ scene, duck, look = null, solids = null }) {
       v.copy(AZ).applyQuaternion(o.q); if (abs(v.x) + abs(v.z) > 1e-6) o.yaw = atan2(v.x, -v.z);
       v.set(o.vx, 0, o.vz).applyQuaternion(q); o.vx = v.x; o.vz = v.z;
     }
-    for (const s of slots) { v.set(s.x, 0, s.z).applyQuaternion(q); s.x = v.x; s.z = v.z; }
+    for (const s of slots) { v.set(s.x, 0, s.z).applyQuaternion(q); s.x = v.x; s.z = v.z; v.set(s.tx, 0, s.tz).applyQuaternion(q); s.tx = v.x; s.tz = v.z; }
+    for (const p of path) p.applyQuaternion(q).add(tr);
     v.set(sin(head), 0, -cos(head)).applyQuaternion(q); if (abs(v.x) + abs(v.z) > 1e-6) head = atan2(v.x, -v.z);
   }
   return { group, mesh, kids, place, setCount, setLook, update, warped, centre: () => getCentre(), get count() { return count; }, get world() { return worldId; }, get here() { return here; }, get near() { return near; } };

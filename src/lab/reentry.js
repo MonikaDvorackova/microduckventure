@@ -86,7 +86,7 @@ export function createReentry({ scene, P, splash, el, space }) {
       if (P.cam) P.cam.shake = max(P.cam.shake || 0, 0.25 * k);
     }
     sheath.visible = st.on;
-    if (el) { const show = st.T > 600; el.style.display = show ? '' : 'none'; if (show) el.textContent = (P.vel.y < 0 ? 'Re-entry · ' : 'Heating · ') + Math.round(st.T).toLocaleString('en-US') + ' K'; el.style.color = show ? `rgb(255, ${Math.round(120 + 120 * clamp((st.T - 700) / 2400, 0, 1))}, ${Math.round(60 + 180 * clamp((st.T - 1800) / 1600, 0, 1))})` : ''; }
+    if (el) { const show = false; el.style.display = show ? '' : 'none'; if (show) el.textContent = (P.vel.y < 0 ? 'Re-entry · ' : 'Heating · ') + Math.round(st.T).toLocaleString('en-US') + ' K'; el.style.color = show ? `rgb(255, ${Math.round(120 + 120 * clamp((st.T - 700) / 2400, 0, 1))}, ${Math.round(60 + 180 * clamp((st.T - 1800) / 1600, 0, 1))})` : ''; }
     // into the sea hard: the biggest splash (any vehicle; the falling boat is the usual one)
     // (the speed of the frame before: on the water the game has already stopped the fall)
     if (splash && !away && (P.size || 1) < 10 && st.wasY > 0.6 && P.pos.y <= 1.2 && st.wasVy < -30) {

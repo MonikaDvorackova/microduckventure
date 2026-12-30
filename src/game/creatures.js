@@ -430,5 +430,5 @@ export function createCreatures({ scene, P, save, store, on = {} }) {
     }
     return best;
   }
-  return { list: CREATURES, extra: EXTRA, extend, done, hit, html, photo, inView, get photos() { return CREATURES.concat(EXTRA).reduce((n, c) => n + (save.album[c.id] ? 1 : 0), 0); }, update, nearest, group, mesh, pool, tris: src.map((a) => a.length / FL / 3), uniforms, get live() { return live; }, get count() { return count(); }, get total() { return N + EXTRA.length; } };
+  return { list: CREATURES, extra: EXTRA, extend, done, hit, html, photo, pic, inView, get photos() { return CREATURES.concat(EXTRA).reduce((n, c) => n + (save.album[c.id] ? 1 : 0), 0); }, update, nearest, group, mesh, pool, tris: src.map((a) => a.length / FL / 3), uniforms, get live() { return live; }, get count() { return count(); }, get total() { return N + EXTRA.length; } };
 }

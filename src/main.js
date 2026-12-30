@@ -12,6 +12,7 @@ import { createGems, GEMS } from './game/gems.js';
 import { createPostcard } from './game/postcard.js';
 import { createTricks } from './game/tricks.js';
 import { createCreatures } from './game/creatures.js';
+import { createJournal } from './game/journal.js';
 import { createStorm } from './game/storm.js';
 import { createDucklings } from './game/ducklings.js';
 import { createNest } from './game/nest.js';
@@ -156,7 +157,7 @@ async function boot() {
   }
   const goalAim = { s: 0 }, topAim = { s: 0 }, topV = new THREE.Vector3();
   const placeEls = new Map(), NEST_PL = { id: '_kids' };
-  const HUD_IDS = ['toast', 'verHud', 'goal', 'gems', 'snd', 'menuBtn', 'shot', 'nest', 'sizeBtn', 'ride', 'look', 'jump', 'stickRest', 'gearTip', 'spd', 'stick', 'labSmoke', 'labPill'];
+  const HUD_IDS = ['toast', 'verHud', 'goal', 'gems', 'snd', 'menuBtn', 'shot', 'jrn', 'nest', 'sizeBtn', 'ride', 'look', 'jump', 'stickRest', 'gearTip', 'spd', 'stick', 'labSmoke', 'labPill'];
   const hudBox = { t: -1, r: [] }, RING_HUD = ['ride', 'gems', 'goal', 'nest', 'sizeBtn', 'gearTip']; let hudSent = -1;
   const hudRects = () => {
     if (Math.abs(time - hudBox.t) < 0.5) return hudBox.r;
@@ -376,10 +377,10 @@ async function boot() {
       t.getContext('2d').drawImage(canvas, sx, sy, side, side, 0, 0, 160, 160);
       if (creatures.photo(b.c.id, t.toDataURL('image/jpeg', 0.72))) news.push(b.c);
     }
-    if (news.length) setTimeout(() => toastLater(news.length > 1 ? news.length + ' new photos in your album' : news[0].name + ': a photo for your album', 'Menu · Creatures · ' + creatures.photos + ' of ' + creatures.total + ' photographed', 2800), 600);
+    if (news.length) setTimeout(() => toastLater(news.length > 1 ? news.length + ' new photos in your album' : news[0].name + ': a photo for your album', 'Journal · Creatures · ' + creatures.photos + ' of ' + creatures.total + ' photographed', 2800), 600);
     return kinds(list);
   }
-  const postcard = createPostcard({ touch: touchUI,
+  const postcard = createPostcard({ touch: touchUI, onCard: (c, f) => journal.keep(c, f),
     // one more frame, sharp (the game may be running at fewer pixels) and without a flash; the next frame is the player's
     // own again (drawing it here as well cost a whole second frame inside the click's one)
     getPicture() {
@@ -426,18 +427,27 @@ async function boot() {
   $('shot').onclick = () => { $('shot').blur(); takeCard(); };
   addEventListener('keydown', (e) => { if (e.code === 'KeyC' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) takeCard(); });
   const showTricks = () => { const n = `${tricks.count} of ${tricks.total}`; $('tricksBtn').textContent = 'Tricks · ' + n; $('tricksBtn').style.display = save.got.palms || tricks.count ? '' : 'none'; $('tricksN').textContent = n; $('tricksList').innerHTML = tricks.html(); };
-  const tricks = createTricks({ P, save, store, on: { change: () => showTricks(), first(t, n, total) { toastLater('New trick: ' + t.name, n + ' of ' + total + ' · the list is in the menu', 3000); } } });
+  const tricks = createTricks({ P, save, store, on: { change: () => showTricks(), first(t, n, total) { toastLater('New trick: ' + t.name, n + ' of ' + total + ' · it is in your journal', 3000); } } });
   if (params.get('tricks') === 'all') for (const t of tricks.list) tricks.hit(t.id, true); // (tests: every badge, without its words)
   showTricks();
   $('tricksBtn').onclick = () => { $('tricks').classList.add('on'); $('tricks').scrollTop = 0; }; $('tricksClose').onclick = () => $('tricks').classList.remove('on');
   addEventListener('keydown', (e) => { if (e.code === 'Escape') $('tricks').classList.remove('on'); });
   const showCreatures = () => { const n = `${creatures.count} of ${creatures.total}`; $('creaturesBtn').textContent = 'Creatures · ' + n; $('creaturesBtn').style.display = creatures.count ? '' : 'none'; $('creaturesN').textContent = n + (creatures.photos ? ' · ' + creatures.photos + ' in your album' : ''); $('creaturesList').innerHTML = creatures.html();
     const intro = $('creaturesIntro'); if (intro) intro.textContent = (creatures.extra.length ? "They live on the Earth's lands and on the other worlds." : "They live on the Earth's lands.") + ' Come close to one to add it to the list; take a postcard of it (the camera button) for your album.'; };
-  const creatures = createCreatures({ scene, P, save, store, on: { change: () => showCreatures(), first(c, n, total) { toastLater('New creature: ' + c.name, n + ' of ' + total + ' · ' + c.rarity + ' · the list is in the menu', 3000); } } });
+  const creatures = createCreatures({ scene, P, save, store, on: { change: () => showCreatures(), first(c, n, total) { toastLater('New creature: ' + c.name, n + ' of ' + total + ' · ' + c.rarity + ' · it is in your journal', 3000); } } });
   if (params.get('creatures') === 'all') for (const c of creatures.list) creatures.hit(c.id, true); // (tests: all of them seen, without the words)
   showCreatures();
   $('creaturesBtn').onclick = () => { $('creatures').classList.add('on'); $('creatures').scrollTop = 0; }; $('creaturesClose').onclick = () => $('creatures').classList.remove('on');
   addEventListener('keydown', (e) => { if (e.code === 'Escape') $('creatures').classList.remove('on'); });
+  // ---- (creatures end)
+  // ---- the journal (src/game/journal.js): the book button of the top bar, key J, and the menu's Journal button. It
+  // holds the postcards taken, the creatures seen, the places found, the gems and the tricks of this game. Opened in
+  // play it pauses the game (the menu, behind it) and closing it resumes.
+  let jrnResume = false;
+  const journal = createJournal({ root: document.body, save, tricks, creatures, gems: GEMS, places: () => space.places || [], gameId: () => { const c = saves.current(); return c && c.id; },
+    onOpen() { jrnResume = !menu; if (!menu) ui(true); }, onClose() { if (jrnResume && menu && !inRoom) $('go').click(); jrnResume = false; } });
+  $('jrn').onclick = () => journal.toggle(); $('jrnBtn').onclick = () => journal.open();
+  addEventListener('keydown', (e) => { if (e.code === 'KeyJ' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !inRoom && !postcard.isOpen()) journal.toggle(); });
   const tv = new THREE.Vector3(), tw = new THREE.Vector3(), KM = 1000;
   let goWait = null; // a step that waits for the game's coordinates to be the right ones (the Earth's again, or a world's)
   const unlock = (n) => { ['palms', 'boat', 'wings', 'jet'].slice(0, n).forEach((id) => { save.got[id] = 1; }); delete save.ride; save.sky = 0; store(save); applyParts(); quest.load(save.got); moorBoat(); modeWas = null; sailWas = false; };

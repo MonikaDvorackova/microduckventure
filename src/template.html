@@ -168,7 +168,7 @@ body.t .game .del:not(.sure) { min-width: 44px; padding: 0; font-size: 1.05em; }
 /* ---- in-game HUD */
 #hud { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .5s; }
 .g #hud { opacity: 1; }
-body.scene :is(#arrow, #arrowD, #goal, #gems, #snd, #shot, #nest, #sizeBtn, #ride, #look, #jump, #stickRest, #gearTip, #spd, #stick, #verHud, #savedTick, .pl) { opacity: 0 !important; pointer-events: none !important; transition: opacity .6s; }
+body.scene :is(#arrow, #arrowD, #goal, #gems, #snd, #shot, #jrn, #nest, #sizeBtn, #ride, #look, #jump, #stickRest, #gearTip, #spd, #stick, #verHud, #savedTick, .pl) { opacity: 0 !important; pointer-events: none !important; transition: opacity .6s; }
 #goal {
   position: absolute; left: 50%; top: max(.7em, env(safe-area-inset-top)); transform: translateX(-50%); max-width: 84vw;
   padding: .45em 1em; border-radius: 999px; background: #03131c8c; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
@@ -270,6 +270,9 @@ body.t #jump { display: grid; }
 #snd { left: max(.8em, env(safe-area-inset-left)); top: max(.7em, env(safe-area-inset-top)); width: 3.3em; height: 3.3em; }
 #menuBtn { left: calc(max(.8em, env(safe-area-inset-left)) + 3.9em); top: max(.7em, env(safe-area-inset-top)); width: 3.3em; height: 3.3em; }
 #shot { left: calc(max(.8em, env(safe-area-inset-left)) + 7.8em); top: max(.7em, env(safe-area-inset-top)); width: 3.3em; height: 3.3em; }
+#jrn { left: calc(max(.8em, env(safe-area-inset-left)) + 11.7em); top: max(.7em, env(safe-area-inset-top)); width: 3.3em; height: 3.3em; }
+/* the journal holds the tricks and the creatures: their two menu buttons are gone (their panels are no longer opened) */
+#tricksBtn, #creaturesBtn { display: none !important; }
 .hb svg { width: 56%; height: 56%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #stick { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .15s; }
 #stick > i { position: absolute; border-radius: 50%; }
@@ -326,6 +329,7 @@ body.t #stickRest { display: block; }
   #menuBtn svg { width: 1.2em; height: 1.2em; }
   #menuBtn .cap { position: static; margin: 0; font-size: 11px; letter-spacing: .06em; opacity: 1; }
   #shot { left: calc(max(.8em, env(safe-area-inset-left)) + 11.1em); }
+  #jrn { left: calc(max(.8em, env(safe-area-inset-left)) + 15em); }
   #top { position: absolute; left: max(.8em, env(safe-area-inset-left)); right: max(.8em, env(safe-area-inset-right)); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
   #top > #goal, #top > #ride, #top > #gems { position: relative; left: auto; right: auto; top: auto; transform: none; }
   #top > #goal { justify-self: center; max-width: 100%; box-sizing: border-box; white-space: normal; text-align: center; text-wrap: balance; border-radius: 1.2em; }
@@ -362,6 +366,7 @@ body.t #stickRest { display: block; }
 @media (max-width: 350px) {
   #menuBtn { left: calc(max(.8em, env(safe-area-inset-left)) + 3.7em); width: 5.6em; }
   #shot { left: calc(max(.8em, env(safe-area-inset-left)) + 9.7em); }
+  #jrn { left: calc(max(.8em, env(safe-area-inset-left)) + 13.4em); }
   #nest { padding: 0 .7em 0 .5em; gap: .3em; } #nest span { letter-spacing: .03em; width: 7em; }
   #top > #gems { gap: .22em; padding: .35em .5em; } #gems i { width: .72em; height: .72em; }
   #ride button { width: 2em; } #ride span { min-width: 4.6em; }
@@ -393,6 +398,7 @@ body.t #stickRest { display: block; }
   <div id="savedTick">&#10003; Saved</div>
   <button id="menuBtn" class="hb" aria-label="Pause" title="Pause · Esc"><svg viewBox="0 0 24 24"><path d="M9 6.5v11M15 6.5v11" style="stroke-width:3"/></svg><span class="cap">Pause</span></button>
   <button id="shot" class="hb" aria-label="Postcard" title="Postcard · key C"><svg viewBox="0 0 24 24"><path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg></button>
+  <button id="jrn" class="hb" aria-label="Journal" title="Journal · key J"><svg viewBox="0 0 24 24"><path d="M5 4.5h10.5a3 3 0 013 3V20H7.5A2.5 2.5 0 015 17.5zM5 17.5A2.5 2.5 0 017.5 15h11M9 8.500h6"/></svg></button>
   <button id="nest" class="hb" aria-label="Customize and pet your duck"><svg viewBox="0 0 24 24"><path d="M3 13c1 4.5 4.6 7 9 7s8-2.5 9-7M5 13h14M9.5 13a2.5 3.2 0 0 1 5 0M7 16.5l2 1M17 16.5l-2 1M11 17.5h2"/></svg><span class="l">Customize &amp; pet your duck</span><span class="s">Pet &amp; customize</span></button>
   <button id="sizeBtn" class="hb" aria-label="Giant or tiny" title="Giant or tiny · G" style="display:none"><svg viewBox="0 0 24 24"><path id="sizeIco" d=""/></svg><span class="cap" id="sizeCap"></span></button>
   <button id="look" class="hb" aria-label="Look around: drag from here, tap to recentre"><svg viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.8"/></svg></button>
@@ -409,7 +415,7 @@ body.t #stickRest { display: block; }
   <p id="status">Loading</p>
   <div id="soft" style="display:none"><p><b>Your browser is drawing without the graphics card</b>, so the game will be slow. <span class="how"></span></p><button id="softOk">Got it</button></div>
   <button id="go">Dive in</button>
-  <div id="row" class="pills"><button id="saveBtn" style="display:none">Save</button><button id="labBtn">Lab<small>Spoilers</small></button><button id="newBtn">New game</button><button id="tricksBtn">Tricks</button><button id="creaturesBtn" style="display:none">Creatures</button><button id="optBtn">Options</button></div>
+  <div id="row" class="pills"><button id="saveBtn" style="display:none">Save</button><button id="labBtn">Lab<small>Spoilers</small></button><button id="newBtn">New game</button><button id="jrnBtn">Journal</button><button id="tricksBtn">Tricks</button><button id="creaturesBtn" style="display:none">Creatures</button><button id="optBtn">Options</button></div>
   <div id="saved"><p id="slotsSay" aria-live="polite"></p><div id="slots"></div></div>
   <p id="real">Microduck really exists: <a href="https://www.youtube.com/watch?v=MEYsC6ikATo" target="_blank" rel="noopener">videos filmed in my living room</a> · <a href="https://store.pollen-robotics.com/" target="_blank" rel="noopener">the shop</a></p>
   <p id="ver"></p>
