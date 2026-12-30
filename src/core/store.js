@@ -3,13 +3,18 @@
 // without it the quality buttons, which reload the page, changed nothing there and the game began again.
 let ok = false, mem = {};
 try { localStorage.setItem('duckventure.t', '1'); localStorage.removeItem('duckventure.t'); ok = true; } catch {}
-if (ok && location.hash.startsWith('#carry=') && /^https:\/\/remifabre-duckventure\.static\.hf\.space/.test(document.referrer || '') || ok && location.hash.startsWith('#carry=') && location.protocol !== 'https:' && /[?&]carrytest\b/.test(location.search)) {
-  try {
-    const b = atob(location.hash.slice(7).replace(/-/g, '+').replace(/_/g, '/')), u8 = Uint8Array.from(b, (c) => c.charCodeAt(0));
-    const all = JSON.parse(new TextDecoder().decode(u8));
-    for (const k in all) if (/^duckventure\./.test(k) && typeof all[k] === 'string' && localStorage.getItem(k) === null) localStorage.setItem(k, all[k]);
-  } catch {}
-  try { history.replaceState(null, '', location.pathname + location.search); } catch {}
+{
+  const m = ok && /(?:^#|&)carry=([\w-]+)/.exec(location.hash), ref = document.referrer || '';
+  const fromOld = /^https:\/\/remifabre-duckventure\.static\.hf\.space/.test(ref), fromLab = /^https:\/\/remifabre-microduckventure-lab\.static\.hf\.space/.test(ref);
+  const test = location.protocol !== 'https:' && /[?&]carrytest\b/.test(location.search);
+  if (m && (fromOld || fromLab || test)) {
+    try {
+      const b = atob(m[1].replace(/-/g, '+').replace(/_/g, '/')), u8 = Uint8Array.from(b, (c) => c.charCodeAt(0));
+      const all = JSON.parse(new TextDecoder().decode(u8)), keys = fromOld ? /^duckventure\./ : /^(duckventure\.|dvLab)/;
+      for (const k in all) if (keys.test(k) && typeof all[k] === 'string' && localStorage.getItem(k) === null) localStorage.setItem(k, all[k]);
+    } catch {}
+  }
+  if (m) { const rest = location.hash.replace(/(?:^#|&)carry=[\w-]+/, '').replace(/^#?&?/, ''); try { history.replaceState(null, '', location.pathname + location.search + (rest ? '#' + rest : '')); } catch {} }
 }
 if (!ok) { try { const o = JSON.parse(window.name || '{}'); if (o && o.dv && typeof o.dv === 'object') mem = o.dv; } catch {} }
 export const hasStorage = ok;
