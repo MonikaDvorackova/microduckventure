@@ -28,6 +28,7 @@ import { sget, sset } from './core/store.js';
 import { saves } from './game/saves.js';
 import { createPortrait, createSlots } from './game/slots.js';
 import { createRings } from './game/rings.js';
+import { createGuide } from './game/guide.js';
 import { createSpray } from './game/spray.js';
 import { createBoat } from './game/boat.js';
 import { createRamps } from './game/ramps.js';
@@ -655,6 +656,12 @@ async function boot() {
     if (id === 'palms') { player.setMode('swim'); P.pitch = 0.9; P.vel.y = 9; P.grounded = false; }
     P.frozen = 0.5; if (saves.mine()) slots.tick();
   }
+  // the mini guide of a new game (walk, jump, the feet, the gears, the leap, the room): a newcomer only, once; never in
+  // a test that starts the duck somewhere else
+  const guide = createGuide({ scene, camera, P, save, store, keys: () => wasd(), touch: () => touchUI(), busy: () => menu || inRoom || postcard.isOpen(), away: () => !!space.world,
+    fresh: !saves.hasProgress(save) && !['start', 'goto', 'at', 'pilot', 'noguide'].some((k) => params.has(k)),
+    onRing() { audio.ring(rings.note(1), 0); flash.v = max(flash.v, 0.22); buzz(8); }, hideToast() { $('toast').classList.remove('on'); toast.box = null; } });
+  HUD_IDS.push('guide'); // (the goal's arrow steps off its line too)
 
   let escPanel = false;
   addEventListener('keydown', (e) => { if (e.code === 'Escape') escPanel = !!document.querySelector('.panel.on, #tricks.on'); }, true);
@@ -1004,7 +1011,8 @@ async function boot() {
     }
     if (!menu) labRides.frame(I); // FROM LAB
     player.update(dt, I);
-    if (P.brk && I === input.state) input.dropGear();
+    if (P.brk && I === input.state) input.dropGear(); // a brake brings the phone's stick back to the cruise
+    guide.update(dt, I);
     if (!away && (Math.abs(P.pos.x) >= HALFW || Math.abs(P.pos.z) >= HALFW) && (space.shift || P.pos.y < 9000)) {
       const dx = wrapW(P.pos.x) - P.pos.x, dz = wrapW(P.pos.z) - P.pos.z;
       player.shift(dx, dz); if (space.shift) { space.shift(dx, dz); rings.shift(dx, dz); } wraps++;
@@ -1355,6 +1363,7 @@ async function boot() {
     perfGet() { const n = min(perf.n, 4096), a = Array.from(perf.list.subarray(0, n)).sort((x, y) => x - y); return { n, avg: perf.sum / max(perf.n, 1), p50: a[n >> 1], p99: a[min(n - 1, Math.floor(n * 0.99))], max: perf.max }; } };
 
   const DV = window.DV;
+  DV.guide = guide;
   if (soundOn) audio.prepare(); // (the sound's graph is built here, behind the loading screen; the first tap only resumes it)
   await say('Letting the light in', 0.95);
   // draw the first frames behind the menu so shaders are compiled before the reveal

@@ -265,6 +265,26 @@ body.t #stickRest { display: block; }
 .pl span { position: absolute; left: calc(13 * var(--u)); top: calc(-5 * var(--u)); }
 .pl.l span { left: auto; right: calc(13 * var(--u)); }
 .pl.nw { color: #ffe9b0; }
+/* the mini guide of a new game: one short line low on the screen, under the duck and clear of the thumbs, and its
+   arrow (on the thumb's place, the ring, the room's button) */
+#guide { position: absolute; left: 50%; bottom: calc(max(1.6em, env(safe-area-inset-bottom)) + 12vh); transform: translate(-50%, 8px); width: max-content; max-width: min(86vw, 30em); box-sizing: border-box; padding: .5em 1.1em; border-radius: 1.1em; background: #03131cc9; box-shadow: inset 0 0 0 1.5px #9ff6ff88, 0 4px 18px #0006; font: 800 clamp(15px, 1.6vh + .7vw, 26 * var(--u))/1.3 system-ui, sans-serif; color: #fff; text-align: center; text-wrap: balance; opacity: 0; transition: opacity .35s, transform .35s; pointer-events: none; }
+#guide.on { opacity: 1; transform: translate(-50%, 0); }
+#guide b { color: #ffd27a; }
+@media (max-width: 760px) and (min-height: 461px) { #guide { bottom: calc(max(1.6em, env(safe-area-inset-bottom)) + clamp(150px, 23vh, 250px)); } } /* upright: over the thumbs */
+@media (max-height: 460px) { #guide { bottom: calc(max(.8em, env(safe-area-inset-bottom)) + 3.4em); max-width: 46vw; font-size: 14px; } }
+#guideArrow { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .3s; pointer-events: none; }
+#guideArrow.on { opacity: 1; }
+#guideArrow > div { position: absolute; left: -19px; top: -19px; width: 38px; height: 38px; animation: gNudge 1s ease-in-out infinite; }
+#guideArrow svg { width: 100%; height: 100%; display: block; fill: #9ff6ff; stroke: #fff; stroke-width: 2; stroke-linejoin: round; filter: drop-shadow(0 0 6px #4cf) drop-shadow(0 2px 3px #0008); }
+#guideArrow i { display: none; }
+#guideArrow[data-k="thumb"] > div { animation: none; }
+#guideArrow[data-k="thumb"] > div::before { content: ''; position: absolute; left: 50%; top: 50%; width: 96px; height: 96px; margin: -48px; border-radius: 50%; box-shadow: inset 0 0 0 2px #ffffff66; background: #ffffff10; }
+#guideArrow[data-k="thumb"] i { display: block; position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px; border-radius: 50%; background: #ffffffb8; box-shadow: 0 0 14px #fff; animation: gThumb 1.5s ease-in-out infinite; }
+#guideArrow[data-k="thumb"] svg { transform: translateY(-62px); }
+@keyframes gNudge { 50% { transform: translateY(-8px); } }
+@keyframes gThumb { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 1; } 70% { transform: translateY(-34px); opacity: 1; } 100% { transform: translateY(-34px); opacity: 0; } }
+#nest.guideOn { animation: gGlow 1.1s ease-in-out infinite; }
+@keyframes gGlow { 50% { box-shadow: inset 0 0 0 2px #9ff6ff, 0 0 18px 5px #9ff6ffcc; } }
 .pl.nw i { border-bottom-color: #ffd36b; filter: drop-shadow(0 0 4px #fc68); }
 /* the menu button says what it does: pause */
 #menuBtn .cap, #sizeBtn .cap { position: absolute; top: 100%; margin-top: .25em; font: 700 calc(11 * var(--u))/1 system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #fff; opacity: .85; text-shadow: 0 1px 3px #0009; pointer-events: none; }
