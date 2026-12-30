@@ -166,18 +166,19 @@ export function createMusic(ac, { out, wet, noise }) {
   // Once a climb: not again for 90 s (skimming the edge of space does not sing it twice).
   // (?leave=<id> picks another variant, ?leave=none plays none: to hear them in the game, side by side)
   const asked = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('leave') : null;
-  const LEAVE = asked || 'm', BEFORE = 1.8, AFTER = 0.8, LET_GO = 0.6;
+  const LEAVE = asked || 'l', BEFORE = 0.9, LET_GO = 0.6;
   // When: on the way out, not only at the edge of space. Climbing hard (EARLY m up, rising faster than CLIMB m/s,
   // the edge SOON s away) it starts then; otherwise when the sky gives way to space (2500 m). Once an ascent: it is
   // armed again only after the duck has been back down under ARM m (and 90 s have passed), so a hop, a dive back or
   // skimming the edge never sings it twice.
-  const EARLY = 1500, CLIMB = 40, SOON = 5, ARM = 1000; // (SOON: early only if the edge is that many seconds away)
+  const EARLY = 1500, CLIMB = 40, SOON = 6, ARM = 1000; // (SOON: early only if the edge is that many seconds away)
   let med = null, quietTill = 0, leftAt = -1e9, armed = true, pureFrom = 0, pureTo = 0;
   const leaving = (now) => {
     leftAt = now; armed = false; if (cur) end(cur, now, LET_GO); cur = null; want = null; since = now;
-    if (!LEAVE_EARTH[LEAVE]) { quietTill = now + LET_GO + BEFORE + AFTER; return; } // (none: only the pause)
-    const j = playJingle(ac, { out, wet }, LEAVE, now + LET_GO + BEFORE); jingleEnd = j.sung; quietTill = j.end + AFTER;
-    pureFrom = j.at - 0.8; pureTo = j.end; // the melody alone: the wind and the roar step out under it (audio.js)
+    if (!LEAVE_EARTH[LEAVE]) { quietTill = now + 3.2; return; } // (none: only a pause, about 2.5 s of quiet)
+    // the theme of space comes in as the last note ends, under its echo: a long wait after it felt like a gap
+    const j = playJingle(ac, { out, wet }, LEAVE, now + LET_GO + BEFORE); jingleEnd = j.sung; quietTill = j.sung;
+    pureFrom = j.at - 0.8; pureTo = j.sung + 0.6; // the melody alone: the wind and the roar step out under it (audio.js)
   };
 
   // called ten times a second; `on` false = fade out and stay silent
