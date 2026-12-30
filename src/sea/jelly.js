@@ -33,10 +33,10 @@ void main() {
   vec3 wp = ctr + q * size;
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.);
   float h = fract(sd * 5.7);
-  vec3 hue = h < .35 ? vec3(1., .62, .86) : h < .6 ? vec3(.8, .66, 1.) : h < .85 ? vec3(.6, .84, 1.) : vec3(1., .78, .62);
+  vec3 hue = h < .35 ? vec3(1., .48, .8) : h < .6 ? vec3(.74, .52, 1.) : h < .85 ? vec3(.5, .78, 1.) : vec3(1., .68, .48);
   // lit from above by the sun through the water, and by the water's own glow; dimmed by the water to the camera
   float L = sunE(ctr.y).g * .6 + amb(ctr, vec3(0., 1., 0.), 1.).g * .8;
-  vC = hue * L * exp(-SIG * d) * fade * (.85 + .3 * pulse) * (aJ.x < .5 ? 1. : .5 * (1. - aJ.y));
+  vC = hue * L * mix(vec3(exp(-SIG.g * d)), exp(-SIG * d), .4) * fade * (.85 + .3 * pulse) * (aJ.x < .5 ? 1. : .5 * (1. - aJ.y)); // (the water's tint eased a little, so the pink still reads)
   vN = normal; vWp = wp; vK = aJ.x;
 }`;
 const F_JF = /* glsl */`
