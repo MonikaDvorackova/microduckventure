@@ -139,7 +139,7 @@ async function boot() {
     onDash() { audio.boostKick(); },
     onHop() { audio.step(0.5); },
     onTrick(turns) { if (lab && lab.trick(turns)) { buzz([10, 30, 10]); flash.v = Math.max(flash.v, 0.4); save.tricks = (save.tricks | 0) + turns; return; } /* LAB */ if (labRides && labRides.trick(turns)) { buzz([10, 30, 10]); flash.v = Math.max(flash.v, 0.4); save.tricks = (save.tricks | 0) + turns; return; } /* FROM LAB: the waterspout names its own landing */ audio.trail(); buzz([10, 30, 10]); flash.v = Math.max(flash.v, 0.3); toast(turns * 360 + '!', 'Speed surge', 1500); save.tricks = (save.tricks | 0) + turns; tricks.spin(turns); },
-    onSkim() { toast('Skimming the ground', touchUI() ? 'To land: STOP, close to the ground' : 'To land: Space, close to the ground', 2600); },
+    onSkim() { toast('Skimming the ground', touchUI() ? 'To land: slow down, then come down to the ground' : 'To land: let go of Shift, then come down to the ground', 2600); },
     onDeep() { toast('Too deep to land here', 'Land on an island', 2600); },
     onShore() { toast('The shore', touchUI() ? 'Change vehicle to step out' : 'Key 1 (on foot) or 2 to step out', 2600); },
     onBoard() { audio.splash(0.5); audio.step(0.9); life.burst(player.P.pos.x, -0.4, player.P.pos.z, 14, 1.4, 0.14); },
@@ -1102,9 +1102,6 @@ async function boot() {
     // middle, until the duck has been by the dog (lakeD: metres to the dog; lakeNear: the pointer takes over from the
     // world's name within 300 km)
     lakeD = space.wampo.open ? P.pos.distanceTo(space.spots.wampoDog) : 1e12; lakeNear = lakeD < 300e3;
-    // (the lake's finds, the catfish, the toy boat and the clam: once reached, each one's column of bubbles is gone for good;
-    // world/space/lakefinds.js sets the bits, the save keeps them)
-    if ((space.wampo.seen | 0) !== (save.lakeSeen | 0)) { space.wampo.seen |= save.lakeSeen | 0; save.lakeSeen = space.wampo.seen; store(save); }
     if (space.wampo.open) {
       if (away && space.world.id === 'wampo' && !save.wampo && save.allGems) { save.wampo = 1; store(save); }
       { const inW = away && space.world.id === 'wampo'; if (inW && !lakeIn && !save.dog) lakeQuiet = performance.now() + 40000; lakeIn = inW; if (save.dog || !inW) lakeQuiet = 0; }
@@ -1279,7 +1276,7 @@ async function boot() {
       const bey = space.beyond && space.beyond.on && !away ? space.beyond : null; DV.beyond = bey;
       const tip = g && g.far && P.mode === 'walk' && P.can.fly && !away ? (touchUI() ? (P.size > 1.5 ? ' · JUMP twice to take off' : ' · JUMP to take off') + ', then tap the stick and climb' : (P.size > 1.5 ? ' · Space twice to take off' : ' · Space to take off') + ', then hold Shift and climb')
         : g && g.far && P.mode !== 'jet' && P.mode !== 'drive' && P.mode !== 'walk' && P.pos.y < 12000 && !away ? (touchUI() ? ' · tap the stick and climb' : ' · hold Shift and climb')
-        : g && g.id === 'home' && (P.mode === 'fly' || P.mode === 'jet') && qs.dist < 4000 ? (touchUI() ? ' · STOP close to the ground to land' : ' · Space close to the ground to land')
+        : g && g.id === 'home' && (P.mode === 'fly' || P.mode === 'jet') && qs.dist < 4000 ? ' · come down to the ground to land'
         : g && g.id === 'home' && P.size < 1.5 ? (touchUI() ? ' · as a giant: the size button' : ' · as a giant: key G')
         : g && g.id === 'home' && P.mode === 'walk' && qs.dist > 400 ? (touchUI() ? ' · tap the stick to run' : ' · hold Shift to run') : '';
       const t = bey ? `Nothing out here · the nearest world, ${bey.name}, is behind you · <b>${kmTxt(bey.dist)}</b>` : g ? `${g.hint}${tip} · <b>${qs.dist < 1000 ? round(qs.dist) + ' m' : qs.dist < 99500 ? (qs.dist / 1000).toFixed(1) + ' km' : round(qs.dist / 1000).toLocaleString('en-US') + ' km'}</b>` : gems.count() < gems.total ? leftLine() : save.allGems && !save.lake ? (lakeNear ? `Lake Wampo · fly to the lake: follow the arrow · <b>${kmTxt(P.pos.distanceTo(space.spots.wampo))}</b>` : `Lake Wampo is open${away || P.pos.y < 9000 ? ' · fly up to space: its arrow shows the way' : ' · follow the star dust'} · <b>${kmTxt(P.pos.distanceTo(space.spots.wampo))}</b>`) : save.allGems && !save.dog ? `A big dog sleeps on the lake · <b>${kmTxt(lakeD)}</b>` : !save.allGems ? `All ${gems.total} gems` : P.size > 1.5 ? 'You found everything · <b>giant</b>' : 'You found everything · <b>tiny</b>';
