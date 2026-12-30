@@ -110,7 +110,7 @@ async function boot() {
     const on = $('toast').classList.contains('on');
     if (laterNow && (!on || $('toast').dataset.low !== '1')) { if (on && performance.now() - laterNow.t < 1500) laterQ.unshift(laterNow.q); laterNow = null; }
     while (laterQ.length && laterQ[0][4] && performance.now() > laterQ[0][4]) laterQ.shift();   // (gone stale: see toast)
-    if (!on && laterQ.length && !menu && !holdWords()) { const q = laterQ.shift(); now(q[0], q[1], q[2]); $('toast').dataset.low = '1'; laterNow = { q: [q[0], q[1], q[2]], t: performance.now() }; if (q[3]) q[3](); }
+    if (!on && laterQ.length && !menu && !holdWords()) { const q = laterQ.shift(); now(q[0], q[1], q[2]); $('toast').dataset.low = '1'; laterNow = { q: [q[0], q[1], q[2], null, q[4]], t: performance.now() }; if (q[3]) q[3](); }
   }, 500); }
   const switched = saves.begin();
   const save = loadSave(); save.got ||= {};
@@ -269,7 +269,8 @@ async function boot() {
   function allGems() {
     save.allGems = 1; store(save); applyParts(); gems.crown(true, true); tel.ev('allgems');
     // the card stands alone: words on the screen step back into the line and wait, with any new ones, until it has gone
-    { const e = $('toast'); if (e.classList.contains('on')) { e.classList.remove('on'); if (laterNow) { laterQ.unshift(laterNow.q); laterNow = null; } } sceneQuiet = Math.max(sceneQuiet, performance.now() + 9300); }
+    // (the scene's own words, the hole's and the disc's tips, are dropped: after the card they came on the way to the lake)
+    { const e = $('toast'); if (e.classList.contains('on')) { e.classList.remove('on'); if (laterNow) { laterQ.unshift(laterNow.q); laterNow = null; } } for (let i = laterQ.length - 1; i >= 0; i--) if (laterQ[i][4]) laterQ.splice(i, 1); sceneQuiet = Math.max(sceneQuiet, performance.now() + 9300); }
     gemCardEl.innerHTML = `<div class="all">${GEMS.map((d) => `<i style="--c:${d.css}"></i>`).join('')}</div><h3>All ${GEMS.length} gems!</h3><p class="p">One more gear in space: 3 times faster</p><p class="p">A giant woke far among the stars: Lake Wampo is open</p><p class="n">${(save.rings | 0).toLocaleString('en-US')} ring${(save.rings | 0) === 1 ? '' : 's'} · ${featherN} feather${featherN === 1 ? '' : 's'} · ${((m) => m + (m > 1 ? ' minutes' : ' minute'))(Math.max(1, Math.round((save.secs || 0) / 60)))} of play</p>`;
     gemCardEl.classList.add('on'); clearTimeout(gemCard.t); gemCard.t = setTimeout(() => gemCardEl.classList.remove('on'), 9000);
     audio.pickup(0); setTimeout(() => audio.pickup(4), 350); setTimeout(() => audio.pickup(7), 700); flash.v = 1.2; buzz([30, 60, 30, 60, 90]);
@@ -1239,7 +1240,8 @@ async function boot() {
       // and the words held during it wait 5 s more, so that the gem's card comes alone (a trick met in the tunnel came out
       // with it)
       if (space.scene) sceneWas = true; else if (sceneWas) { sceneWas = false; sceneQuiet = performance.now() + 5000; }
-      sceneHold = !!space.scene || performance.now() < sceneQuiet;
+      { const was = sceneHold; sceneHold = !!space.scene || performance.now() < sceneQuiet;
+        if (was && !sceneHold) for (let i = laterQ.length - 1; i >= 0; i--) if (laterQ[i][4]) laterQ.splice(i, 1); }
       const gearOk = !menu && P.mode === 'jet' && P.pos.y > 12000;
       const onRail = !menu && P.mode === 'drive' && P.veh && P.veh.rail;
       const inPit = !menu && !away && PIT && P.pos.y < PIT.top - 5 && hypot(deltaW(P.pos.x - PIT.x), deltaW(P.pos.z - PIT.z)) < PIT.r2; // (1,025 kg/m3 of sea water, 9.81 m/s2, plus the air above)
