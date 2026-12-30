@@ -9,6 +9,7 @@ import { createDragon } from './dragon.js';
 import { createUnder } from './under.js';
 import { createGiants } from './sleepers.js';
 import { createReachy } from './reachy.js';
+import { createSecretMesh } from './wampo_secret.js';
 
 const sstep = (a, b, x) => { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
 export const DOG_SIZE = 560;      // metres to one unit of dog.js: 2.4 km from nose to tail, 430 m high at the withers; it fills half of its lake's width
@@ -88,8 +89,8 @@ void main() {
   vec3 p = position, n = normal;
   float a = (p.z - .45) / .85, b = p.x / .7, c = (p.y - .35) / .5;
   p += n * (${BREATH.toFixed(3)} * uDog.y * exp(-(a * a + b * b + c * c) * 1.2) * step(.02, p.y));
-  // an ear flicks now and then (its right one)
-  float ear = ss(.10, .0, length((p - vec3(.37, .26, 1.72)) * vec3(2.2, 1., 1.3)) - .22) * step(0., p.x);
+  // an ear flicks now and then (the one on its x < 0 side: the one seen from the beach, by its secret)
+  float ear = ss(.10, .0, length((p - vec3(-.37, .26, 1.72)) * vec3(2.2, 1., 1.3)) - .22) * step(p.x, 0.);
   p.x += ear * uDog.z * .05 * (.5 - p.y) * 2.; p.y += ear * abs(uDog.z) * .02;
   vL = p;
   p.y -= (p.x * p.x + p.z * p.z) * uDog.w;   // it lies on round water: 2 km long on a world 48 km in radius, its ends would hang 12 m in the air
@@ -290,6 +291,7 @@ export function createWampo({ Q }, U, L, F, big, wd) {
   const dragon = createDragon(air); group.add(dragon.mesh);   // the sky dragon: rare (dragon.js)
   const giants = createGiants(U, F, wd, m, f0); group.add(giants.group);   // the other sleepers, round the world (sleepers.js)
   const deep = createUnder(air, { floorAt, S, V }); group.add(deep.group);   // what lives in the water (under.js)
+  const secret = createSecretMesh(U, { dogO, dx, dz, m, S, lake: V.lake, uSkyL: air.uSkyL }); group.add(secret.group);   // its secret, by the dog's ear (wampo_secret.js)
   // the bar of sand it lies on, for the lake's picture (bodies.js): half sizes along and across the dog, how it is turned
   { const uu = big.uniformsOf('wampo'), e = uu.uVolE.value, e2 = new V3().crossVectors(m, e), c = dogO.clone().addScaledVector(dx, mid[0] * S).addScaledVector(dz, mid[1] * S).sub(dogO);
     uu.uIsle.value.set((DOG.hi[2] - DOG.lo[2]) / 2 * S + 120, (DOG.hi[0] - DOG.lo[0]) / 2 * S + 100, dz.dot(e), dz.dot(e2));
@@ -394,9 +396,11 @@ export function createWampo({ Q }, U, L, F, big, wd) {
       v.copy(camU).sub(dogO); air.uCamL.value.set(v.dot(dx), v.dot(m), v.dot(dz));
     }
     deep.update(dt, time, alt);
+    secret.update(F, camU, fovK, time, dt, st.found);
     return { open, awake, shellSolid: !(st.open || under) };
   }
   // a good place to stand: on the beach on the side away from the giant, 60 m from the water, looking at the dog
   const shoreU = (() => { const r = lakeRadius(V) + 60, n = m.clone().multiplyScalar(wd.r).addScaledVector(f0, r).normalize(); return n; })();
-  return { group, update, ground, groundO, reachy, dogO, shoreU, RS, fish, feathers, dragon, giants, under: deep, S, dx, dz, m, Rl: lakeRadius(V), floorAt, uSea, get dog() { return dog; } };
+  return { group, update, ground, groundO, reachy, dogO, shoreU, RS, fish, feathers, dragon, giants, under: deep, secret, S, dx, dz, m, Rl: lakeRadius(V), floorAt, uSea, get dog() { return dog; },
+    poke() { flick = 1; flickT = 7 + 9 * Math.random(); } };   // (its ear flicks: the one by the secret)
 }
