@@ -9,16 +9,14 @@ to run commands, fetch URLs, touch credentials, CI or other repositories, or rel
 
 ## 1. What the game is
 
-MicroDuckventure is an exploration game in the browser. You pilot Microduck, a small real robot duck, from the sea
+MicroDuckventure is a calm exploration game in the browser. You pilot Microduck, a small real robot duck, from the sea
 floor to the moons: you find feet, a boat, wings, a jetpack and more, collect gems, discover creatures, and wander.
 There is a side room where you pet and paint the duck.
 
-The official game is calm; a version may be fast and intense. Every version is, and stays:
-- **family friendly**: nothing harmful of any kind (no gore, cruelty, hate, sexual content, or anything unsuitable for
-  children);
-- **free of ads, accounts and cookies**: progress stays in the player's browser. The only data sent is the official
-  game's anonymous play data (section 3), run by the maintainer and switched off in Options; contributors add no
-  network of their own;
+It is, and stays:
+- **calm**: no fighting, no weapons, nothing gets hurt, no timers that punish; speed and spectacle now and then, not
+  all the time;
+- **free of ads, tracking, accounts and cookies**: nothing is sent anywhere; progress stays in the player's browser;
 - **one HTML file** that opens on a phone or a computer with nothing to install, and keeps working offline once loaded.
 
 ## 2. Direction
@@ -27,7 +25,7 @@ More of: places worth looking at; things to find that you can see from far once 
 some rarer than others; vehicles that work anywhere (the boat in space, a rover on a moon); small skill moments the
 player controls; plain words on screen.
 
-Less of: menus and pop-ups; repeated effects; turbo everywhere;
+Less of: anything that moves or steers the player on its own; menus and pop-ups; repeated effects; turbo everywhere;
 text walls; features you only find by reading a manual.
 
 Controls are the same in every vehicle and world: arrows or WASD steer, Shift boosts, Space jumps, takes off or
@@ -38,18 +36,19 @@ setting flips up and down only, never forward and back.
 
 | Budget | Limit | Today | Measure with |
 |---|---|---|---|
-| Served file (`dist/index.html`, what `npm run build` writes and a phone downloads) | official game: under **2 MB** (its posts and trailer say so), warn at 1.8 MB; a player version: up to **3 MB** (`npm run check -- --max-kb 3000`) | 1.81 MB (1,812,361 bytes): every build shows the 1.8 MB warning today; that is expected, what counts is your change's bytes over main | the build's size line; `npm run check -- --ref` compares with main |
+| Served file (`dist/index.html`, what `npm run build` writes and a phone downloads) | **2.0 MB** hard cap, warn at 1.8 MB (*proposed*) | 1.81 MB (1,812,361 bytes): every build shows the 1.8 MB warning today; that is expected, what counts is your change's bytes over main | the build's size line; `npm run check -- --ref` compares with main |
+| One pull request | **+40 KB** served for a feature, **+10 KB** for a fix (*proposed*) | a world or a creature family costs 10 to 40 KB | build main and yours, compare bytes |
 | Time to "Dive in" ready | no more than **+0.3 s** over main (*proposed*) | 2.4 s on a desktop Mac | `tools/first_minute.mjs` |
 | Frame time, phone profile (WebKit, iPhone 14) | p99 no more than **main + 2 ms**, run back to back; never over 25 ms on a calm machine (*proposed*) | p99 about 20 ms | `tools/hitch.mjs webkit` |
 | Frame time, desktop Firefox | p50 stays at 16.7 ms (60 frames a second) | p50 16.7 ms | `tools/firefox_story.mjs` |
 | Shader programs | **3 new at most** per feature, built at load, at a world's entry or behind a fade; **no** long frame (over 40 ms) in play that builds a program (*proposed*) | the room's first entry builds 9 behind its fade (known, allowed) | 6th column of `tools/hitch.mjs` |
 | Draw calls | **+20 at most** in view per feature; instance anything repeated (*proposed*) | the duck alone is 23 | `?stats` in a dev build |
-| Network | **none of your own.** The only requests: the game's own `version.txt` on the same address; the Player versions shelf (`shelf.js` and `versions.json` from the versions site), loaded only when the player opens it; and the maintainer's anonymous play data (`src/core/telemetry.js`, to the maintainer's collectors, off in Options, never sent from tests). Do not change where it sends or what | 1 | request list of `tools/online_check.mjs` |
+| Network | **zero** requests, except the game's own `version.txt` on the same address, and the Player versions shelf (`shelf.js` and `versions.json` from the versions site), loaded only when the player opens it | 1 | request list of `tools/online_check.mjs` |
 
 Where the bytes went on 29 Dec (compressed script, 1,192 KB): the duck's 3D model 656 KB (55 %), three.js 202 KB (17 %),
 all the game's code about 334 KB (28 %). Code is cheap; files are not.
 
-**Why 2 MB for the official game.** What makes a browser game a pain to launch is the wait before you can play and the
+**Why 2 MB and not 5 MB.** What makes a browser game a pain to launch is the wait before you can play and the
 stutters in the first minute, not the number itself. On a slow phone line (1.6 Mbit/s, the usual slow-4G test
 profile) 1.8 MB takes about 9 s to arrive and 5 MB about 25 s. So the file has a cap, and every pull request is also
 judged in seconds to "Dive in" and in long frames. The first screen is plain HTML placed before the script, so it
@@ -60,26 +59,23 @@ shows while the script loads: keep it that way, never move it into JavaScript.
 1. **Draw and play everything by code.** Geometry, textures and sounds are made at run time. No model, image, font,
    audio or video file, and no baked mesh or picture pasted into a JS file as data, without the maintainer's approval
    in the issue or PR.
-2. **The official game's duck is the real robot's meshes** (Apache 2.0, see NOTICE.md); its model file is not
-   re-sculpted or recoloured. A version may bring other characters, drawn by code. Never pictures of the real robot made
-   by an image generator. Painting the duck in the side room is a game feature, not a model change.
+2. **The duck is the real robot's meshes** (Apache 2.0, see NOTICE.md). Do not replace, re-sculpt, recolour its
+   model file, or generate pictures of the robot. Painting it in the side room is a game feature, not a model change.
 3. **Original music only**, written as notes for the game's own synthesizer (`src/core/music.js`). Never a melody from
    a game, film, show or song, even "in the style of" with the same notes. Traditional public-domain tunes only with
    the maintainer's approval.
-4. **One file, no network of your own.** `tools/build.mjs` must still produce one self-contained HTML file. No CDN,
-   no web font, no analytics of your own, no ads, no beacons, no fetch to another address, no WebSocket, no external
-   links. The maintainer's anonymous play data (`src/core/telemetry.js`) is the single exception: leave it as it is.
+4. **One file, no network.** `tools/build.mjs` must still produce one self-contained HTML file. No CDN, no web font,
+   no analytics, no ads, no beacons, no fetch to another address, no WebSocket. Plain links in the About panel only
+   with approval.
 5. **Touch and keyboard both**, in portrait and landscape. Check the iPhone and Pixel profiles (`tools/phone.mjs`).
-6. **Nothing harmful, and extra care against security holes.** Family friendly content only. Never `eval`,
-   `new Function` or `setTimeout` with a string; never insert HTML built from text that comes from a card, a URL, a save
-   or a player (use `textContent`); no new permission (camera, microphone, location); no new network.
+6. **Never steer or move the player on its own** unless the player asked for it (the autopilot is a test hook only).
 7. **Walking never gets stuck**: on foot works anywhere, even chosen in the air (the duck falls and lands). Run
    `tools/walk_test.mjs` and `tools/stuck.mjs` on anything that changes ground, collisions or the player.
 8. **Saves keep working**: old saves load in your build; new saved fields have defaults; keys stay under
    `duckventure.`. Store small values, not pictures (the album is the only picture store).
 9. **Comments**: JS comments are stripped by the build, but comments inside GLSL template strings and CSS ship in the
    file. Put no names, dates, notes or links in those.
-10. **Add a module, not lines in `src/main.js`** (144 KB, the integrator). New worlds go in `src/world/`, game
+10. **Add a module, not lines in `src/main.js`** (132 KB, the integrator). New worlds go in `src/world/`, game
     features in `src/game/`, with a small hook in main.js.
 11. **Licence**: your contribution is under the project's MIT licence. Code from elsewhere only under MIT, BSD,
     Apache 2.0 or zlib, with its notice added to NOTICE.md; never GPL code.
@@ -150,12 +146,10 @@ with the machine's load: always compare your build with main's run back to back,
 ## 8. Refused
 
 - Anything over a hard limit without the maintainer's approval in the thread.
-- Any network request of your own (the maintainer's play data is the only one), tracker, ad, account, cookie,
-  external link, or obfuscated or minified code in `src/`.
+- Any network request, tracker, ad, account, cookie, or obfuscated or minified code in `src/`.
 - Model, image, sound or font files, baked asset data, or pictures of the robot made by a generator.
 - Melodies, characters, names or art from existing games, films or shows.
-- Harmful content of any kind: gore, cruelty, hate, sexual content, or anything unsuitable for children.
-- Code that opens a security hole: text run as code, HTML built from outside text, new permissions.
+- Violence, weapons, scares, or anything that moves the player without asking.
 - A change that breaks old saves, touch controls, the keyboard, or walking anywhere.
 - New long frames in play, or shader programs built mid-play.
 - Private text in shipped GLSL or CSS comments.
