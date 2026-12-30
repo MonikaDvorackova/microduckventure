@@ -1,5 +1,5 @@
-// The end of the gems: the "7 gems" test shortcut, then the last one (Pressure, in the pit) taken with the real keys.
-// Expects the gem's card, then the "All 8 gems" card, the save flag and one more gear.
+// The end of the gems: the "all but Pressure" test shortcut, then the last one (Pressure, in the pit) taken with the
+// real keys. Expects the gem's card, then the "All gems" card, the save flag and one more gear.
 //   node tools/allgems_test.mjs <out prefix> [file]
 import { chromium } from './pw_silent.mjs';
 import path from 'node:path';
@@ -16,7 +16,7 @@ R.start = await st();
 // the test panel, by its key, then two of its buttons
 await page.keyboard.press('t'); await page.waitForTimeout(400);
 R.panel = await page.evaluate(() => document.getElementById('tests').classList.contains('on'));
-await page.evaluate(() => [...document.querySelectorAll('#tUnlock button')].find((b) => /7 gems/.test(b.textContent)).click());
+await page.evaluate(() => [...document.querySelectorAll('#tUnlock button')].find((b) => /all but Pressure/.test(b.textContent)).click());
 await page.waitForTimeout(300); R.seven = await st();
 await page.evaluate(() => [...document.querySelectorAll('#tEarth button')].find((b) => /pit/i.test(b.textContent)).click());
 await page.waitForTimeout(1500); R.atPit = await page.evaluate(() => ({ mode: DV.P.mode, pos: DV.P.pos.toArray().map(Math.round), panel: document.getElementById('tests').classList.contains('on') }));

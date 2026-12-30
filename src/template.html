@@ -389,6 +389,12 @@ body.t #stickRest { display: block; }
 /* a small line, on the menu only, for whoever wants the real robot; plain text links, away from every button */
 #real { position: absolute; left: 0; right: 0; bottom: calc(max(.7em, env(safe-area-inset-bottom)) + 1.9em); margin: 0; text-align: center; font: 500 calc(12 * var(--u))/1.3 system-ui, sans-serif; color: #cfe9f5; opacity: .72; }
 #real a { color: inherit; text-decoration: underline; text-underline-offset: 2px; padding: .3em .15em; }
+/* the game's code on GitHub, a white button as in Abyssal Garden's menu: open source, and a star is one click away */
+#real { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .35em 1em; opacity: 1; }
+#real > span { opacity: .72; }
+#real a#gh { display: inline-flex; align-items: center; gap: .45em; padding: .4em .9em; border-radius: .45em; background: #fff; color: #03222d; text-decoration: none; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; box-shadow: inset 0 -.15em #0003, 0 .2em .8em #0007; }
+#real a#gh:hover { filter: brightness(1.1); }
+#gh svg { width: 1.35em; height: 1.35em; fill: currentColor; }
 #ver { position: absolute; left: 0; right: 0; bottom: max(.7em, env(safe-area-inset-bottom)); margin: 0; text-align: center; font: 600 calc(11 * var(--u))/1.3 system-ui, sans-serif; letter-spacing: .06em; color: #cfe9f5; opacity: .55; }
 #fps { position: absolute; right: .6em; bottom: .4em; font: 600 11px ui-monospace, monospace; color: #fffc; text-shadow: 0 1px 2px #000; pointer-events: none; white-space: pre; text-align: right; }
 </style>
@@ -433,7 +439,7 @@ body.t #stickRest { display: block; }
   <button id="go">Dive in</button>
   <div id="row" class="pills"><button id="saveBtn" style="display:none">Save</button><button id="labBtn">Lab<small>Spoilers</small></button><button id="newBtn">New game</button><button id="jrnBtn">Journal</button><button id="tricksBtn">Tricks</button><button id="creaturesBtn" style="display:none">Creatures</button><button id="optBtn">Options</button></div>
   <div id="saved"><p id="slotsSay" aria-live="polite"></p><div id="slots"></div></div>
-  <p id="real">Microduck really exists: <a href="https://www.youtube.com/watch?v=MEYsC6ikATo" target="_blank" rel="noopener">videos filmed in my living room</a> · <a href="https://store.pollen-robotics.com/" target="_blank" rel="noopener">the shop</a></p>
+  <p id="real"><a id="gh" href="https://github.com/RemiFabre/microduckventure" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>GitHub</a><span>Microduck really exists: <a href="https://www.youtube.com/watch?v=MEYsC6ikATo" target="_blank" rel="noopener">videos filmed in my living room</a> · <a href="https://store.pollen-robotics.com/" target="_blank" rel="noopener">the shop</a></span></p>
   <p id="ver"></p>
   <div id="labPanel" class="panel"><div>
     <button id="labX" aria-label="Close">×</button>
